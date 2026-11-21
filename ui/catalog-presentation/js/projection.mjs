@@ -410,7 +410,7 @@ function parseCreate(family, json) {
   if (unknown) return reject(400, "unknown_field", unknown);
   if (!Object.prototype.hasOwnProperty.call(flat.fields, "code")) return reject(400, "code_required", "code");
   if (!Object.prototype.hasOwnProperty.call(flat.fields, "display_name")) return reject(400, "display_name_required", "display_name");
-  const code = bounded(flat.fields, "code", true, 64, false);
+  const code = bounded(flat.fields, "code", true, 63, false);
   if (!code.ok) return reject(400, code.error, "code");
   const display = bounded(flat.fields, "display_name", true, 200, true);
   if (!display.ok) return reject(400, display.error, "display_name");

@@ -12,14 +12,21 @@ export const CA_PROVINCES = [];
 /** @deprecated Prefer loadTimeZones(country). */
 export const TIME_ZONES = [];
 
-/** Field length limits for the create form (UI). Postal max comes from the postal-rule API when available. */
+/** Field length limits for create/edit (UI maxlength). Postal max comes from the postal-rule API when available. */
 export const FIELD_LIMITS = {
+  name: 100,
+  address_line_1: 100,
+  address_line_2: 40,
+  city: 50,
   postal_code_us: 10,
   postal_code_ca: 7,
-  // F5: was 20 — too short for formatted numbers the server accepts (spaces/dashes/parens).
+  // Typing buffer for punctuation; stored E.164 is ≤ 16 including '+'.
   phone: 32,
   email: 100,
 };
+
+/** On-screen phone hint (DEC-346): matches API E.164 / IsValidNumberForRegion for US/CA. */
+export const PHONE_HINT = "Use an E.164 number (US/CA: 10 digits), like +1 415 555 0198.";
 
 /**
  * UX-R7: API lookup labels append " (CODE)". Pack shows names without codes.

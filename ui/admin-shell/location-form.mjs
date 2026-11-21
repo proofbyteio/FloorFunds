@@ -1,5 +1,7 @@
 // Location create/edit fields (DEC-273). Mirrors client-form.mjs; Partner/Client CSS/JS unchanged.
 import {
+  FIELD_LIMITS,
+  PHONE_HINT,
   loadCountries,
   loadPostalRule,
   loadRegions,
@@ -36,7 +38,7 @@ function optionalLabel(text) {
 /**
  * Location fields: Partner + Client picks, Location name, then address/contact like Client.
  * Country blank by default; phone_country for the API is the address country (US/CA);
- * the visible calling-code control is +1 only. No HTML maxlength (GAPS / Partner parity).
+ * the visible calling-code control is +1 only. HTML maxlength matches server rules (DEC-346).
  * ZIP hint/error live inside `.field--zip` (Client NOTES fix).
  * Pull-address button is wired by the shell, not this module.
  * @param {HTMLFormElement} form
@@ -186,6 +188,7 @@ export async function appendLocationFields(form, address, apiGet, opts) {
   nameInput.autocomplete = "organization";
   nameInput.required = true;
   nameInput.className = "field__input";
+  nameInput.maxLength = FIELD_LIMITS.name;
   nameField.append(nameInput);
 
   gridLocation.append(nameField);
@@ -229,11 +232,13 @@ export async function appendLocationFields(form, address, apiGet, opts) {
 
   const line1 = textInput("line1", "address_line_1", "address-line1");
   line1.required = true;
+  line1.maxLength = FIELD_LIMITS.address_line_1;
   const line1Field = el("div", { className: "field field--line1 span-7" });
   line1Field.append(el("label", { htmlFor: "line1" }, "Street address line 1"), line1);
   address.address_line_1 = line1;
 
   const line2 = textInput("line2", "address_line_2", "address-line2");
+  line2.maxLength = FIELD_LIMITS.address_line_2;
   const line2Field = el("div", { className: "field field--line2 span-4" });
   const line2Label = optionalLabel("Street address line 2");
   line2Label.htmlFor = "line2";
@@ -242,6 +247,7 @@ export async function appendLocationFields(form, address, apiGet, opts) {
 
   const city = textInput("city", "city", "address-level2");
   city.required = true;
+  city.maxLength = FIELD_LIMITS.city;
   const cityField = el("div", { className: "field field--city span-3", id: "field-city" });
   cityField.append(el("label", { htmlFor: "city" }, "City"), city);
   address.city = city;
@@ -287,8 +293,9 @@ export async function appendLocationFields(form, address, apiGet, opts) {
     required: true,
     "aria-describedby": "phone-hint",
   });
+  phone.maxLength = FIELD_LIMITS.phone;
   phoneWrap.append(phoneCc, phone);
-  const phoneHint = el("p", { className: "hint", id: "phone-hint" }, "Use 10 digits, like 415 555 0198.");
+  const phoneHint = el("p", { className: "hint", id: "phone-hint" }, PHONE_HINT);
   const phoneField = el("div", { className: "field field--phone span-4" });
   phoneField.append(phoneLabel, phoneWrap, phoneHint);
   address.phone = phone;
@@ -302,6 +309,7 @@ export async function appendLocationFields(form, address, apiGet, opts) {
     autocomplete: "email",
     className: "field__input",
   });
+  email.maxLength = FIELD_LIMITS.email;
   const emailField = el("div", { className: "field field--email span-4", id: "field-email" });
   const emailLabel = optionalLabel("Email");
   emailLabel.htmlFor = "email";
@@ -371,8 +379,8 @@ export async function appendLocationFields(form, address, apiGet, opts) {
     address._postalRule = rule;
     fillSelect(region, regions, code === "US" ? "Select a state" : "Select a province");
     fillSelect(timeZone, zones, "Select a time zone");
-    // No maxlength on text inputs (GAPS 3.1-1); postalMaxLength only guides blur normalize.
     address._postalMax = postalMaxLength(code, rule);
+    postal.maxLength = address._postalMax;
     if (clearDependent) {
       region.value = "";
       timeZone.value = "";

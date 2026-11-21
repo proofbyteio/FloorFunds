@@ -227,7 +227,7 @@ function feeForm(state) {
     <form class="stack-form" action="#/family/fee_type/add">
       <div class="filter-field">
         <label for="fee-code">Code</label>
-        <input id="fee-code" name="code" maxlength="64" required value="${esc(state.form.code)}" autocomplete="off">
+        <input id="fee-code" name="code" maxlength="63" required value="${esc(state.form.code)}" autocomplete="off">
       </div>
       <div class="filter-field">
         <label for="fee-name">Display name</label>
