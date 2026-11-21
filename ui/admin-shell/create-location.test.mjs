@@ -130,7 +130,8 @@ const nameInput = (function find(node) {
   }
   return null;
 })(main);
-check("location-name-has-no-placeholder", nameInput && nameInput.required === true && !nameInput.placeholder && !(nameInput.maxLength > 0));
+// DEC-351: name HTML maxlength matches the approved 100 (DEC-346); still no placeholder.
+check("location-name-has-no-placeholder", nameInput && nameInput.required === true && !nameInput.placeholder && nameInput.maxLength === 100);
 
 nameInput.value = "   ";
 await nameInput.formListeners?.submit?.({ preventDefault() {} });

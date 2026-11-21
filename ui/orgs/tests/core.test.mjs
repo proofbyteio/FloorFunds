@@ -49,9 +49,17 @@ test("write body: exactly the six client keys, never oidc_* or secret_ref", () =
   assert.deepEqual(d.entra_allowed_tenant_ids, []);
   assert.equal(d.allow_db_fallback, false);
   assert.equal(d.reason, "because of ticket 1"); // sent as typed; the server trims (spec §3.2)
-  const c = buildCreate(P, "Cage 2", { method: "database", displayName: "Y", mfa: true, fallback: false, reason: "" });
-  assert.deepEqual(Object.keys(c).sort(), ["login_config", "name", "partner_id"]);
-  assert.equal(c.partner_id, P);
+  const addr = {
+    address_line_1: "1 Test St", address_line_2: "", city: "Austin", country: "US", region: "TX",
+    postal_code: "78701", phone: "+15125550111", phone_country: "US", email: "", time_zone: "America/Chicago",
+  };
+  const clientId = "bbbbbbbb-0068-4000-8000-000000000001";
+  const c = buildCreate(P, "Cage 2", { method: "database", displayName: "Y", mfa: true, fallback: false, reason: "" },
+    { clientId, address: addr });
+  // DEC-351 / DEC-346 F6: live create sends client_id + address; partner_id is unknown_field.
+  assert.deepEqual(Object.keys(c).sort(), ["address", "client_id", "login_config", "name"]);
+  assert.equal(c.client_id, clientId);
+  assert.equal("partner_id" in c, false);
   assert.equal("reason" in c.login_config, false);
   for (const o of [w, d, c.login_config]) for (const k of ["oidc_authority", "oidc_client_id", "secret_ref", "secret", "row_version"]) assert.equal(k in o, false);
 });
