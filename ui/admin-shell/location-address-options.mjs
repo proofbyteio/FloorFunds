@@ -25,8 +25,8 @@ export const FIELD_LIMITS = {
   email: 100,
 };
 
-/** On-screen phone hint (DEC-346): matches API E.164 / IsValidNumberForRegion for US/CA. */
-export const PHONE_HINT = "Use an E.164 number (US/CA: 10 digits), like +1 415 555 0198.";
+/** On-screen phone hint (DEC-346 r2): loose pre-check; server decides validity. */
+export const PHONE_HINT = "10-digit number, like 415 555 0198";
 
 /**
  * UX-R7: API lookup labels append " (CODE)". Pack shows names without codes.

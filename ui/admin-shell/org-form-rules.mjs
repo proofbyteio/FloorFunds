@@ -80,9 +80,9 @@ export function postalError(value, country, rule) {
 }
 
 /**
- * Strip spaces - . ( ); reject letters/extensions.
- * DEC-346 / SSE2 F3: mirror API E.164 for current US/CA (+1) countries — optional +1/1 then exactly 10 national digits.
- * Full IsValidNumberForRegion remains server-side.
+ * Loose pre-check (DEC-346 r2 / DEC-352 Q2): never reject a value the server may accept.
+ * Mirrors only the server's cheap filters (strip spaces - . ( ); reject letters / extensions).
+ * Full IsValidNumberForRegion + E.164 ≤16 is server-side (`OrgFormValidation.PhoneNumber`).
  */
 export function phoneError(value) {
   const raw = String(value ?? "");
@@ -94,19 +94,6 @@ export function phoneError(value) {
   }
   if (!cleaned) return "Enter a phone number.";
   if (/[A-Za-z]/.test(cleaned) || /ext/i.test(cleaned)) {
-    return "Enter a valid phone number for the selected country.";
-  }
-  // E.164 for +1: optional country code, then exactly 10 national digits (API stores ≤ 16 incl. '+').
-  let national = cleaned;
-  if (national.startsWith("+")) {
-    if (!national.startsWith("+1")) {
-      return "Enter a valid phone number for the selected country.";
-    }
-    national = national.slice(2);
-  } else if (national.startsWith("1") && national.length === 11) {
-    national = national.slice(1);
-  }
-  if (!/^\d{10}$/.test(national)) {
     return "Enter a valid phone number for the selected country.";
   }
   return "";

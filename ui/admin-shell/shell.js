@@ -71,7 +71,8 @@ if (pages.create.need !== "create_location" || pages.config.need !== "config") {
 }
 
 // FFP STEP 4 / PQ-329: location name is 2–100 after normalization (owner sentences via
-// entityNameError). Count by code points ([...value]), not UTF-16 .length — never HTML maxlength.
+// entityNameError). Count by code points ([...value]), not UTF-16 .length. HTML maxlength is 100
+// on the live forms (DEC-346).
 export function locationNameClientError(value) {
   return entityNameError("location", value);
 }
