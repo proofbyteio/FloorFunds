@@ -123,7 +123,11 @@ export function changeDetails(c) {
  *  "method", which has no error slot (same as Edit), so it is banner-only too. */
 const WRITE_TARGET = Object.freeze({ provider_kind: "method", display_name: "dname", entra_allowed_tenant_ids: "tenant",
   mfa_required: "mfa", allow_db_fallback: "fallback", reason: "reason" });
-const CREATE_TARGET = Object.freeze({ name: "lname", client_id: "client-id" });
+const CREATE_TARGET = Object.freeze({
+  name: "lname", client_id: "client-id",
+  phone: "create-phone", email: "create-email", time_zone: "create-tz",
+  address: "create-phone", // top-level address refusal lands on contact fields
+});
 const own = (o, k) => (Object.hasOwn(o, k) ? o[k] : null);
 export function fieldTarget(path) {
   const p = String(path);

@@ -29,7 +29,12 @@ function pendingSet(k) {
 // A newer stored value must not match it. localStorage cannot make the later remove atomic with this read.
 let shownAttemptId = null;
 
-function setLimits(fromServer) { st.limitsFallback = !fromServer; st.limits = fromServer ?? limitsOrFallback(null); }
+function setLimits(fromServer) {
+  st.limitsFallback = !fromServer;
+  st.limits = fromServer ?? limitsOrFallback(null);
+  // Reason maxlength = this partner's configured max from GET limits (fallback REASON_BOUNDS.max = 500).
+  if ($("reason") && st.limits) $("reason").maxLength = st.limits.max;
+}
 
 function show(el, on) { el.hidden = !on; }
 function text(el, s) { el.textContent = s ?? ""; }
@@ -78,7 +83,7 @@ const BANNERS = ["banner-loading", "banner-viewonly", "banner-saved", "banner-co
 function hideErrors() {
   for (const id of ["banner-conflict", "banner-tenant", "banner-error", "banner-saved"]) show($(id), false);
   for (const el of document.querySelectorAll("[data-request-id]")) { text(el, ""); show(el, false); }
-  for (const id of ["lname", "dname", "tenant", "reason", "fallback", "mfa"]) clearFieldError(id);
+  for (const id of ["lname", "dname", "tenant", "reason", "fallback", "mfa", "client-id", "create-phone", "create-email", "create-tz"]) clearFieldError(id);
 }
 // [SSE2 7b90e26f LOW-1] the same field -> slot mapping as setFieldError (errIdFor; mfa -> fallback-err); removes only that id.
 function clearFieldError(id) {
@@ -210,6 +215,9 @@ function syncForm() {
   const f = readForm(), entra = f.method === "entra", create = st.mode === "create", k = st.kind;
   show($("f-lname"), create);
   show($("f-client"), create);
+  // DEC-352 Q4: contact fields + Copy from client on create for Super Admin and Partner Admin.
+  const canCopy = create && (k === "super" || k === "partner");
+  show($("f-create-contact"), canCopy);
   show($("f-tenant"), entra);
   show($("c-fallback"), entra);
   const before = create ? null : st.view;
@@ -308,6 +316,8 @@ $("form").addEventListener("submit", async (e) => {
         showError("validation_failed", clientRes.requestId, "validation_failed");
         return;
       }
+      // Street/city/region/postal from client (shell.js pull rule). Phone, email, time zone from the form only —
+      // never auto-copied (DEC-352 Q4 / DEC-145).
       const a = clientRes.body.address;
       const address = {
         address_line_1: a.address_line_1 ?? "",
@@ -316,10 +326,10 @@ $("form").addEventListener("submit", async (e) => {
         country: a.country ?? "",
         region: a.region ?? "",
         postal_code: a.postal_code ?? "",
-        phone: a.phone ?? a.phone_e164 ?? "",
+        phone: ($("create-phone")?.value || "").trim(),
         phone_country: a.country ?? "",
-        email: a.email ?? "",
-        time_zone: a.time_zone ?? "",
+        email: ($("create-email")?.value || "").trim(),
+        time_zone: ($("create-tz")?.value || "").trim(),
       };
       const r = await api("POST", "/orgs/locations", {
         json: buildCreate(st.route.partnerId, $("lname").value, f, { clientId, address }),
@@ -414,8 +424,18 @@ async function loadCreateClients() {
   blank.value = "";
   blank.textContent = "Select a client";
   sel.append(blank);
-  const r = await api("GET", `/orgs/clients?partner_id=${encodeURIComponent(st.route.partnerId)}&status=active&page=1&sort=name&dir=asc`, { timeoutMs: getTimeout() });
-  const items = r.status === 200 && Array.isArray(r.body?.items) ? r.body.items : [];
+  // Page through GET /orgs/clients (API page_size 10) so every active client is listed (DEC-346 r2 Q3).
+  const items = [];
+  let page = 1;
+  let total = Infinity;
+  while (items.length < total && page <= 1000) {
+    const r = await api("GET", `/orgs/clients?partner_id=${encodeURIComponent(st.route.partnerId)}&status=active&page=${page}&sort=name&dir=asc`, { timeoutMs: getTimeout() });
+    if (r.status !== 200 || !Array.isArray(r.body?.items)) break;
+    items.push(...r.body.items);
+    total = Number.isFinite(Number(r.body.total)) ? Number(r.body.total) : items.length;
+    if (r.body.items.length === 0) break;
+    page += 1;
+  }
   for (const row of items) {
     const o = document.createElement("option");
     o.value = row.client_id;
@@ -423,6 +443,75 @@ async function loadCreateClients() {
     sel.append(o);
   }
   if (items.length === 1) sel.value = items[0].client_id;
+  clearCreateContact();
+  if (sel.value) await onCreateClientChange();
+}
+
+function clearCreateContact() {
+  if ($("create-phone")) $("create-phone").value = "";
+  if ($("create-email")) $("create-email").value = "";
+  const tz = $("create-tz");
+  if (tz) {
+    tz.replaceChildren();
+    const blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = "Select a time zone";
+    tz.append(blank);
+  }
+  st.createClient = null;
+}
+
+async function fillCreateTimeZones(country, selected) {
+  const tz = $("create-tz");
+  if (!tz) return;
+  tz.replaceChildren();
+  const blank = document.createElement("option");
+  blank.value = "";
+  blank.textContent = country ? "Select a time zone" : "Select a client first";
+  tz.append(blank);
+  if (!country) return;
+  const r = await api("GET", `/lookups/time-zones?country=${encodeURIComponent(country)}`, { timeoutMs: getTimeout() });
+  const rows = r.status === 200 && Array.isArray(r.body?.time_zones) ? r.body.time_zones : [];
+  for (const row of rows) {
+    const id = row.value || "";
+    if (!id) continue;
+    const o = document.createElement("option");
+    o.value = id;
+    o.textContent = row.label || id;
+    tz.append(o);
+  }
+  if (selected && [...tz.options].some((o) => o.value === selected)) tz.value = selected;
+}
+
+async function onCreateClientChange() {
+  clearCreateContact();
+  const clientId = ($("client-id")?.value || "").trim();
+  if (!clientId) return;
+  const clientRes = await api("GET", `/orgs/clients/${encodeURIComponent(clientId)}`, { timeoutMs: getTimeout() });
+  if (clientRes.status !== 200 || !clientRes.body?.address) return;
+  st.createClient = clientRes.body;
+  await fillCreateTimeZones(clientRes.body.address.country || "", "");
+}
+
+async function copyContactFromClient() {
+  const clientId = ($("client-id")?.value || "").trim();
+  if (!clientId) {
+    setFieldError("client-id", "Select a client.");
+    showError("validation_failed", null, "validation_failed");
+    return;
+  }
+  const clientRes = await api("GET", `/orgs/clients/${encodeURIComponent(clientId)}`, { timeoutMs: getTimeout() });
+  if (clientRes.status !== 200 || !clientRes.body?.address) {
+    setFieldError("client-id", "Select a client.");
+    showError("validation_failed", clientRes.requestId, "validation_failed");
+    return;
+  }
+  const a = clientRes.body.address;
+  st.createClient = clientRes.body;
+  await fillCreateTimeZones(a.country || "", a.time_zone || "");
+  if ($("create-phone")) $("create-phone").value = a.phone_e164 || a.phone || "";
+  if ($("create-email")) $("create-email").value = a.email || "";
+  if ($("create-tz") && a.time_zone) $("create-tz").value = a.time_zone;
 }
 
 async function openCreateForm() {
@@ -465,6 +554,8 @@ $("btn-found").addEventListener("click", () => {
   show($("create-reported"), true);
   body.dataset.state = "reported";
 });
+if ($("client-id")) $("client-id").addEventListener("change", () => { void onCreateClientChange(); });
+if ($("btn-copy-client")) $("btn-copy-client").addEventListener("click", () => { void copyContactFromClient(); });
 function renderHistoryError() { show($("history-error"), st.historyError); }
 function afterSaved() {
   renderHistoryError();
