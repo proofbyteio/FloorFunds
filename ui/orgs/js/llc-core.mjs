@@ -62,11 +62,21 @@ export function buildWrite(f) {
   };
 }
 
-/** create_location_request (spec §3.3): partner_id from the URL (C3). reason only when there is one (A-5). */
-export function buildCreate(partnerId, name, f) {
+/**
+ * POST /api/orgs/locations body (FFP STEP 4 / DEC-346 F6): client_id + name + address + optional login_config.
+ * partner_id is not sent (unknown_field); the partner comes from the client. reason only when there is one (A-5).
+ * @param {string} _partnerId URL partner (C3); retained for call-site compatibility, not in the body.
+ * @param {string} name location name
+ * @param {object} f form fields for login_config
+ * @param {{ clientId: string, address: object }} extras required client and address for the live API
+ */
+export function buildCreate(_partnerId, name, f, extras = {}) {
   const lc = buildWrite(f);
   if (lc.reason === null) delete lc.reason;
-  return { partner_id: partnerId, name, login_config: lc };
+  const body = { name, login_config: lc };
+  if (extras.clientId) body.client_id = extras.clientId;
+  if (extras.address) body.address = extras.address;
+  return body;
 }
 
 export const METHOD_LABEL = Object.freeze({ database: "Username and password + one-time code", entra: "Microsoft (Entra ID)" });
@@ -113,7 +123,7 @@ export function changeDetails(c) {
  *  "method", which has no error slot (same as Edit), so it is banner-only too. */
 const WRITE_TARGET = Object.freeze({ provider_kind: "method", display_name: "dname", entra_allowed_tenant_ids: "tenant",
   mfa_required: "mfa", allow_db_fallback: "fallback", reason: "reason" });
-const CREATE_TARGET = Object.freeze({ name: "lname" });
+const CREATE_TARGET = Object.freeze({ name: "lname", client_id: "client-id" });
 const own = (o, k) => (Object.hasOwn(o, k) ? o[k] : null);
 export function fieldTarget(path) {
   const p = String(path);

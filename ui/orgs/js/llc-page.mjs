@@ -209,6 +209,7 @@ function lockFor(input, locked, hint, hintText) {
 function syncForm() {
   const f = readForm(), entra = f.method === "entra", create = st.mode === "create", k = st.kind;
   show($("f-lname"), create);
+  show($("f-client"), create);
   show($("f-tenant"), entra);
   show($("c-fallback"), entra);
   const before = create ? null : st.view;
@@ -295,7 +296,35 @@ $("form").addEventListener("submit", async (e) => {
     // unusable answer, unexpected 3xx / opaqueredirect, 5xx) -> never saved / never "nothing saved", no retry, Save / Create
     // locked; "session" (401 only) -> the verified sign-in copy, not the unknown lock; "rejected" (contract 4xx) -> the error.
     if (st.mode === "create") {
-      const r = await api("POST", "/orgs/locations", { json: buildCreate(st.route.partnerId, $("lname").value, f), timeoutMs: writeTimeout() });
+      const clientId = ($("client-id")?.value || "").trim();
+      if (!clientId) {
+        setFieldError("client-id", "Select a client.");
+        showError("validation_failed", null, "validation_failed");
+        return;
+      }
+      const clientRes = await api("GET", `/orgs/clients/${encodeURIComponent(clientId)}`, { timeoutMs: getTimeout() });
+      if (clientRes.status !== 200 || !clientRes.body?.address) {
+        setFieldError("client-id", "Select a client.");
+        showError("validation_failed", clientRes.requestId, "validation_failed");
+        return;
+      }
+      const a = clientRes.body.address;
+      const address = {
+        address_line_1: a.address_line_1 ?? "",
+        address_line_2: a.address_line_2 ?? "",
+        city: a.city ?? "",
+        country: a.country ?? "",
+        region: a.region ?? "",
+        postal_code: a.postal_code ?? "",
+        phone: a.phone ?? a.phone_e164 ?? "",
+        phone_country: a.country ?? "",
+        email: a.email ?? "",
+        time_zone: a.time_zone ?? "",
+      };
+      const r = await api("POST", "/orgs/locations", {
+        json: buildCreate(st.route.partnerId, $("lname").value, f, { clientId, address }),
+        timeoutMs: writeTimeout(),
+      });
       const w = writeOutcome(r, 201);
       if (w.kind === "ok") {
         location.assign(location.pathname.replace(/locations\/new\/?$/, `locations/${encodeURIComponent(r.body.location_id)}/sign-in`) + "#saved");
@@ -377,6 +406,25 @@ async function enterCreateBlocked() {
   try { authority = await readCreateAuthority(); } catch { authority = "unknown"; }
   showCreateBlocked(authority);
 }
+async function loadCreateClients() {
+  const sel = $("client-id");
+  if (!sel) return;
+  sel.replaceChildren();
+  const blank = document.createElement("option");
+  blank.value = "";
+  blank.textContent = "Select a client";
+  sel.append(blank);
+  const r = await api("GET", `/orgs/clients?partner_id=${encodeURIComponent(st.route.partnerId)}&status=active&page=1&sort=name&dir=asc`, { timeoutMs: getTimeout() });
+  const items = r.status === 200 && Array.isArray(r.body?.items) ? r.body.items : [];
+  for (const row of items) {
+    const o = document.createElement("option");
+    o.value = row.client_id;
+    o.textContent = row.name || row.client_id;
+    sel.append(o);
+  }
+  if (items.length === 1) sel.value = items[0].client_id;
+}
+
 async function openCreateForm() {
   show($("create-recovery"), false);
   show($("create-reported"), false);
@@ -387,6 +435,7 @@ async function openCreateForm() {
   if (lo.kind === "error" || lo.kind === "error401") { show($("banner-loading"), false); showReadError(lr, lo.kind); body.dataset.state = "error"; return; }
   setLimits(lo.kind === "server" ? lo.limits : null);
   fillForm({ provider_kind: "database", display_name: "", entra_allowed_tenant_ids: [], mfa_required: true, allow_db_fallback: false, name: "" });
+  await loadCreateClients();
   setMode("create");
 }
 $("btn-enable-create").addEventListener("click", async () => {
@@ -400,6 +449,7 @@ $("btn-enable-create").addEventListener("click", async () => {
   show($("create-recovery"), false);
   setLimits(lo.kind === "server" ? lo.limits : null);
   fillForm({ provider_kind: "database", display_name: "", entra_allowed_tenant_ids: [], mfa_required: true, allow_db_fallback: false, name: "" });
+  await loadCreateClients();
   setMode("create");
 });
 $("btn-found").addEventListener("click", () => {
