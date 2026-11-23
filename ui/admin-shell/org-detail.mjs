@@ -129,7 +129,8 @@ function rightsFor(kind, role) {
     const ok = role === "Super Admin" || role === "Partner Admin";
     return { canEdit: ok, canStatus: ok };
   }
-  // location: SA/PA only (DEC-286 / DEC-291)
+  // location: SA/PA only (DEC-286 / DEC-291 / DEC-452).
+  // Client Admin may view; Edit / Activate / Deactivate stay hidden.
   const ok = role === "Super Admin" || role === "Partner Admin";
   return { canEdit: ok, canStatus: ok };
 }

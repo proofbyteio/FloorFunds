@@ -196,7 +196,10 @@ function emptyCard(title) {
 export async function showOrgList(ctx) {
   const { main, api, grant, role, kind, denied, setCrumbs } = ctx;
   const meta = KIND[kind];
-  const canCreate = grant.includes(meta.createNeed);
+  // DEC-452: Client Admin may list locations but never Create (server POST 403).
+  const canCreate =
+    grant.includes(meta.createNeed) &&
+    !(kind === "locations" && role === "Client Admin");
   // Backward compat: old create_* keys alone still open the list for SA/PA.
   const canOpen =
     grant.includes("list_" + kind) ||

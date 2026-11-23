@@ -206,6 +206,9 @@ function renderNav(currentNav) {
     if (item.id === "home" && hideHome) continue;
     // DEC-335: never surface create_* nav for Location Admin.
     if (navRole === "Location Admin" && item.need && String(item.need).startsWith("create_")) continue;
+    // DEC-452: Client Admin has no create_location entry points (list/view only).
+    if (navRole === "Client Admin" && item.need && String(item.need).startsWith("create_")) continue;
+    if (navRole === "Client Admin" && item.legacyNeed === "create_location" && item.need !== "list_locations") continue;
     if (item.need && !grant.includes(item.need)) {
       // ASSUMPTION: old create_* keys temporarily map to list nav labels.
       if (!(item.legacyNeed && grant.includes(item.legacyNeed))) continue;
@@ -421,11 +424,15 @@ function showValidationBanner(form, title, fieldsOrDetail) {
 export async function showCreate(state, editId) {
   const editing = Boolean(editId);
   // Create requires create_location; edit requires list/create AND SA/PA (SSE2 F2 / DEC-335).
-  // PutOrgLocation already 403s non-IsAdmin; shell must not paint the form for CA/LA.
+  // PutOrgLocation already 403s non-IsAdmin; shell must not paint the form for CA/LA (DEC-452).
   if (editing) {
     if (!(grant.includes("create_location") || grant.includes("list_locations"))) return denied();
     if (navRole !== "Super Admin" && navRole !== "Partner Admin") return denied();
-  } else if (!grant.includes("create_location") || navRole === "Location Admin") {
+  } else if (
+    !grant.includes("create_location") ||
+    navRole === "Location Admin" ||
+    navRole === "Client Admin"
+  ) {
     return denied();
   }
   const role = navRole;
