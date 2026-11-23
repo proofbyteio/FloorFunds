@@ -46,16 +46,24 @@ export function splitPhoneParts(stored) {
  * @param {string} cc
  * @param {string} national
  */
+/**
+ * True when the calling-code box is +1 (US/CA). Never rewrite other codes — callers
+ * must surface a field error instead of silently changing the user's value.
+ */
+export function isAcceptedCallingCode(cc) {
+  let ccNorm = String(cc ?? "").trim().replace(/\s+/g, "") || "+1";
+  if (!ccNorm.startsWith("+")) ccNorm = `+${ccNorm.replace(/^\++/, "")}`;
+  return ccNorm === "+1";
+}
+
 export function joinPhoneParts(cc, national) {
   const natRaw = String(national ?? "").trim();
   if (!natRaw) return "";
-  // r4-F6 / r4-I7: never let a national that starts with "+" bypass the country-code box.
+  // r4b-B3 / SSE2 I7: never let a national that starts with "+" bypass the country-code box;
+  // never silently rewrite a non-+1 code to +1.
   let ccNorm = String(cc ?? "").trim() || "+1";
   ccNorm = ccNorm.replace(/\s+/g, "");
   if (!ccNorm.startsWith("+")) ccNorm = `+${ccNorm.replace(/^\++/, "")}`;
-  // r4-F6: server accepts US/CA only — normalize any non-+1 code to +1 so the UI cannot
-  // invent a country the address country cannot save.
-  if (ccNorm !== "+1") ccNorm = "+1";
   let natDigits = "";
   for (const ch of natRaw) {
     if (/\s/.test(ch) || ch === "-" || ch === "." || ch === "(" || ch === ")" || ch === "+") continue;
