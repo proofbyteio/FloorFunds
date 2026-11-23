@@ -2,7 +2,7 @@
 // node --test ui/orgs/tests/trim-maxlength-at-limit.test.mjs  (node built-ins only)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AT_LIMIT_COPY, bindTrimBeforeMaxlength, setScalarMaxLength } from "../js/trim-maxlength.mjs";
+import { atLimitCopy, bindTrimBeforeMaxlength, setScalarMaxLength } from "../js/trim-maxlength.mjs";
 
 function makeEl(maxLength) {
   const attrs = Object.create(null);
@@ -64,7 +64,7 @@ test("DEC-429: at limit shows polite live region; below limit hides it", () => {
   el.value = "abcde";
   for (const fn of listeners.input || []) fn();
   assert.equal(status.hidden, false);
-  assert.equal(status.textContent, AT_LIMIT_COPY);
+  assert.equal(status.textContent, atLimitCopy(5));
 
   el.value = "abc";
   for (const fn of listeners.input || []) fn();
@@ -82,7 +82,7 @@ test("DEC-429: paste that fills the budget announces the limit", () => {
   assert.equal(el.value, "abcde");
   const status = created.find((n) => n.id === "name-limit-status");
   assert.equal(status.hidden, false);
-  assert.equal(status.textContent, AT_LIMIT_COPY);
+  assert.equal(status.textContent, atLimitCopy(5));
 });
 
 test("DEC-430 SA R1: paste uses the live scalar budget after setLimits-style change", () => {

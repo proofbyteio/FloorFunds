@@ -1,5 +1,5 @@
 // DEC-429: shell bindTrimBeforeMaxlength at-limit live region (typing + paste).
-import { AT_LIMIT_COPY, bindTrimBeforeMaxlength, setScalarMaxLength } from "./location-address-options.mjs";
+import { atLimitCopy, bindTrimBeforeMaxlength, setScalarMaxLength } from "./location-address-options.mjs";
 
 let failed = 0;
 function check(name, ok, detail) {
@@ -54,7 +54,7 @@ function makeEl(maxLength) {
   el.value = "abcde";
   for (const fn of listeners.input || []) fn();
   const status = created.find((n) => n.id === "client-name-limit-status");
-  check("shell-at-limit-shows-live-region", !!status && status.hidden === false && status.textContent === AT_LIMIT_COPY
+  check("shell-at-limit-shows-live-region", !!status && status.hidden === false && status.textContent === atLimitCopy(5)
     && status.getAttribute("role") === "status" && status.getAttribute("aria-live") === "polite");
   el.value = "ab";
   for (const fn of listeners.input || []) fn();
@@ -68,7 +68,7 @@ function makeEl(maxLength) {
   }
   const status = created.find((n) => n.id === "client-name-limit-status");
   check("shell-paste-at-limit-announces", el.value === "zzzzz" && status && status.hidden === false
-    && status.textContent === AT_LIMIT_COPY);
+    && status.textContent === atLimitCopy(5));
 }
 
 {
