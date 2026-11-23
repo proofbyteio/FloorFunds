@@ -471,21 +471,24 @@ export async function showCreate(state, editId) {
     if (!partnerId) {
       fillSelect(client, [], { blankLabel: "Select a partner first" });
       client.disabled = true;
+      setClientsLoadMessage("");
       return [];
     }
     // DEC-391(a): create-location picker lists ACTIVE clients only; page every active row
     // (API page_size is 10). Never offer inactive clients in the create picker.
+    // r4-F4 / r4-R3-5: surface load / partial-load failures (no silent empty picker).
     const list = [];
     let page = 1;
     let total = Infinity;
+    let pageFailed = false;
     while (list.length < total && page <= 1000) {
       const clientsRes = await api(
         "/api/orgs/clients?partner_id=" + encodeURIComponent(partnerId)
           + "&status=active&page=" + page + "&sort=name&dir=asc",
       );
-      if (clientsRes.status !== 200) break;
+      if (clientsRes.status !== 200) { pageFailed = true; break; }
       const items = clientsRes.body?.items ?? clientsRes.body?.clients ?? [];
-      if (!Array.isArray(items)) break;
+      if (!Array.isArray(items)) { pageFailed = true; break; }
       for (const row of items) {
         if (row && row.status && row.status !== "active") continue;
         list.push(row);
@@ -496,7 +499,6 @@ export async function showCreate(state, editId) {
       if (items.length === 0) break;
       page += 1;
     }
-    // selectedClientId only when it is in the active list (create never injects inactive).
     const selected = selectedClientId && list.some((r) => r.client_id === selectedClientId)
       ? selectedClientId
       : "";
@@ -505,7 +507,28 @@ export async function showCreate(state, editId) {
       label: row.name,
     })), { blankLabel: "Select a client", selected });
     client.disabled = false;
+    if (pageFailed) {
+      setClientsLoadMessage(list.length
+        ? "Couldn't load all clients. The list may be incomplete."
+        : "Couldn't load clients. Try again.");
+    } else {
+      setClientsLoadMessage("");
+    }
     return list;
+  }
+  function setClientsLoadMessage(msg) {
+    let el = document.getElementById("clients-load-error");
+    if (!el && client && client.parentElement) {
+      el = document.createElement("p");
+      el.id = "clients-load-error";
+      el.className = "hint";
+      el.setAttribute("role", "status");
+      client.parentElement.appendChild(el);
+    }
+    if (!el) return;
+    if (!msg) { el.hidden = true; el.textContent = ""; return; }
+    el.hidden = false;
+    el.textContent = msg;
   }
 
   let clientRows = [];
