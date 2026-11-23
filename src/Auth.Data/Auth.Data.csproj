@@ -50,5 +50,9 @@
     <EmbeddedResource Include="Migrations\Req064SessionClose.sql" />
     <EmbeddedResource Include="Migrations\Req064LocationAddress.sql" />
     <EmbeddedResource Include="Migrations\Req064SessionSubject.sql" />
+    <EmbeddedResource Include="Migrations\Dec449AuthRole.sql" />
+    <EmbeddedResource Include="Migrations\Dec449AuthScreen.sql" />
+    <EmbeddedResource Include="Migrations\Dec449RolePermission.sql" />
+    <EmbeddedResource Include="Migrations\Dec449AssignmentRoleFk.sql" />
   </ItemGroup>
 </Project>
