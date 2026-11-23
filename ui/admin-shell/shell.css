@@ -1687,3 +1687,19 @@ tr.no-results td {
   /* DEC-343: hide Country spacer empty cell when stacked (SA F8 / UX-L6). */
   .detail-card .grid > div:empty { display: none; }
 }
+
+/* r4b-R3-10: Create/Save primary ≥44px inside org forms */
+.partner-form,
+.client-form,
+.location-form {
+  --control-height-button: 44px;
+}
+.partner-form .btn-primary,
+.client-form .btn-primary,
+.location-form .btn-primary,
+.partner-form .btn-primary__press,
+.client-form .btn-primary__press,
+.location-form .btn-primary__press {
+  min-height: 44px;
+  height: 44px;
+}
