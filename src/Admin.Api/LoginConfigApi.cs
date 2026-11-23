@@ -460,10 +460,10 @@ public sealed class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource db, Ses
 
     /// <summary>
     /// The ONE read check point for another partner's reason bounds: GET .../reason-bounds and GET /api/orgs/login-config/limits?partner_id=.
-    /// TL interim: Super Admin or ANY Partner Admin, for any partner. **TO CONFIRM LS-OQ-61** (open with Mohanraj): narrowing it (e.g. a
-    /// Partner Admin to their own partner) is a change here only.
+    /// r4-I7: Super Admin any partner; Partner Admin only assigned partners (404 otherwise — not 200 with misleading defaults).
     /// </summary>
-    static bool MayReadPartnerBounds(Caller who, Guid partner) => who.IsAdmin;
+    static bool MayReadPartnerBounds(Caller who, Guid partner) =>
+        who.IsSuper || (who.IsPartnerAdmin && who.Grant.AssignedPartners.Contains(partner));
 
     /// <summary>org:partner_reason_bounds:write [LD 12b1d9cd]: built-in Super Admin or ANY Partner Admin, any partner [Confirmed DEC-111].</summary>
     static bool MayWritePartnerBounds(Caller who) => who.IsAdmin && who.Grant.PartnerReasonBoundsWrite;
@@ -1452,8 +1452,10 @@ public sealed class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource db, Ses
     };
 
     async Task<(Guid Id, Guid PartnerId, string PartnerName, string Name, OrgAddress Address, string Status)?> LoadClientAsync(
-        NpgsqlConnection c, NpgsqlTransaction tx, Guid id)
+        NpgsqlConnection c, NpgsqlTransaction tx, Guid id, bool forShare = false)
     {
+        // r4-F2: FOR SHARE on create so a concurrent client deactivate serializes with this read
+        // (no migration / no BEFORE INSERT). Edit loads stay unlocked.
         await using var cmd = new NpgsqlCommand(
             """
             SELECT c.client_id, c.partner_id, c.name, c.address_line_1, c.address_line_2, c.city, c.country, c.region,
@@ -1461,7 +1463,7 @@ public sealed class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource db, Ses
               FROM auth.client c
               JOIN auth.partner p ON p.partner_id = c.partner_id
              WHERE c.client_id = $1
-            """, c, tx);
+            """ + (forShare ? " FOR SHARE OF c" : ""), c, tx);
         cmd.Parameters.Add(new() { Value = id });
         await using var r = await cmd.ExecuteReaderAsync();
         if (!await r.ReadAsync()) return null;
@@ -1706,7 +1708,11 @@ public sealed class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource db, Ses
         // G1 404 not_found (no DenyAsync: audit Denied requires a target partner).
         if (clientId != Guid.Empty && who.IsClientAdmin && !who.Grant.AssignedClients.Contains(clientId))
             throw Err(404, "not_found");
-        var client = clientId == Guid.Empty ? null : await LoadClientAsync(c, tx, clientId);
+        // r4-F2: lock the client row on create (excludeLocationId null) so deactivate cannot
+        // race between this status read and the location INSERT.
+        var client = clientId == Guid.Empty
+            ? null
+            : await LoadClientAsync(c, tx, clientId, forShare: excludeLocationId is null);
         if (clientId != Guid.Empty && client is null)
         {
             // G1: missing and out-of-scope (RLS) both 404 for PA/CA; SA still gets the field error.
