@@ -408,6 +408,9 @@ BEGIN
     IF to_regprocedure('auth.role_stronger_than(text, text)') IS NOT NULL THEN
       EXECUTE format('REVOKE ALL ON FUNCTION auth.role_stronger_than(text, text) FROM %I', api);
     END IF;
+    IF to_regprocedure('auth.screen_level_for_wire(text, text)') IS NOT NULL THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION auth.screen_level_for_wire(text, text) TO %I', api);
+    END IF;
     -- No table grants for admin_api on role/screen/role_permission.
     EXECUTE format('REVOKE ALL ON TABLE auth.role, auth.screen, auth.role_permission FROM %I', api);
   END IF;

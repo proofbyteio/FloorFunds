@@ -6,6 +6,7 @@ namespace Admin.Api;
 /// <summary>
 /// Reads auth.resolve_grant inside the caller's transaction. The function is SECURITY DEFINER.
 /// admin_api is not granted SELECT on auth.app_user. Any error denies. There is no cache.
+/// DEC-461: grid levels from auth.role_permission gate OrgCreateEdit / LoginMethodWrite.
 /// </summary>
 public sealed class DbAdminDirectory : IAdminDirectory
 {
@@ -25,11 +26,20 @@ public sealed class DbAdminDirectory : IAdminDirectory
         var locations = reader.IsDBNull(4) ? Array.Empty<Guid>() : reader.GetFieldValue<Guid[]>(4);
         var version = reader.GetInt64(5);
         var clients = reader.IsDBNull(6) ? Array.Empty<Guid>() : reader.GetFieldValue<Guid[]>(6);
+        await reader.CloseAsync();
+
+        // DEC-396: read ≥1, create/edit ≥2, deactivate/activate ≥3.
+        // Default DEC-371 seeds keep main's access (PA locations=3, sign_in_config=2).
+        var locLevel = await ScreenLevelAsync(connection, transaction, roleWire, "locations", ct);
+        var signInLevel = await ScreenLevelAsync(connection, transaction, roleWire, "sign_in_config", ct);
+        var orgCreateEdit = locLevel >= 2;
+        var loginMethodWrite = signInLevel >= 2;
+
         if (global && roleWire == "super_admin")
             return new AdminGrant(BuiltInRole.SuperAdmin, true, true, new HashSet<Guid>(), true,
                 new HashSet<Guid>(partners), new HashSet<Guid>(locations), version);
         if (roleWire == "partner_admin" && partners.Length > 0)
-            return new AdminGrant(BuiltInRole.PartnerAdmin, true, true, new HashSet<Guid>(), true,
+            return new AdminGrant(BuiltInRole.PartnerAdmin, loginMethodWrite, orgCreateEdit, new HashSet<Guid>(), true,
                 new HashSet<Guid>(partners), new HashSet<Guid>(locations), version);
         // DEC-286 / REQ-068: Client Admin — read locations under AssignedClients; no OrgCreateEdit
         // (location POST/PUT are IsAdmin-only). LoginMethodWrite stays closed.
@@ -43,6 +53,18 @@ public sealed class DbAdminDirectory : IAdminDirectory
                 PartnerIds: null, LocationIds: new HashSet<Guid>(locations), PermVersion: version,
                 ClientIds: null);
         return AdminGrant.Nothing;
+    }
+
+    static async Task<int> ScreenLevelAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, string roleWire, string screen, CancellationToken ct)
+    {
+        // SA: role_level returns screen max; helper allows global actors any wire.
+        await using var cmd = new NpgsqlCommand(
+            "SELECT auth.screen_level_for_wire($1, $2)", connection, transaction);
+        cmd.Parameters.Add(new() { Value = roleWire });
+        cmd.Parameters.Add(new() { Value = screen });
+        var scalar = await cmd.ExecuteScalarAsync(ct);
+        return scalar is null or DBNull ? 0 : Convert.ToInt32(scalar);
     }
 }
 

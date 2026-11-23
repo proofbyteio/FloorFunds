@@ -4,6 +4,7 @@
 //   --ca-location-403-docs     DEC-452 / DEC-455 CA location-write 403 (source gates)
 //   --ca-location-403          same + HTTP skeleton when AUTH_CHECKS_DB is set
 //   --release-docs             DEC-450 scope v4 release checks (i)–(xi) + HOLD(DEC-454)
+//   --dec461-docs | --dec461   DEC-461 / SA M1 grid level enforcement
 //
 using Dec444.Checks;
 
@@ -13,6 +14,12 @@ if (args is ["--dec421-docs"] or ["--dec421"])
 if (args is ["--release-docs"] or ["--release"])
     return ReleaseChecks.RunDocs();
 
+if (args is ["--dec461-docs"])
+    return Dec461GridLevels.RunDocs();
+
+if (args is ["--dec461"])
+    return await Dec461GridLevels.RunHttpAsync();
+
 if (args is ["--ca-location-403-docs"] or [])
     return CaLocationWrites403.RunSourceGates();
 
@@ -20,5 +27,5 @@ if (args is ["--ca-location-403"])
     return await CaLocationWrites403.RunHttpAsync();
 
 Console.Error.WriteLine(
-    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs");
+    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461");
 return 2;

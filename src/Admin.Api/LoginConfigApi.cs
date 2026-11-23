@@ -1256,12 +1256,13 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         else if (who.IsPartnerAdmin)
         {
             // REQ-068: PA lists clients/locations + my_partner; create client/location under own partner.
+            // DEC-461: create_location only when locations grid level ≥ 2 (OrgCreateEdit).
             screens.Add("list_clients");
             screens.Add("list_locations");
             screens.Add("my_partner");
             screens.Add("create_client");
-            screens.Add("create_location");
-            screens.Add("config");
+            if (who.Grant.OrgCreateEdit) screens.Add("create_location");
+            if (who.Grant.LoginMethodWrite) screens.Add("config");
         }
         else if (who.IsClientAdmin)
         {
@@ -1578,8 +1579,9 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         // when the body yields a valid one, else target.id / scope.partner_id absent (OQ-P3-10).
         // REQ-068 / DEC-286: location create requires IsAdmin (SA/PA). CA/LA cannot POST.
         // DEC-335: Location Admin gets no Create option (explicit before IsAdmin).
+        // DEC-461 / SA M1: grid locations level < 2 clears OrgCreateEdit → 403 (same as non-admin).
         // login_config on create still needs LoginMethodWrite (checked below).
-        if (who.IsLocationAdmin || !who.IsAdmin)
+        if (who.IsLocationAdmin || !who.IsAdmin || !who.Grant.OrgCreateEdit)
         {
             var b0 = ParseObject(await TryReadBodyAsync(ctx));
             var lc0 = b0 is { } o0 && o0.TryGetProperty("login_config", out var l0) ? l0 : (JsonElement?)null;
