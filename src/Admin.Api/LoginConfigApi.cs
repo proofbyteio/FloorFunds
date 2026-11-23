@@ -1737,9 +1737,12 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         // Field error on client_id so the form can show it (not 409 ancestor_inactive).
         // DEC-418: also runs when excludeLocationId is set (PutOrgLocationAsync).
         // Put login-config does not change org parent — leave it; DEC-418 is location org edit.
+        // DEC-476: edit path uses a distinct sentence; create keeps "Select an active client."
         if (client is not null
             && !string.Equals(client.Value.Status, "active", StringComparison.Ordinal))
-            errs.Add(new("client_id", "Select an active client."));
+            errs.Add(new("client_id", excludeLocationId is null
+                ? "Select an active client."
+                : "This location's client is inactive, so the location can't be edited. Activate the client first."));
 
         // DEC-422: refuse creating a location under an inactive partner.
         // Field: partner_id (create form partner picker). Create only (excludeLocationId null).

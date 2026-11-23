@@ -24,6 +24,7 @@ import {
   LOCATION_PAGE_LEAD,
   PA_CLIENT_PARTNER_HINT,
   PA_LOCATION_ROLE_HINT,
+  LOCATION_EDIT_INACTIVE_CLIENT,
   SELECT_A_CLIENT,
   SELECT_A_PARTNER,
   SELECT_AN_ACTIVE_CLIENT,
@@ -753,7 +754,8 @@ export async function showCreate(state, editId) {
       { label: "Edit" },
     ]);
     if (editClientInactive) {
-      renderLocationErrors(form, [{ field: "client_id", code: SELECT_AN_ACTIVE_CLIENT }]);
+      // DEC-476: edit-only wording (create still uses SELECT_AN_ACTIVE_CLIENT).
+      renderLocationErrors(form, [{ field: "client_id", code: LOCATION_EDIT_INACTIVE_CLIENT }]);
       submit.disabled = true;
     }
   }
@@ -764,9 +766,9 @@ export async function showCreate(state, editId) {
     const fields = [];
     if (!partner.value) fields.push({ field: "partner_id", code: SELECT_A_PARTNER });
     if (!client.value) fields.push({ field: "client_id", code: SELECT_A_CLIENT });
-    // DEC-418: editing under an inactive client — same server sentence, no PUT.
+    // DEC-418 / DEC-476: editing under an inactive client — edit sentence, no PUT.
     if (editing && editClientInactive) {
-      fields.push({ field: "client_id", code: SELECT_AN_ACTIVE_CLIENT });
+      fields.push({ field: "client_id", code: LOCATION_EDIT_INACTIVE_CLIENT });
     }
     // DEC-422: create under inactive partner — field partner_id, no POST.
     if (!editing && partner.value) {
