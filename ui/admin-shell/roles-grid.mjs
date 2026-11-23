@@ -492,14 +492,29 @@ export async function showRolesGrid(opts) {
     panel.append(holdersBox);
 
     const bar = h("div", { className: "roles-grid__savebar" });
+    // DEC-472 / UX-5 / UX-13: visible reason label (WCAG 3.3.2), not a placeholder.
+    const reasonField = h("div", { className: "field roles-grid__reason-field" });
+    const reasonId = "roles-grid-reason";
+    const reasonLabel = h("label", {
+      className: "fl roles-grid__reason-label",
+      htmlFor: reasonId,
+      text: "Reason *",
+    });
     const reason = h("textarea", {
-      className: "roles-grid__reason",
+      id: reasonId,
+      className: "roles-grid__reason field__input",
       rows: "2",
       maxlength: "500",
-      placeholder: "Reason (10–500 characters)",
-      "aria-label": "Reason for change",
       disabled: readOnly ? "" : null,
     });
+    reasonField.append(
+      reasonLabel,
+      reason,
+      h("p", {
+        className: "fhint",
+        text: "10–500 characters. Saved in the audit log. (PROVISIONAL)",
+      }),
+    );
     // DEC-462: Discard reverts unsaved level edits to last loaded values; sends nothing.
     const discard = h("button", {
       type: "button",
@@ -524,7 +539,7 @@ export async function showRolesGrid(opts) {
     save.addEventListener("click", async () => {
       const why = (reason.value || "").trim();
       if (why.length < 10 || why.length > 500) {
-        setStatus("Enter a reason of 10 to 500 characters.", true);
+        setStatus("Enter a reason of at least 10 characters.", true);
         reason.focus();
         return;
       }
@@ -558,12 +573,13 @@ export async function showRolesGrid(opts) {
         setStatus(refusalFor(res), true);
       }
     });
-    bar.append(reason, discard, save);
+    bar.append(reasonField, discard, save);
 
     if (!fixed) {
+      // DEC-472 / UX-4: themed secondary pills; keep labels Rename / Deactivate / Activate.
       const rename = h("button", {
         type: "button",
-        className: "btn-secondary",
+        className: "button button--secondary btn-secondary",
         text: "Rename",
         disabled: heldByMe ? "" : null,
         onClick: () => {
@@ -596,7 +612,7 @@ export async function showRolesGrid(opts) {
       });
       const toggle = h("button", {
         type: "button",
-        className: "btn-secondary",
+        className: "button button--secondary btn-secondary",
         text: active ? "Deactivate" : "Activate",
         disabled: heldByMe ? "" : null,
         onClick: async () => {
@@ -635,9 +651,10 @@ export async function showRolesGrid(opts) {
       bar.append(rename, toggle);
     }
 
+    // DEC-472 / UX-4: themed secondary; keep label "New custom role" (owner wording).
     const create = h("button", {
       type: "button",
-      className: "btn-secondary",
+      className: "button button--secondary btn-secondary",
       text: "New custom role",
       onClick: () => {
         // DEC-464 / DEC-468: name-only dialog; create needs no reason.

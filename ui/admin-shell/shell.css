@@ -1742,23 +1742,64 @@ tr.no-results td {
 }
 
 /* DEC-390 / DEC-417: Roles & permissions grid (PROVISIONAL) */
+/* DEC-472 / UX-4/5/17: theme restyle — shell tokens only; 44px controls (DEC-232). */
+.roles-grid {
+  --control-height-button: 44px;
+  font-family: var(--font-family, Inter, "Inter Fallback", sans-serif);
+}
 .roles-grid__tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
   margin: 0 0 1rem;
 }
+/* DEC-472 / UX-5: Inter pill tabs (DEC-227). */
 .roles-grid__tab {
+  font: inherit;
+  font-family: var(--font-family, Inter, "Inter Fallback", sans-serif);
+  font-weight: var(--font-weight-medium, 500);
+  font-size: var(--text-sm, 0.875rem);
   min-height: 44px;
-  padding: 0.5rem 0.85rem;
-  border: 1px solid var(--color-border, #3a3832);
-  background: var(--color-surface, #141414);
+  height: 44px;
+  padding: 0 1rem;
+  border: 1px solid #4a4a4a;
+  border-radius: var(--radius-button, 9999px);
+  background: transparent;
   color: var(--foreground, #f0ede8);
   cursor: pointer;
 }
 .roles-grid__tab.is-selected {
   background: var(--hover-bg, #27241d);
-  border-color: var(--color-accent, #c4a35a);
+  border-color: var(--primary, #d1b26f);
+  color: #fff;
+  font-weight: var(--font-weight-semibold, 600);
+}
+.roles-grid__tab:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring, #d1b26f);
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+/* DEC-472 / UX-4: Rename / Deactivate / Activate / New custom role — themed secondary pills. */
+.roles-grid .button.button--secondary.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: var(--radius-button, 9999px);
+  border: 1px solid var(--border-control, #d1b26f);
+  background: var(--secondary-bg, #141414);
+  color: var(--secondary-text, #f0ede8);
+  font-family: var(--font-family, Inter, "Inter Fallback", sans-serif);
+  font-weight: var(--font-weight-medium, 500);
+  font-size: var(--text-sm, 0.875rem);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.roles-grid .button.button--secondary.btn-secondary:focus-visible,
+.roles-grid .button.button--primary.btn-primary:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring, #d1b26f);
+  outline-offset: var(--focus-ring-offset, 2px);
 }
 .roles-grid__table {
   width: 100%;
@@ -1772,9 +1813,23 @@ tr.no-results td {
   border-bottom: 1px solid var(--color-border, #3a3832);
   vertical-align: middle;
 }
-.roles-grid__table select {
+/* DEC-472 / UX-5: any remaining select uses themed control tokens. */
+.roles-grid__table select,
+.roles-grid select {
   min-height: 44px;
   min-width: 8rem;
+  font-family: var(--font-family, Inter, "Inter Fallback", sans-serif);
+  font-size: var(--text-sm, 0.875rem);
+  color: var(--foreground, #f0ede8);
+  background: var(--input-bg, #141414);
+  border: 1px solid var(--border-control, #d1b26f);
+  border-radius: var(--radius-control, 0.375rem);
+  padding: 0 10px;
+}
+.roles-grid__table select:focus-visible,
+.roles-grid select:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring, #d1b26f);
+  outline-offset: var(--focus-ring-offset, 2px);
 }
 /* DEC-469 / r5: View · Edit · Delete columns (cumulative ladder → integer level). */
 .roles-grid__perm-h {
@@ -1882,10 +1937,42 @@ tr.no-results td {
 .roles-grid__savebar .btn-secondary {
   min-height: 44px;
 }
-.roles-grid__reason {
+/* DEC-472 / UX-5 / UX-13: labelled reason field (not placeholder-only). */
+.roles-grid__reason-field {
   flex: 1 1 16rem;
+  margin: 0;
+  min-width: 12rem;
+}
+.roles-grid__reason-label {
+  display: block;
+  margin: 0 0 4px;
+  font-family: var(--font-family, Inter, "Inter Fallback", sans-serif);
+  font-weight: var(--font-weight-semibold, 600);
+  font-size: var(--text-sm, 0.875rem);
+  color: var(--foreground, #f0ede8);
+}
+.roles-grid__reason {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
   min-height: 44px;
   resize: vertical;
+  font-family: var(--font-family, Inter, "Inter Fallback", sans-serif);
+  font-size: var(--text-sm, 0.875rem);
+  color: var(--foreground, #f0ede8);
+  background: var(--input-bg, #141414);
+  border: 1px solid var(--border-control, #d1b26f);
+  border-radius: var(--radius-control, 0.375rem);
+  padding: 8px 10px;
+}
+.roles-grid__reason:focus-visible {
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring, #d1b26f);
+  outline-offset: var(--focus-ring-offset, 2px);
+}
+.roles-grid__reason-field .fhint {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted, #9ca3af);
 }
 .roles-grid__status--err { color: var(--partner-error, #e44236); }
 /* DEC-464: role create/rename dialog fields (r5 dlg); 44px controls. */
