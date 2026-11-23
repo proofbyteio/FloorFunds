@@ -89,8 +89,9 @@ export function roleRefusalMessage(code, ctx = {}) {
 }
 
 /**
- * DEC-464: r5-style in-page dialog (matrix.html dlg). Keeps name + reason fields
- * (same payload as the old prompt() flow). Wording PROVISIONAL.
+ * DEC-464 / DEC-468: r5-style in-page dialog for rename/create. Name only —
+ * reason is optional on the server for these actions (DEC-373/378/468).
+ * Wording PROVISIONAL.
  * @param {{
  *   title: string,
  *   body: string,
@@ -98,7 +99,7 @@ export function roleRefusalMessage(code, ctx = {}) {
  *   nameValue?: string,
  *   confirmLabel: string,
  *   opener: HTMLElement,
- *   onConfirm: (name: string, reason: string) => Promise<void> | void,
+ *   onConfirm: (name: string) => Promise<void> | void,
  * }} opts
  */
 function openRoleFormDialog(opts) {
@@ -135,21 +136,6 @@ function openRoleFormDialog(opts) {
     text: "2–100 characters. Must be different from every other role name, ignoring capitals. (PROVISIONAL)",
   }));
 
-  const reasonField = h("div", { className: "field" });
-  const reasonId = "roles-grid-dialog-reason";
-  const reasonLabel = h("label", { className: "fl", htmlFor: reasonId, text: "Reason *" });
-  const reasonInput = h("textarea", {
-    id: reasonId,
-    className: "field__input",
-    rows: "3",
-    maxlength: "500",
-    "aria-required": "true",
-  });
-  reasonField.append(reasonLabel, reasonInput, h("p", {
-    className: "fhint",
-    text: "10–500 characters. Saved in the audit log. (PROVISIONAL — reason kept; UX 'no reason' is not approved)",
-  }));
-
   const err = h("p", { className: "ferr roles-grid-dialog__err", role: "alert" });
   err.hidden = true;
 
@@ -164,7 +150,7 @@ function openRoleFormDialog(opts) {
   confirm.append(press);
   actions.append(cancel, confirm);
 
-  dialog.append(title, body, nameField, reasonField, err, actions, provisional);
+  dialog.append(title, body, nameField, err, actions, provisional);
   backdrop.append(dialog);
   document.body.append(backdrop);
 
@@ -180,23 +166,16 @@ function openRoleFormDialog(opts) {
   });
   confirm.addEventListener("click", async () => {
     const name = (nameInput.value || "").trim();
-    const reason = (reasonInput.value || "").trim();
     if (name.length < 2 || name.length > 100) {
       err.hidden = false;
       err.textContent = "Enter a role name of 2 to 100 characters.";
       nameInput.focus();
       return;
     }
-    if (reason.length < 10 || reason.length > 500) {
-      err.hidden = false;
-      err.textContent = "Enter a reason of 10 to 500 characters.";
-      reasonInput.focus();
-      return;
-    }
     confirm.disabled = true;
     cancel.disabled = true;
     try {
-      await opts.onConfirm(name, reason);
+      await opts.onConfirm(name);
       close();
     } catch (e) {
       err.hidden = false;
@@ -493,11 +472,12 @@ export async function showRolesGrid(opts) {
             nameValue: meta?.name || "",
             confirmLabel: "Save name",
             opener: rename,
-            onConfirm: async (next, why) => {
+            onConfirm: async (next) => {
+              // DEC-468: rename needs no reason (DEC-373).
               const res = await api("/api/roles/" + encodeURIComponent(selected) + "/rename", {
                 method: "POST",
                 headers: { "content-type": "application/json" },
-                body: JSON.stringify({ version, name: next, reason: why }),
+                body: JSON.stringify({ version, name: next, reason: "" }),
               });
               if (res.status === 200) {
                 if (meta) { meta.name = next; meta.version = res.body?.version ?? version + 1; }
@@ -517,8 +497,14 @@ export async function showRolesGrid(opts) {
         text: active ? "Deactivate" : "Activate",
         disabled: heldByMe ? "" : null,
         onClick: async () => {
-          const why = prompt("Reason (10–500 characters)");
-          if (why == null) return;
+          let why = "";
+          if (!active) {
+            // Activate still requires 10–500 (DEC-407).
+            const typed = prompt("Reason (10–500 characters)");
+            if (typed == null) return;
+            why = typed;
+          }
+          // DEC-468 / DEC-378: deactivate-empty asks no reason.
           const res = await api("/api/roles/" + encodeURIComponent(selected) + "/active", {
             method: "POST",
             headers: { "content-type": "application/json" },
@@ -551,18 +537,18 @@ export async function showRolesGrid(opts) {
       className: "btn-secondary",
       text: "New custom role",
       onClick: () => {
-        // DEC-464: in-page dialog (no window.prompt). Same create payload (name + reason).
+        // DEC-464 / DEC-468: name-only dialog; create needs no reason.
         openRoleFormDialog({
           title: "New role", // PROVISIONAL (UX.md §2 item 3)
           body: "A new role starts with no access. You'll choose its screens next.", // PROVISIONAL
           nameLabel: "Role name *",
           confirmLabel: "Create role",
           opener: create,
-          onConfirm: async (name, why) => {
+          onConfirm: async (name) => {
             const res = await api("/api/roles", {
               method: "POST",
               headers: { "content-type": "application/json" },
-              body: JSON.stringify({ name, reason: why }),
+              body: JSON.stringify({ name, reason: "" }),
             });
             if (res.status === 201) {
               roles.push({

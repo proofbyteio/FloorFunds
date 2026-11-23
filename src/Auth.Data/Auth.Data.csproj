@@ -55,5 +55,6 @@
     <EmbeddedResource Include="Migrations\Dec449RolePermission.sql" />
     <EmbeddedResource Include="Migrations\Dec449AssignmentRoleFk.sql" />
     <EmbeddedResource Include="Migrations\Dec461ScreenLevelForWire.sql" />
+    <EmbeddedResource Include="Migrations\Dec468OptionalReasons.sql" />
   </ItemGroup>
 </Project>
