@@ -7689,3 +7689,35 @@ BEGIN
     END IF;
 END $EF$;
 COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261123120000_Dec423LengthChecks') THEN
+
+    -- DEC-423: display_name length matches LoginConfigInput Runes 1..100.
+    -- NOT VALID for legacy rows; do not VALIDATE in this round (Q8).
+    DO $ck$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+         WHERE conname = 'location_login_config_display_name_len'
+      ) THEN
+        ALTER TABLE auth.location_login_config
+          ADD CONSTRAINT location_login_config_display_name_len
+          CHECK (char_length(display_name) BETWEEN 1 AND 100) NOT VALID;
+      END IF;
+    END
+    $ck$;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261123120000_Dec423LengthChecks') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261123120000_Dec423LengthChecks', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
