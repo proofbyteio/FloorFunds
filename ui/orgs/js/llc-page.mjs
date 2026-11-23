@@ -84,7 +84,9 @@ const BANNERS = ["banner-loading", "banner-viewonly", "banner-saved", "banner-co
 function hideErrors() {
   for (const id of ["banner-conflict", "banner-tenant", "banner-error", "banner-saved"]) show($(id), false);
   for (const el of document.querySelectorAll("[data-request-id]")) { text(el, ""); show(el, false); }
-  for (const id of ["lname", "dname", "tenant", "reason", "fallback", "mfa", "client-id", "create-phone", "create-email", "create-tz"]) clearFieldError(id);
+  for (const id of ["lname", "dname", "tenant", "reason", "fallback", "mfa", "client-id",
+    "create-line1", "create-line2", "create-city", "create-region", "create-postal",
+    "create-phone", "create-email", "create-tz"]) clearFieldError(id);
 }
 // [SSE2 7b90e26f LOW-1] the same field -> slot mapping as setFieldError (errIdFor; mfa -> fallback-err); removes only that id.
 function clearFieldError(id) {
@@ -217,7 +219,9 @@ function syncForm() {
   show($("f-lname"), create);
   show($("f-client"), create);
   // DEC-352 Q4: contact fields + Copy from client on create for Super Admin and Partner Admin.
+  // DEC-361: editable address boxes on the same create path.
   const canCopy = create && (k === "super" || k === "partner");
+  show($("f-create-address"), canCopy);
   show($("f-create-contact"), canCopy);
   show($("f-tenant"), entra);
   show($("c-fallback"), entra);
@@ -317,19 +321,19 @@ $("form").addEventListener("submit", async (e) => {
         showError("validation_failed", clientRes.requestId, "validation_failed");
         return;
       }
-      // Street/city/region/postal from client (shell.js pull rule). Phone, email, time zone from the form only —
-      // never auto-copied (DEC-352 Q4 / DEC-145).
-      const a = clientRes.body.address;
+      // DEC-361: street/city/region/postal from the editable boxes (prefilled from client).
+      // Phone, email, time zone from the form only — never auto-copied (DEC-352 Q4 / DEC-145).
+      const country = ($("create-country")?.value || clientRes.body.address?.country || "").trim();
       const address = {
-        address_line_1: a.address_line_1 ?? "",
-        address_line_2: a.address_line_2 ?? "",
-        city: a.city ?? "",
-        country: a.country ?? "",
-        region: a.region ?? "",
-        postal_code: a.postal_code ?? "",
+        address_line_1: ($("create-line1")?.value || "").trim(),
+        address_line_2: ($("create-line2")?.value || "").trim(),
+        city: ($("create-city")?.value || "").trim(),
+        country,
+        region: ($("create-region")?.value || "").trim(),
+        postal_code: ($("create-postal")?.value || "").trim(),
         // DEC-359 PM DEFAULT, TO CONFIRM: join cc + national into one E.164 string; no API/DB change.
         phone: joinPhoneParts($("create-phone-cc")?.value || "+1", $("create-phone")?.value || ""),
-        phone_country: a.country ?? "",
+        phone_country: country,
         email: ($("create-email")?.value || "").trim(),
         time_zone: ($("create-tz")?.value || "").trim(),
       };
@@ -449,7 +453,27 @@ async function loadCreateClients() {
   if (sel.value) await onCreateClientChange();
 }
 
+function clearCreateAddress() {
+  if ($("create-line1")) $("create-line1").value = "";
+  if ($("create-line2")) $("create-line2").value = "";
+  if ($("create-city")) $("create-city").value = "";
+  if ($("create-country")) $("create-country").value = "";
+  if ($("create-postal")) {
+    $("create-postal").value = "";
+    $("create-postal").maxLength = 10;
+  }
+  const region = $("create-region");
+  if (region) {
+    region.replaceChildren();
+    const blank = document.createElement("option");
+    blank.value = "";
+    blank.textContent = "Select a state or province";
+    region.append(blank);
+  }
+}
+
 function clearCreateContact() {
+  clearCreateAddress();
   if ($("create-phone-cc")) $("create-phone-cc").value = "+1";
   if ($("create-phone")) $("create-phone").value = "";
   if ($("create-email")) $("create-email").value = "";
@@ -462,6 +486,50 @@ function clearCreateContact() {
     tz.append(blank);
   }
   st.createClient = null;
+}
+
+async function fillCreateRegions(country, selected) {
+  const region = $("create-region");
+  if (!region) return;
+  region.replaceChildren();
+  const blank = document.createElement("option");
+  blank.value = "";
+  blank.textContent = country ? "Select a state or province" : "Select a client first";
+  region.append(blank);
+  if (!country) return;
+  const r = await api("GET", `/lookups/regions?country=${encodeURIComponent(country)}`, { timeoutMs: getTimeout() });
+  const rows = r.status === 200 && Array.isArray(r.body?.regions) ? r.body.regions : [];
+  for (const row of rows) {
+    const code = row.code || "";
+    if (!code) continue;
+    const o = document.createElement("option");
+    o.value = code;
+    o.textContent = row.label || code;
+    region.append(o);
+  }
+  if (selected && [...region.options].some((o) => o.value === selected)) region.value = selected;
+}
+
+async function applyCreatePostalMax(country) {
+  const postal = $("create-postal");
+  if (!postal) return;
+  let max = country === "CA" ? 7 : 10;
+  if (country) {
+    const r = await api("GET", `/lookups/postal-rule?country=${encodeURIComponent(country)}`, { timeoutMs: getTimeout() });
+    if (r.status === 200 && Number.isInteger(r.body?.max_length)) max = r.body.max_length;
+  }
+  postal.maxLength = max;
+}
+
+async function fillCreateAddressFromClient(a) {
+  if (!a) return;
+  if ($("create-line1")) $("create-line1").value = a.address_line_1 ?? "";
+  if ($("create-line2")) $("create-line2").value = a.address_line_2 ?? "";
+  if ($("create-city")) $("create-city").value = a.city ?? "";
+  if ($("create-country")) $("create-country").value = a.country ?? "";
+  if ($("create-postal")) $("create-postal").value = a.postal_code ?? "";
+  await applyCreatePostalMax(a.country || "");
+  await fillCreateRegions(a.country || "", a.region || "");
 }
 
 async function fillCreateTimeZones(country, selected) {
@@ -493,6 +561,8 @@ async function onCreateClientChange() {
   const clientRes = await api("GET", `/orgs/clients/${encodeURIComponent(clientId)}`, { timeoutMs: getTimeout() });
   if (clientRes.status !== 200 || !clientRes.body?.address) return;
   st.createClient = clientRes.body;
+  // DEC-361: prefill editable address boxes from the selected client (DEC-360: contact still cleared).
+  await fillCreateAddressFromClient(clientRes.body.address);
   await fillCreateTimeZones(clientRes.body.address.country || "", "");
 }
 

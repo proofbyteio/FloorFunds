@@ -125,8 +125,11 @@ const WRITE_TARGET = Object.freeze({ provider_kind: "method", display_name: "dna
   mfa_required: "mfa", allow_db_fallback: "fallback", reason: "reason" });
 const CREATE_TARGET = Object.freeze({
   name: "lname", client_id: "client-id",
+  address_line_1: "create-line1", address_line_2: "create-line2",
+  city: "create-city", region: "create-region", postal_code: "create-postal",
+  country: "create-line1",
   phone: "create-phone", email: "create-email", time_zone: "create-tz",
-  address: "create-phone", // top-level address refusal lands on contact fields
+  address: "create-line1", // top-level address refusal lands on street
 });
 const own = (o, k) => (Object.hasOwn(o, k) ? o[k] : null);
 export function fieldTarget(path) {
