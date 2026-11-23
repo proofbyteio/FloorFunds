@@ -144,10 +144,7 @@ function openRoleFormDialog(opts) {
   });
   const title = h("h2", { id: titleId, text: opts.title });
   const body = h("p", { text: opts.body });
-  const provisional = h("p", {
-    className: "fhint roles-grid-dialog__provisional",
-    text: "PROVISIONAL wording — owner wording pending.",
-  });
+  // DEC-488: removed user-visible PROVISIONAL notice paragraph.
 
   const nameField = h("div", { className: "field" });
   const nameId = "roles-grid-dialog-name";
@@ -180,7 +177,7 @@ function openRoleFormDialog(opts) {
   confirm.append(press);
   actions.append(cancel, confirm);
 
-  dialog.append(title, body, nameField, err, actions, provisional);
+  dialog.append(title, body, nameField, err, actions);
   backdrop.append(dialog);
   document.body.append(backdrop);
 
@@ -280,12 +277,10 @@ function openHasHoldersBlockedDialog(opts) {
   }
   const hint = h("p", {
     className: "fhint",
-    text: "Read-only list (DEC-374). A link to user management is added later; none exists yet. Name and place only, sorted by name, scrolls after about 5 (DEC-405/434). PROVISIONAL.",
+    // DEC-488: removed (DEC-374), (DEC-405/434), and PROVISIONAL from user-visible hint.
+    text: "Read-only list. A link to user management is added later; none exists yet. Name and place only, sorted by name, scrolls after about 5.",
   });
-  const provisional = h("p", {
-    className: "fhint roles-grid-dialog__provisional",
-    text: "PROVISIONAL wording — owner wording pending.",
-  });
+  // DEC-488: removed user-visible PROVISIONAL notice paragraph.
   const actions = h("div", { className: "dialog-actions dactions" });
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
@@ -296,7 +291,7 @@ function openHasHoldersBlockedDialog(opts) {
   closeBtn.append(press);
   actions.append(closeBtn);
 
-  dialog.append(title, body, listLabel, ul, hint, actions, provisional);
+  dialog.append(title, body, listLabel, ul, hint, actions);
   backdrop.append(dialog);
   document.body.append(backdrop);
 
@@ -436,7 +431,7 @@ export async function showRolesGrid(opts) {
         if (catalogHideWrite && col >= 2) {
           td.append(h("span", {
             className: "roles-grid__na",
-            text: "Not available yet (PROVISIONAL)",
+            text: "Not available yet",
           }));
           return td;
         }
@@ -484,7 +479,7 @@ export async function showRolesGrid(opts) {
         } else if (catalogFrozen) {
           wrap.append(h("span", {
             className: "roles-grid__cellnote",
-            text: "Kept as stored (PROVISIONAL)",
+            text: "Kept as stored",
           }));
         } else if (saLocked) {
           wrap.append(h("span", { className: "roles-grid__cellnote", text: "Locked" }));
@@ -531,7 +526,7 @@ export async function showRolesGrid(opts) {
       reason,
       h("p", {
         className: "fhint",
-        text: "10–500 characters. Saved in the audit log. (PROVISIONAL)",
+        text: "10–500 characters. Saved in the audit log.",
       }),
     );
     // DEC-462: Discard reverts unsaved level edits to last loaded values; sends nothing.
@@ -761,7 +756,7 @@ export async function showReleaseCheck(opts) {
     wrap.append(h("p", {
       text: findings.length
         ? "Each role stays listed until its rule break is fixed. Saves that leave a break are refused. No email."
-        : "No release-check findings. Built-in DEC-371 levels look clean.",
+        : "No release-check findings. Built-in levels look clean.",
     }));
     if (findings.length) {
       const ul = h("ul", { className: "release-check__list" });
