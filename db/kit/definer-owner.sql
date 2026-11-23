@@ -357,7 +357,8 @@ DECLARE
     'auth.create_custom_role(text, text)',
     'auth.rename_role(text, text, integer, text)',
     'auth.set_role_active(text, boolean, integer, text)',
-    'auth.release_check_findings()'
+    'auth.release_check_findings()',
+    'auth.screen_level_for_wire(text, text)'
   ];
 BEGIN
   SELECT pg_get_userbyid(datdba)::text INTO owner_name

@@ -34,17 +34,12 @@ $fn$;
 
 REVOKE ALL ON FUNCTION auth.screen_level_for_wire(text, text) FROM PUBLIC;
 
+-- Ownership moves to <db>_auth_definer in db/kit/definer-owner.sql (owner may
+-- not SET ROLE during migrations.sql). GRANT EXECUTE to admin_api here when present.
 DO $gr$
 DECLARE
   a text := current_database() || '_admin_api';
-  r text := current_database() || '_auth_definer';
 BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_roles
-     WHERE rolname = r AND NOT rolcanlogin AND NOT rolsuper AND NOT rolbypassrls
-  ) THEN
-    EXECUTE format('ALTER FUNCTION auth.screen_level_for_wire(text, text) OWNER TO %I', r);
-  END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = a) THEN
     EXECUTE format('GRANT EXECUTE ON FUNCTION auth.screen_level_for_wire(text, text) TO %I', a);
   END IF;
