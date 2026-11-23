@@ -518,7 +518,7 @@ export async function appendNorthAmericaAddressFields(form, address) {
 
 export function addressPayload(address) {
   const postal = address.postal_code.disabled ? "" : address.postal_code.value.trim();
-  // DEC-359 PM DEFAULT, TO CONFIRM: UI joins cc + national into one E.164 string; no API/DB change.
+  // DEC-369: UI joins cc + national into one E.164 string; no API/DB change for DEC-359.
   const phone = joinPhoneParts(address.phoneCc?.value || "+1", address.phone.value);
   return {
     address_line_1: address.address_line_1.value.trim(),

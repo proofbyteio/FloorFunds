@@ -1,4 +1,4 @@
-// DEC-359: UI-only split/join for the country-code + national phone boxes.
+// DEC-359 / DEC-369: UI-only split/join for the country-code + national phone boxes.
 // Mirrors ui/admin-shell/location-address-options.mjs; kept under /ui/orgs/ because
 // the orgs host serves only this folder. API still stores one E.164 string.
 
