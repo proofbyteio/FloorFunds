@@ -6,7 +6,7 @@ namespace Admin.Api;
 /// </summary>
 public static class RoleNameTakenCopy
 {
-    public const string Template = "A role named "{name}" already exists. Choose a different name.";
+    public const string Template = "A role named \"{name}\" already exists. Choose a different name.";
 
     public static string Format(string existingName) =>
         Template.Replace("{name}", existingName ?? "", StringComparison.Ordinal);
