@@ -38,7 +38,7 @@ function setLimits(fromServer) {
   if ($("reason") && st.limits) $("reason").maxLength = st.limits.max;
 }
 
-function show(el, on) { el.hidden = !on; }
+function show(el, on) { if (!el) return; el.hidden = !on; }
 function text(el, s) { el.textContent = s ?? ""; }
 /** UX F1: keep .btn-primary__press so gold fill and DEC-236 press stay intact. */
 function setPrimaryLabel(btn, label) {
@@ -94,8 +94,7 @@ function hideErrors() {
   for (const el of document.querySelectorAll("[data-request-id]")) { text(el, ""); show(el, false); }
   for (const id of ["lname", "dname", "tenant", "reason", "fallback", "mfa", "client-id",
     "create-line1", "create-line2", "create-city", "create-region", "create-postal",
-    "create-phone", "create-email", "create-tz"]) clearFieldError(id);
-  $("create-phone-cc")?.removeAttribute("aria-invalid");
+    "create-phone", "create-phone-cc", "create-email", "create-tz"]) clearFieldError(id);
 }
 // [SSE2 7b90e26f LOW-1] the same field -> slot mapping as setFieldError (errIdFor; mfa -> fallback-err); removes only that id.
 function clearFieldError(id) {
@@ -108,8 +107,11 @@ function setFieldError(id, msg) {
   const errId = errIdFor(id);
   const input = $(id), err = $(errId);
   if (!err) return false;
-  // Nit: replace, do not append — Copy / phone-cc keystrokes must not double the same line.
-  text(err, msg);
+  // SA N2: append distinct messages on the same control (server may map several
+  // fields onto one slot). Skip an identical line so keystrokes / Copy do not double it.
+  const cur = (err.textContent || "").trim();
+  if (!cur) text(err, msg);
+  else if (!cur.includes(msg)) text(err, cur + " " + msg);
   show(err, true);
   if (input) {
     input.setAttribute("aria-invalid", "true");
@@ -339,16 +341,18 @@ $("form").addEventListener("submit", async (e) => {
       // DEC-361: street/city/region/postal from the editable boxes (prefilled from client).
       // Phone, email, time zone from the form only — never auto-copied (DEC-352 Q4 / DEC-145).
       const country = ($("create-country")?.value || clientRes.body.address?.country || "").trim();
-      // r4b-B3: do not rewrite non-+1 codes — field-error and stop.
+      // SA N1 / SSE2 L1: absorb a national leading '+' into the code box BEFORE the +1 gate
+      // (autofill may set the national box without firing input).
+      absorbLeadingPlusFromNational($("create-phone-cc"), $("create-phone"), { force: true });
+      // r4b-B3 / UX F1: do not rewrite non-+1 codes — field-error on the code box and stop.
       const ccRaw = $("create-phone-cc")?.value || "+1";
       if (!isAcceptedCallingCode(ccRaw)) {
-        const errField = $("create-phone-cc-err") ? "create-phone-cc" : "create-phone";
-        $("create-phone-cc")?.setAttribute("aria-invalid", "true");
-        setFieldError(errField, "Use +1 for US or Canada numbers.");
+        clearFieldError("create-phone-cc");
+        clearFieldError("create-phone");
+        setFieldError("create-phone-cc", "Use +1 for US or Canada numbers.");
         showError("validation_failed", null, "validation_failed");
         return;
       }
-      absorbLeadingPlusFromNational($("create-phone-cc"), $("create-phone"));
       const address = {
         address_line_1: ($("create-line1")?.value || "").trim(),
         address_line_2: ($("create-line2")?.value || "").trim(),
@@ -487,12 +491,12 @@ async function loadCreateClients() {
   if (loadErr) show(loadErr, false);
   if (pageFailed) {
     const partial = items.length > 0;
-    const copyKey = partial ? "clients_partial" : "clients_unavailable";
-    // Nit: banner/title may say "Try again"; the line under the field must not double it when the button is present.
+    // UX F5: one sentence only — under the field with retry; no banner + field + line triple.
     const msg = partial
       ? (FETCH_COPY.clients_partial?.title || "Couldn't load all clients. The list may be incomplete.")
       : "Couldn't load clients.";
-    setFieldError("client-id", msg);
+    clearFieldError("client-id");
+    show($("banner-error"), false);
     if (loadErr) {
       show(loadErr, true);
       if (retryBtn) {
@@ -501,7 +505,6 @@ async function loadCreateClients() {
         text(loadErr, msg + " Try again.");
       }
     }
-    showError(copyKey, null, copyKey);
   } else {
     clearFieldError("client-id");
     if (items.length === 0) {
@@ -562,7 +565,10 @@ async function fillCreateRegions(country, selected) {
   if (!country) return;
   const r = await api("GET", `/lookups/regions?country=${encodeURIComponent(country)}`, { timeoutMs: getTimeout() });
   if (r.status !== 200 || !Array.isArray(r.body?.regions)) {
-    setFieldError("create-region", "Couldn't load states and provinces. Try again.");
+    // UX F6: retry control (not "Try again." with nothing to click).
+    clearFieldError("create-region");
+    setFieldError("create-region", "Couldn't load states and provinces.");
+    ensureLookupRetry("create-region", () => fillCreateRegions(country, selected));
     return;
   }
   const rows = r.body.regions;
@@ -617,7 +623,10 @@ async function fillCreateTimeZones(country, selected) {
   if (!country) return;
   const r = await api("GET", `/lookups/time-zones?country=${encodeURIComponent(country)}`, { timeoutMs: getTimeout() });
   if (r.status !== 200 || !Array.isArray(r.body?.time_zones)) {
-    setFieldError("create-tz", "Couldn't load time zones. Try again.");
+    // UX F6: retry control (not "Try again." with nothing to click).
+    clearFieldError("create-tz");
+    setFieldError("create-tz", "Couldn't load time zones.");
+    ensureLookupRetry("create-tz", () => fillCreateTimeZones(country, selected));
     return;
   }
   const rows = r.body.time_zones;
@@ -696,18 +705,64 @@ async function copyContactFromClient() {
   }
 }
 
+/** UX F3 / PO L2: create-page limits failure copy + retry (not "location wasn't found"). */
+function showLimitsLoadError(r) {
+  show($("banner-loading"), false);
+  show($("form"), false);
+  showError("limits_unavailable", r?.requestId, "limits_unavailable");
+  body.dataset.state = "error";
+  title("Create location");
+  text($("bc-page"), "New location");
+  let row = $("limits-retry-row");
+  if (!row) {
+    row = document.createElement("p");
+    row.id = "limits-retry-row";
+    row.className = "action-row";
+    const banner = $("banner-error");
+    banner?.parentElement?.insertBefore(row, banner.nextSibling);
+  }
+  row.replaceChildren();
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.className = "button button--secondary";
+  retry.id = "limits-retry";
+  retry.dataset.testid = "limits-retry";
+  retry.textContent = "Try again";
+  retry.addEventListener("click", () => { void openCreateForm(); });
+  const back = document.createElement("button");
+  back.type = "button";
+  back.className = "button button--secondary";
+  back.id = "limits-back";
+  back.textContent = "Go back";
+  back.addEventListener("click", () => {
+    if (history.length > 1) history.back();
+    else location.assign(location.pathname.replace(/\/locations\/new\/?$/, "") || "/");
+  });
+  row.append(retry, document.createTextNode(" "), back);
+  show(row, true);
+}
+
+function limitsBlocksCreate(lr, lo) {
+  return lo.kind === "error" || lo.kind === "error401" || lr.status === 404;
+}
+
 async function openCreateForm() {
   show($("create-recovery"), false);
   show($("create-reported"), false);
   show($("create-recovery-note"), false);
+  show($("limits-retry-row"), false);
   st.locked = false;
   const lr = await api("GET", `/orgs/login-config/limits?partner_id=${encodeURIComponent(st.route.partnerId)}`, { timeoutMs: getTimeout() });
   const lo = limitsOutcome(lr);
-  // r4b-SSE2-I6: a 404 (or other error) on limits must not open the create form silently.
-  if (lo.kind === "error" || lo.kind === "error401" || lr.status === 404) {
-    show($("banner-loading"), false);
-    showReadError(lr, lo.kind === "error401" ? "error401" : "error");
-    body.dataset.state = "error";
+  // r4b-SSE2-I6 / UX F3: a 404 (or other error) on limits must not open the create form silently.
+  if (limitsBlocksCreate(lr, lo)) {
+    if (lo.kind === "error401") {
+      show($("banner-loading"), false);
+      showReadError(lr, "error401");
+      body.dataset.state = "error";
+    } else {
+      showLimitsLoadError(lr);
+    }
     return;
   }
   setLimits(lo.kind === "server" ? lo.limits : null);
@@ -721,9 +776,20 @@ $("btn-enable-create").addEventListener("click", async () => {
   if (!ackClearsAttempt(pendingGet(key), shownAttemptId)) { showStaleAttempt(); return; }
   const lr = await api("GET", `/orgs/login-config/limits?partner_id=${encodeURIComponent(st.route.partnerId)}`, { timeoutMs: getTimeout() });
   const lo = limitsOutcome(lr);
-  if (lo.kind === "error" || lo.kind === "error401") { show($("banner-loading"), false); showReadError(lr, lo.kind); body.dataset.state = "error"; return; }
+  // SSE2 I6 residual: Enable after a limits 404 must not open create (same gate as openCreateForm).
+  if (limitsBlocksCreate(lr, lo)) {
+    if (lo.kind === "error401") {
+      show($("banner-loading"), false);
+      showReadError(lr, "error401");
+      body.dataset.state = "error";
+    } else {
+      showLimitsLoadError(lr);
+    }
+    return;
+  }
   if (!clearMatchingAttempt(key)) return; // DEC144-ENABLE-CLEAR
   show($("create-recovery"), false);
+  show($("limits-retry-row"), false);
   setLimits(lo.kind === "server" ? lo.limits : null);
   fillForm({ provider_kind: "database", display_name: "", entra_allowed_tenant_ids: [], mfa_required: true, allow_db_fallback: false, name: "" });
   await loadCreateClients();
@@ -770,7 +836,27 @@ if (createPhoneNational) {
     requestAnimationFrame(() => absorbLeadingPlusFromNational($("create-phone-cc"), createPhoneNational));
   });
 }
-function phoneCcErrorField() { return $("create-phone-cc-err") ? "create-phone-cc" : "create-phone"; }
+/** UX F6: append a Try again button next to a lookup field error. */
+function ensureLookupRetry(fieldId, retryFn) {
+  const err = $(errIdFor(fieldId));
+  if (!err) return;
+  const id = fieldId + "-retry";
+  let btn = $(id);
+  if (!btn) {
+    btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "button button--secondary";
+    btn.id = id;
+    btn.dataset.testid = id;
+    btn.textContent = "Try again";
+    err.append(document.createTextNode(" "), btn);
+  }
+  btn.onclick = () => {
+    clearFieldError(fieldId);
+    void retryFn();
+  };
+}
+
 const createPhoneCc = $("create-phone-cc");
 if (createPhoneCc) {
   createPhoneCc.addEventListener("input", () => {
@@ -781,16 +867,16 @@ if (createPhoneCc) {
       else if (ch >= "0" && ch <= "9") next += ch;
     }
     if (next !== raw) createPhoneCc.value = next;
-    // Nit: after cleaning to a valid code like +44, clear the marker — do not keep
-    // aria-invalid just because characters were stripped on this keystroke.
-    const invalid = next === "+" || (next.length > 0 && !/^\+\d+$/.test(next));
-    const errField = phoneCcErrorField();
+    // UX F7: lone "+" (first key of any code) is incomplete, not an error.
+    // After sanitize, only a non +/digits shape would be invalid (should not happen).
+    const invalid = next.length > 0 && !/^\+\d*$/.test(next);
     if (invalid) {
       createPhoneCc.setAttribute("aria-invalid", "true");
-      setFieldError(errField, "Use + and digits only, like +1.");
+      clearFieldError("create-phone-cc");
+      setFieldError("create-phone-cc", "Use + and digits only, like +1.");
     } else {
       createPhoneCc.removeAttribute("aria-invalid");
-      clearFieldError(errField);
+      clearFieldError("create-phone-cc");
     }
   });
 }

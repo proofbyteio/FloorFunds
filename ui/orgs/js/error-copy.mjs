@@ -50,6 +50,11 @@ export const FETCH_COPY = Object.freeze({
   clients_unavailable: { title: "Couldn't load clients. Try again.", text: "" },
   clients_partial: { title: "Couldn't load all clients. The list may be incomplete.", text: "" },
   client_detail_unavailable: { title: "Couldn't load this client's details.", text: "Try selecting the client again." },
+  // UX F3 / PO L2 / SSE2 L2: create-page limits failure is not a missing location.
+  limits_unavailable: {
+    title: "Couldn't load sign-in limits for this partner.",
+    text: "Try again, or go back and open create later.",
+  },
 });
 /** 422 field code -> message shown under the field (tenant_bound_elsewhere is MK9 copy, kept in the page). */
 export const FIELD = Object.freeze({
