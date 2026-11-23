@@ -732,30 +732,61 @@ export async function showRolesGrid(opts) {
 export async function showReleaseCheck(opts) {
   const { main, api, setCrumbs, denied } = opts;
   setCrumbs([{ label: "Release check" }]);
-  main.replaceChildren(h("h1", { text: "Release check" }), h("p", { className: "muted", text: "Loading…" }));
-  const got = await api("/api/roles/release-check");
-  if (got.status === 403) return denied();
-  if (got.status !== 200) {
-    main.replaceChildren(h("h1", { text: "Release check" }), h("p", { className: "error-banner", text: "Could not load findings." }));
-    return;
-  }
-  const findings = Array.isArray(got.body?.findings) ? got.body.findings : [];
-  const wrap = h("div", { className: "release-check" });
-  wrap.append(h("p", {
-    text: findings.length
-      ? "Each role stays listed until its rule break is fixed. Saves that leave a break are refused. No email."
-      : "No release-check findings. Built-in DEC-371 levels look clean.",
-  }));
-  if (findings.length) {
-    const ul = h("ul", { className: "release-check__list" });
-    for (const f of findings) {
-      const a = h("a", {
-        href: "#/roles?role=" + encodeURIComponent(f.role_id),
-        text: f.role_name + " — " + f.rule + ": " + f.detail,
-      });
-      ul.append(h("li", a));
+
+  /** DEC-481: reuse theme banner--error; Retry re-runs the same load. */
+  const paintFailure = () => {
+    const banner = h("div", {
+      className: "banner banner--error",
+      role: "alert",
+      tabindex: "-1",
+    });
+    banner.append(
+      h("span", { className: "banner__icon", "aria-hidden": "true", text: "!" }),
+      h("div",
+        h("span", { className: "banner__title", text: "Could not load findings." }),
+      ),
+    );
+    const retry = h("button", {
+      type: "button",
+      className: "button button--secondary btn-secondary",
+      text: "Retry",
+      onClick: () => { void load(); },
+    });
+    main.replaceChildren(h("h1", { text: "Release check" }), banner, retry);
+    if (typeof banner.focus === "function") banner.focus();
+  };
+
+  const paintSuccess = (findings) => {
+    const wrap = h("div", { className: "release-check" });
+    wrap.append(h("p", {
+      text: findings.length
+        ? "Each role stays listed until its rule break is fixed. Saves that leave a break are refused. No email."
+        : "No release-check findings. Built-in DEC-371 levels look clean.",
+    }));
+    if (findings.length) {
+      const ul = h("ul", { className: "release-check__list" });
+      for (const f of findings) {
+        const a = h("a", {
+          href: "#/roles?role=" + encodeURIComponent(f.role_id),
+          text: f.role_name + " — " + f.rule + ": " + f.detail,
+        });
+        ul.append(h("li", a));
+      }
+      wrap.append(ul);
     }
-    wrap.append(ul);
-  }
-  main.replaceChildren(h("h1", { text: "Release check" }), wrap);
+    main.replaceChildren(h("h1", { text: "Release check" }), wrap);
+  };
+
+  const load = async () => {
+    main.replaceChildren(h("h1", { text: "Release check" }), h("p", { className: "muted", text: "Loading…" }));
+    const got = await api("/api/roles/release-check");
+    if (got.status === 403) return denied();
+    if (got.status !== 200) {
+      paintFailure();
+      return;
+    }
+    paintSuccess(Array.isArray(got.body?.findings) ? got.body.findings : []);
+  };
+
+  await load();
 }
