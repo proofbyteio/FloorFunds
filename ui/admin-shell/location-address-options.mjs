@@ -168,8 +168,10 @@ export function normalizePasteClip(clip, mode = "collapse") {
   return t.replace(/\s+/g, " ");
 }
 
-/** DEC-429 PROVISIONAL (PM DEFAULT DEC-241 / Q7): swap when UX finalizes copy. */
-export const AT_LIMIT_COPY = "You've reached the character limit for this field.";
+/** DEC-477 / DEC-429: final at-limit copy. {N} = that field's scalar limit. Straight apostrophe (U+0027). */
+export function atLimitCopy(n) {
+  return `You've reached the ${n}-character limit.`;
+}
 
 /**
  * @param {HTMLInputElement | HTMLTextAreaElement} el
@@ -207,7 +209,8 @@ function syncLimitStatus(el, max) {
   if (!status) return;
   const at = Number.isFinite(max) && max > 0 && [...String(el.value ?? "")].length >= max;
   if (at) {
-    if (status.textContent !== AT_LIMIT_COPY) status.textContent = AT_LIMIT_COPY;
+    const copy = atLimitCopy(max);
+    if (status.textContent !== copy) status.textContent = copy;
     status.hidden = false;
   } else {
     if (status.textContent) status.textContent = "";
