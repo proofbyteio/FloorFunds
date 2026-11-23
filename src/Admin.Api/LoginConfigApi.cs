@@ -1734,6 +1734,16 @@ public sealed class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource db, Ses
             && !string.Equals(client.Value.Status, "active", StringComparison.Ordinal))
             errs.Add(new("client_id", "Select an active client."));
 
+        // DEC-422: refuse creating a location under an inactive partner.
+        // Field: partner_id (create form partner picker). Create only (excludeLocationId null).
+        if (excludeLocationId is null && client is not null)
+        {
+            var partner = await LoadPartnerAsync(c, tx, client.Value.PartnerId);
+            if (partner is not null
+                && !string.Equals(partner.Value.Status, "active", StringComparison.Ordinal))
+                errs.Add(new("partner_id", "Select an active partner."));
+        }
+
         string? nameRaw = null;
         if (!o.TryGetProperty("name", out var nm) || nm.ValueKind == JsonValueKind.Null) nameRaw = null;
         else if (nm.ValueKind != JsonValueKind.String) errs.Add(new("name", "Enter a location name."));

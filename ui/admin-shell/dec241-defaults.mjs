@@ -6,6 +6,7 @@
 export const SELECT_A_PARTNER = "Select a partner.";
 export const SELECT_A_CLIENT = "Select a client.";
 export const SELECT_AN_ACTIVE_CLIENT = "Select an active client.";
+export const SELECT_AN_ACTIVE_PARTNER = "Select an active partner.";
 export const SELECT_A_PARTNER_FIRST = "Select a partner first";
 export const CLIENT_PAGE_LEAD = "Add a client under a partner.";
 export const LOCATION_PAGE_LEAD = "Add a location under a client.";

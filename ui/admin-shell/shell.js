@@ -27,6 +27,7 @@ import {
   SELECT_A_CLIENT,
   SELECT_A_PARTNER,
   SELECT_AN_ACTIVE_CLIENT,
+  SELECT_AN_ACTIVE_PARTNER,
 } from "./dec241-defaults.mjs";
 import { fetchAllOrgRows, showOrgList } from "./org-list.mjs";
 import { resolveMyOrgId, showOrgDetail } from "./org-detail.mjs";
@@ -752,6 +753,13 @@ export async function showCreate(state, editId) {
     // DEC-418: editing under an inactive client — same server sentence, no PUT.
     if (editing && editClientInactive) {
       fields.push({ field: "client_id", code: SELECT_AN_ACTIVE_CLIENT });
+    }
+    // DEC-422: create under inactive partner — field partner_id, no POST.
+    if (!editing && partner.value) {
+      const prow = partnerRows.find((r) => r.partner_id === partner.value);
+      if (!prow || prow.status !== "active") {
+        fields.push({ field: "partner_id", code: SELECT_AN_ACTIVE_PARTNER });
+      }
     }
     const nameMsg = locationNameClientError(name.value);
     if (nameMsg) fields.push({ field: "name", code: nameMsg });
