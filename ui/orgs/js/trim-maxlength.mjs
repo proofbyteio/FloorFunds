@@ -12,6 +12,54 @@
  * @param {HTMLInputElement | HTMLTextAreaElement | null | undefined} el
  * @param {"collapse"|"trim"|"phone"|"postal"} [mode]
  */
+
+/** DEC-429 PROVISIONAL (PM DEFAULT DEC-241 / Q7): swap when UX finalizes copy. */
+export const AT_LIMIT_COPY = "You've reached the character limit for this field.";
+
+/**
+ * @param {HTMLInputElement | HTMLTextAreaElement} el
+ * @returns {HTMLElement | null}
+ */
+function ensureLimitStatus(el) {
+  if (typeof document === "undefined" || !el || typeof el.insertAdjacentElement !== "function") return null;
+  const key = el.id || el.name || "field";
+  const statusId = `${key}-limit-status`;
+  let status = document.getElementById(statusId);
+  if (!status) {
+    status = document.createElement("p");
+    status.id = statusId;
+    status.className = "field__hint field__limit";
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    status.hidden = true;
+    status.dataset.testid = "field-limit-status";
+    const host = el.closest?.(".phone") || el;
+    try { host.insertAdjacentElement("afterend", status); } catch { return null; }
+  }
+  if (el.getAttribute && el.id) {
+    const d = (el.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean);
+    if (!d.includes(statusId)) el.setAttribute("aria-describedby", [...d, statusId].join(" "));
+  }
+  return status;
+}
+
+/**
+ * @param {HTMLInputElement | HTMLTextAreaElement} el
+ * @param {number} max
+ */
+function syncLimitStatus(el, max) {
+  const status = ensureLimitStatus(el);
+  if (!status) return;
+  const at = Number.isFinite(max) && max > 0 && [...String(el.value ?? "")].length >= max;
+  if (at) {
+    if (status.textContent !== AT_LIMIT_COPY) status.textContent = AT_LIMIT_COPY;
+    status.hidden = false;
+  } else {
+    if (status.textContent) status.textContent = "";
+    status.hidden = true;
+  }
+}
+
 export function bindTrimBeforeMaxlength(el, mode = "collapse") {
   // Tests / missing nodes may lack dataset or addEventListener.
   if (!el || !el.dataset || typeof el.addEventListener !== "function") return;
@@ -47,12 +95,14 @@ export function bindTrimBeforeMaxlength(el, mode = "collapse") {
     const caret = Math.min(start + normalized.length, next.length);
     try { el.setSelectionRange(caret, caret); } catch { /* ignore */ }
     el.dispatchEvent(new Event("input", { bubbles: true }));
+    syncLimitStatus(el, max);
   });
   el.addEventListener("input", () => {
     const max = maxScalars();
     if (!Number.isFinite(max) || max < 0) return;
     const next = truncateToMaxScalars(el.value, max);
     if (next !== el.value) el.value = next;
+    syncLimitStatus(el, max);
   });
 }
 
