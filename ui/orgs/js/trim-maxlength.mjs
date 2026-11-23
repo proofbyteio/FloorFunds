@@ -36,19 +36,13 @@ export function bindTrimBeforeMaxlength(el, mode = "collapse") {
   });
 }
 
-/** Truncate so UTF-16 length ≤ max without splitting a surrogate pair. */
+/** Truncate to at most `max` Unicode scalars (matches server Runes); never mid-surrogate. */
 export function truncateToMaxScalars(text, max) {
   const s = String(text ?? "");
-  if (!Number.isFinite(max) || max < 0 || s.length <= max) return s;
-  let out = "";
-  let units = 0;
-  for (const ch of s) {
-    const u = ch.length; // 1 BMP, 2 for astral (surrogate pair as one for-of char)
-    if (units + u > max) break;
-    out += ch;
-    units += u;
-  }
-  return out;
+  if (!Number.isFinite(max) || max < 0) return s;
+  const chars = [...s];
+  if (chars.length <= max) return s;
+  return chars.slice(0, max).join("");
 }
 
 /** @param {string} clip @param {"collapse"|"trim"|"phone"|"postal"} mode */

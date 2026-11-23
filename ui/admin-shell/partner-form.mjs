@@ -3,6 +3,7 @@ import {
   FIELD_LIMITS,
   PHONE_HINT,
   bindTrimBeforeMaxlength,
+  absorbLeadingPlusFromNational,
   loadCountries,
   loadPostalRule,
   loadRegions,
@@ -278,6 +279,26 @@ export async function appendPartnerFields(form, address, apiGet, opts) {
   bindTrimBeforeMaxlength(phoneCc, "phone");
   bindTrimBeforeMaxlength(phone, "phone");
   bindTrimBeforeMaxlength(email, "trim");
+  // r4b-B5: '+' in the national box routes through the country-code box.
+
+  // r4b-B5 / nit: sanitize calling-code box; clear invalid once value is structurally ok (e.g. +44).
+  phoneCc.addEventListener("input", () => {
+    const raw = phoneCc.value;
+    let next = "";
+    for (const ch of raw) {
+      if (ch === "+") { if (!next.includes("+")) next += "+"; }
+      else if (ch >= "0" && ch <= "9") next += ch;
+    }
+    if (next !== raw) phoneCc.value = next;
+    const invalid = next === "+" || (next.length > 0 && !/^\+\d+$/.test(next));
+    if (invalid) phoneCc.setAttribute("aria-invalid", "true");
+    else phoneCc.removeAttribute("aria-invalid");
+  });
+
+  phone.addEventListener("input", () => absorbLeadingPlusFromNational(phoneCc, phone));
+  phone.addEventListener("paste", () => {
+    requestAnimationFrame(() => absorbLeadingPlusFromNational(phoneCc, phone));
+  });
 }
 
 /** Map API / client field keys onto Partner form control ids. */
@@ -293,6 +314,7 @@ export function partnerControlId(field) {
     case "region": return "state";
     case "postal_code": return "zip";
     case "phone": return "phone";
+    case "phone-cc": return "phone-cc";
     case "email": return "email";
     case "time_zone": return "timezone";
     default: return null;
