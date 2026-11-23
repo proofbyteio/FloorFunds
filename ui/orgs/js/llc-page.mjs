@@ -946,10 +946,14 @@ async function loadHistory() {
   return { h, ho };
 }
 async function fillPartnerBreadcrumb(partnerId) {
-  // UX F14 / N15: show partner name when the API returns it; keep id as title for support.
+  // UX F14 / N15 / PO N-03: never put the raw partner id in the crumb text.
+  // Show the neutral "Partner" first (LA gets 403 on GET partners by design —
+  // MayManageLocations; LoginConfigApi GetOrgPartnerAsync). Keep the id only in
+  // the title tooltip for support. Swap in the name on a 200; any failed read
+  // leaves "Partner".
   const el = $("bc-partner");
   if (!el || !partnerId) return;
-  el.textContent = partnerId;
+  el.textContent = "Partner";
   el.title = partnerId;
   try {
     const r = await api("GET", `/orgs/partners/${encodeURIComponent(partnerId)}`, { timeoutMs: getTimeout() });
@@ -957,7 +961,7 @@ async function fillPartnerBreadcrumb(partnerId) {
       el.textContent = r.body.name;
       el.title = `${r.body.name} (${partnerId})`;
     }
-  } catch { /* keep id */ }
+  } catch { /* leave "Partner"; id stays in title */ }
 }
 
 async function start() {
