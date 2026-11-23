@@ -329,6 +329,12 @@ public static class OrgFormValidation
             errors.Add(new("email", "Email must be 100 characters or fewer."));
             return null;
         }
+        // r4-I3: refuse markup / quote characters the mailbox local/domain should not carry.
+        if (v.Contains('<') || v.Contains('>') || v.Contains('"') || v.Contains('\''))
+        {
+            errors.Add(new("email", "Enter a valid email address, like name@example.com."));
+            return null;
+        }
         var at = v.IndexOf('@');
         if (at <= 0 || at != v.LastIndexOf('@') || v.Contains(' ')
             || !v[(at + 1)..].Contains('.') || v.StartsWith('@') || v.EndsWith('@') || v.EndsWith('.'))
