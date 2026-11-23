@@ -510,25 +510,47 @@ export async function showCreate(state, editId) {
     if (pageFailed) {
       setClientsLoadMessage(list.length
         ? "Couldn't load all clients. The list may be incomplete."
-        : "Couldn't load clients. Try again.");
+        : "Couldn't load clients.", { retry: true });
     } else {
       setClientsLoadMessage("");
     }
     return list;
   }
-  function setClientsLoadMessage(msg) {
+  function setClientsLoadMessage(msg, { retry = false } = {}) {
     let el = document.getElementById("clients-load-error");
     if (!el && client && client.parentElement) {
       el = document.createElement("p");
       el.id = "clients-load-error";
       el.className = "hint";
       el.setAttribute("role", "status");
+      el.dataset.testid = "clients-load-error";
       client.parentElement.appendChild(el);
     }
     if (!el) return;
-    if (!msg) { el.hidden = true; el.textContent = ""; return; }
+    if (!msg) { el.hidden = true; el.replaceChildren(); return; }
     el.hidden = false;
-    el.textContent = msg;
+    // Nit: retry button like location sign-in; message itself has no second "Try again".
+    const label = retry
+      ? (msg.endsWith("Try again.") ? msg.slice(0, -"Try again.".length).trim() : msg)
+      : msg;
+    el.replaceChildren(document.createTextNode(label + (retry ? " " : "")));
+    if (retry) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "button button--secondary";
+      btn.id = "clients-retry";
+      btn.dataset.testid = "clients-retry";
+      btn.textContent = "Try again";
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          await loadClientsForPartner(partner.value, client.value);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      el.appendChild(btn);
+    }
   }
 
   let clientRows = [];

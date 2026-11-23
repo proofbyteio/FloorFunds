@@ -199,7 +199,7 @@ const server = http.createServer(async (req, res) => {
       if (!session?.token) { sendJson(res, 401, { error: "unauthorized" }); return; }
       const body = req.method === "GET" || req.method === "HEAD" ? null : await readBody(req);
       // r4-I6: trailing slash must hit the same pre-check (exact path only was bypassable).
-if (req.method === "POST" && (url.pathname === "/api/orgs/locations" || url.pathname === "/api/orgs/locations/")) {
+      if (req.method === "POST" && (url.pathname === "/api/orgs/locations" || url.pathname === "/api/orgs/locations/")) {
         const refused = await enforceExistingPartner(session.token, body);
         if (refused) { sendJson(res, refused.status, { error: refused.error }); return; }
       }
