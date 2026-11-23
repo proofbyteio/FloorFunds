@@ -49,13 +49,16 @@ export function splitPhoneParts(stored) {
 export function joinPhoneParts(cc, national) {
   const natRaw = String(national ?? "").trim();
   if (!natRaw) return "";
-  if (natRaw.startsWith("+")) return natRaw.replace(/\s+/g, "");
+  // r4-F6 / r4-I7: never let a national that starts with "+" bypass the country-code box.
   let ccNorm = String(cc ?? "").trim() || "+1";
   ccNorm = ccNorm.replace(/\s+/g, "");
   if (!ccNorm.startsWith("+")) ccNorm = `+${ccNorm.replace(/^\++/, "")}`;
+  // r4-F6: server accepts US/CA only — normalize any non-+1 code to +1 so the UI cannot
+  // invent a country the address country cannot save.
+  if (ccNorm !== "+1") ccNorm = "+1";
   let natDigits = "";
   for (const ch of natRaw) {
-    if (/\s/.test(ch) || ch === "-" || ch === "." || ch === "(" || ch === ")") continue;
+    if (/\s/.test(ch) || ch === "-" || ch === "." || ch === "(" || ch === ")" || ch === "+") continue;
     natDigits += ch;
   }
   if (!natDigits) return "";
