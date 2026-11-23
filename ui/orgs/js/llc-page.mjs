@@ -637,21 +637,26 @@ async function copyContactFromClient() {
     setFieldError("client-id", "Select a client.");
     return;
   }
+  const clientRes = st.createClient?.client_id === clientId
+    ? { status: 200, body: st.createClient, requestId: null }
+    : await api("GET", `/orgs/clients/${encodeURIComponent(clientId)}`, { timeoutMs: getTimeout() });
+  if (clientRes.status !== 200 || !clientRes.body?.address) {
+    const c = FETCH_COPY.client_detail_unavailable;
+    setFieldError("client-id", c.title);
+    showError("client_detail_unavailable", clientRes.requestId, "client_detail_unavailable");
+    return;
+  }
+  const a = clientRes.body.address;
+  const willCopyEmail = !!a.email;
   // UX F6: ask before overwriting typed contact values.
   const typedPhone = ($("create-phone")?.value || "").trim();
   const typedEmail = ($("create-email")?.value || "").trim();
   const typedTz = ($("create-tz")?.value || "").trim();
+  const replaceWhat = willCopyEmail ? "phone, email, and time zone" : "phone and time zone";
   if ((typedPhone || typedEmail || typedTz)
-      && !globalThis.confirm("Replace the phone, email, and time zone you already entered with the client's values?")) {
+      && !globalThis.confirm(`Replace the ${replaceWhat} you already entered with the client's values?`)) {
     return;
   }
-  const clientRes = await api("GET", `/orgs/clients/${encodeURIComponent(clientId)}`, { timeoutMs: getTimeout() });
-  if (clientRes.status !== 200 || !clientRes.body?.address) {
-    setFieldError("client-id", "Select a client.");
-    showError("validation_failed", clientRes.requestId, "validation_failed");
-    return;
-  }
-  const a = clientRes.body.address;
   st.createClient = clientRes.body;
   await fillCreateTimeZones(a.country || "", a.time_zone || "");
   // DEC-359 / DEC-369: Copy splits stored E.164 into the two phone boxes.
@@ -664,8 +669,9 @@ async function copyContactFromClient() {
   if (status) {
     text(status, "");
     // Clear then set so aria-live re-announces an identical message.
+    const copiedWhat = willCopyEmail ? "phone, email, and time zone" : "phone and time zone";
     requestAnimationFrame(() => {
-      text(status, "Copied phone, email, and time zone from the client.");
+      text(status, `Copied ${copiedWhat} from the client.`);
     });
   }
 }
