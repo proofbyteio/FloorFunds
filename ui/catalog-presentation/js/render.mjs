@@ -235,7 +235,7 @@ function feeForm(state) {
       </div>
       <div class="filter-field">
         <label for="fee-description">Description, optional</label>
-        <textarea id="fee-description" name="description" maxlength="2000">${esc(state.form.description)}</textarea>
+        <textarea id="fee-description" name="description" maxlength="4000">${esc(state.form.description)}</textarea>
       </div>
       <p class="field-help" id="fee-help">Recording a names-only fee here adds a synthetic session row. Refresh discards it. The audit intent is not emitted and is not durable acceptance.</p>
       <button type="button" class="primary btn-primary" id="fee-save" data-action="submit-fee" aria-describedby="fee-help"><span class="btn-primary__press">Record names-only fee in this synthetic session</span></button>
@@ -357,7 +357,7 @@ function activationScreen(state, family) {
     <form class="stack-form">
       ${mode === "partner" ? `<div class="filter-field"><label for="partner-text">Partner UUID, syntax only</label><input id="partner-text" name="partner" value="${esc(state.form.partnerText)}" autocomplete="off"></div>` : ""}
       ${mode === "location" ? `<div class="filter-field"><label for="location-text">Location UUID</label><input id="location-text" name="location" value="${esc(state.form.locationText)}" autocomplete="off"></div>` : ""}
-      <div class="filter-field"><label for="reason">Written reason</label><textarea id="reason" name="reason">${esc(state.form.reason)}</textarea></div>
+      <div class="filter-field"><label for="reason">Written reason</label><textarea id="reason" name="reason" maxlength="500">${esc(state.form.reason)}</textarea></div>
       <p class="field-help" id="activation-help">Expected switch version is ABSENT. Checking this request does not apply it. Currency and transaction status history effects are not executed here.</p>
       <p class="actions">
         <button type="button" id="check-activation" data-action="check-activation" data-desired="${desired ? "true" : "false"}" data-mode="${mode === "on" || mode === "off" ? "entry" : mode}" aria-describedby="activation-help">Check this request</button>
