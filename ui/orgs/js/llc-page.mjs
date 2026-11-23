@@ -635,7 +635,6 @@ async function copyContactFromClient() {
   const clientId = ($("client-id")?.value || "").trim();
   if (!clientId) {
     setFieldError("client-id", "Select a client.");
-    showError("validation_failed", null, "validation_failed");
     return;
   }
   // UX F6: ask before overwriting typed contact values.
