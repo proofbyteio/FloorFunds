@@ -171,6 +171,18 @@ export async function showRolesGrid(opts) {
       "aria-label": "Reason for change",
       disabled: readOnly ? "" : null,
     });
+    // DEC-462: Discard reverts unsaved level edits to last loaded values; sends nothing.
+    const discard = h("button", {
+      type: "button",
+      className: "button button--secondary btn-secondary btn-discard",
+      text: "Discard",
+      disabled: readOnly ? "" : null,
+      onClick: () => {
+        dirty = {};
+        paintPanel();
+        setStatus("Discarded unsaved level edits.");
+      },
+    });
     const save = h("button", {
       type: "button",
       className: "btn-primary",
@@ -202,7 +214,7 @@ export async function showRolesGrid(opts) {
         }
       },
     });
-    bar.append(reason, save);
+    bar.append(reason, discard, save);
 
     if (!fixed) {
       const rename = h("button", {

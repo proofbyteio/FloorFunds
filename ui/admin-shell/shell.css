@@ -1795,6 +1795,14 @@ tr.no-results td {
   background: var(--color-surface, #141414);
   border: 1px solid var(--color-border, #3a3832);
 }
+/* DEC-462 / DEC-437 / DEC-408: subtle #27241d pressed tint on save-bar secondaries; no glow. */
+.roles-grid__savebar .btn-secondary:active,
+.roles-grid__savebar .btn-discard:active { background: var(--hover-bg, #27241d); box-shadow: none; }
+.roles-grid__savebar .btn-discard:active { transform: none; }
+.roles-grid__savebar .btn-discard,
+.roles-grid__savebar .btn-secondary {
+  min-height: 44px;
+}
 .roles-grid__reason {
   flex: 1 1 16rem;
   min-height: 44px;
