@@ -408,8 +408,17 @@ export async function showRolesGrid(opts) {
     for (const s of screens) {
       const cur = dirty[s.screen_key] != null ? dirty[s.screen_key] : s.level;
       const max = Number(s.max_level) || 0;
+      // DEC-470: Catalog Edit/Delete hidden until Catalog writes ship. View stays.
+      const catalogHideWrite = s.screen_key === "catalog";
       const cells = PERM_COLS.map(({ col, name }) => {
         const td = h("td", { className: "roles-grid__perm" });
+        if (catalogHideWrite && col >= 2) {
+          td.append(h("span", {
+            className: "roles-grid__na",
+            text: "Not available yet (PROVISIONAL)",
+          }));
+          return td;
+        }
         if (col > max) {
           td.append(h("span", { className: "roles-grid__na", text: "Not applicable" }));
           return td;
@@ -417,6 +426,8 @@ export async function showRolesGrid(opts) {
         const on = cur >= col;
         // Included lower boxes stay disabled (r5). No untick-View-while-Edit path (OPEN).
         const included = on && cur > col;
+        // Catalog stored 2/3: View is included/locked so a save of other cells can't lower it.
+        const catalogFrozen = catalogHideWrite && Number(s.level) >= 2;
         const label = `${name} — ${screenLabel(s.screen_key)}`;
         const wrap = h("span", { className: "roles-grid__cellwrap" });
         const hit = h("label", { className: "roles-grid__cb-hit" });
@@ -424,16 +435,20 @@ export async function showRolesGrid(opts) {
         cb.type = "checkbox";
         cb.className = "roles-grid__cb"
           + (included ? " roles-grid__cb--incl" : "")
-          + (saLocked || readOnly ? " roles-grid__cb--locked" : "");
+          + (saLocked || readOnly || catalogFrozen ? " roles-grid__cb--locked" : "");
         cb.checked = on;
-        cb.disabled = readOnly || included || saLocked;
+        cb.disabled = readOnly || included || saLocked || catalogFrozen;
         cb.setAttribute("aria-label",
           included ? `${label}, included with ${LEVEL_LABELS[cur]}`
-            : saLocked ? `${label}, locked`
-              : label);
-        if (!readOnly && !included && !saLocked) {
+            : catalogFrozen ? `${label}, kept until Catalog Edit ships`
+              : saLocked ? `${label}, locked`
+                : label);
+        if (!readOnly && !included && !saLocked && !catalogFrozen) {
           cb.addEventListener("change", () => {
-            dirty[s.screen_key] = nextLevelFromTick(cur, col, cb.checked);
+            // Catalog View only: clamp dirty to 0..1 (DEC-470).
+            let next = nextLevelFromTick(cur, col, cb.checked);
+            if (catalogHideWrite) next = Math.min(1, Math.max(0, next));
+            dirty[s.screen_key] = next;
             paintPanel();
           });
         }
@@ -443,6 +458,11 @@ export async function showRolesGrid(opts) {
           wrap.append(h("span", {
             className: "roles-grid__cellnote",
             text: "With " + (LEVEL_LABELS[cur] || String(cur)),
+          }));
+        } else if (catalogFrozen) {
+          wrap.append(h("span", {
+            className: "roles-grid__cellnote",
+            text: "Kept as stored (PROVISIONAL)",
           }));
         } else if (saLocked) {
           wrap.append(h("span", { className: "roles-grid__cellnote", text: "Locked" }));
@@ -506,7 +526,19 @@ export async function showRolesGrid(opts) {
         return;
       }
       const levels = {};
-      for (const s of screens) levels[s.screen_key] = dirty[s.screen_key] != null ? dirty[s.screen_key] : s.level;
+      for (const s of screens) {
+        // DEC-470: never side-effect Catalog 2/3 when Edit/Delete are hidden.
+        if (s.screen_key === "catalog" && Number(s.level) >= 2) {
+          levels.catalog = s.level;
+          continue;
+        }
+        if (s.screen_key === "catalog") {
+          const d = dirty.catalog != null ? dirty.catalog : s.level;
+          levels.catalog = Math.min(1, Math.max(0, Number(d) || 0));
+          continue;
+        }
+        levels[s.screen_key] = dirty[s.screen_key] != null ? dirty[s.screen_key] : s.level;
+      }
       setStatus("Saving…");
       const res = await api("/api/roles/" + encodeURIComponent(selected) + "/permissions", {
         method: "PUT",
