@@ -248,8 +248,8 @@ select.field__input {
 .partner-form .field select,
 .partner-form .field .field__input {
   width: 100%;
-  height: 36px;
-  min-height: 36px;
+  height: 44px;
+  min-height: 44px;
   margin: 0;
   padding: 0 12px;
   font-family: inherit;
@@ -411,7 +411,7 @@ select.field__input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 40px;
+  height: 44px;
   padding: 0 20px;
   border-radius: 999px;
   border: 1px solid var(--border-control, var(--primary, #d1b26f));
@@ -597,8 +597,8 @@ select.field__input {
 .client-form .field select,
 .client-form .field .field__input {
   width: 100%;
-  height: 36px;
-  min-height: 36px;
+  height: 44px;
+  min-height: 44px;
   margin: 0;
   padding: 0 12px;
   font-family: inherit;
@@ -760,7 +760,7 @@ select.field__input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 40px;
+  height: 44px;
   padding: 0 20px;
   border-radius: 999px;
   border: 1px solid var(--border-control, var(--primary, #d1b26f));
@@ -946,8 +946,8 @@ select.field__input {
 .location-form .field select,
 .location-form .field .field__input {
   width: 100%;
-  height: 36px;
-  min-height: 36px;
+  height: 44px;
+  min-height: 44px;
   margin: 0;
   padding: 0 12px;
   font-family: inherit;
@@ -1109,7 +1109,7 @@ select.field__input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 40px;
+  height: 44px;
   padding: 0 20px;
   border-radius: 999px;
   border: 1px solid var(--border-control, var(--primary, #d1b26f));
