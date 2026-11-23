@@ -27,16 +27,19 @@ export function viewerKind(view, historyStatus) {
 }
 
 /** Create layout from the host's session (data-admin-type).
- *  SA I2 / DEC-352: Client Admin / Location Admin must not get the create/Copy layout.
- *  Exact "super" stays Super Admin; empty/other keep the prior partner-create fallback. */
+ *  SA I2 / DEC-352 / r4-I2 / r4-I6: Client Admin / Location Admin must not get create/Copy.
+ *  Empty or unrecognized values are unknown (no partner-create fallback). */
 export function createKind(adminType) {
   if (adminType === "super") return "super";
   const t = String(adminType || "").trim().toLowerCase();
+  if (!t) return "unknown";
   if (t === "client" || t === "location" || t === "client_admin" || t === "location_admin"
       || t === "ca" || t === "la") {
     return "unknown";
   }
-  return "partner";
+  if (t === "partner" || t === "partner_admin" || t === "pa") return "partner";
+  if (t === "super" || t === "super_admin" || t === "sa") return "super";
+  return "unknown";
 }
 
 /** DEC-096 / DEC-098 downgrade, spec §4 step 9: mfa true -> false or fallback false -> true; on create vs "none" (A-5). */
