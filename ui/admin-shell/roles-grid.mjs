@@ -1,5 +1,6 @@
 // DEC-390 / DEC-417: Super Admin Roles & permissions grid (PROVISIONAL UX).
 // No Assign roles page (HOLD DEC-454). Release check is a separate screen (DEC-432).
+import { roleNameTakenMessage } from "./role-name-taken.mjs";
 
 const LEVEL_LABELS = ["None", "View", "Edit", "Delete"];
 /** DEC-469 / r5: column index 1=View, 2=Edit, 3=Delete → stored integer level. */
@@ -71,13 +72,16 @@ function screenLabel(key) {
  * DEC-465 / UX.md §1e: map every roles-grid refusal code to a plain message.
  * Never surface res.body.error raw. {Role}/{N} filled by the caller.
  * @param {string|undefined|null} code
- * @param {{ roleName?: string, holderCount?: number }} ctx
+ * @param {{ roleName?: string, holderCount?: number, existingName?: string }} ctx
  */
 export function roleRefusalMessage(code, ctx = {}) {
   const role = (ctx.roleName && String(ctx.roleName).trim()) || "this role";
   const n = Number.isFinite(ctx.holderCount) ? ctx.holderCount : 0;
   const key = (code == null ? "" : String(code)).trim();
   switch (key) {
+    case "name_taken":
+      // DEC-480 / DEC-483: use EXISTING stored name when the API (or UI pre-check) supplies it.
+      return roleNameTakenMessage(ctx.existingName != null ? ctx.existingName : role);
     case "stronger_than_pa":
       return `Your changes weren't saved because they break a rule. ${role} would give more access than Partner Admin. Lower its levels, then save.`;
     case "deactivate_children":
@@ -159,7 +163,7 @@ function openRoleFormDialog(opts) {
   nameInput.value = opts.nameValue || "";
   nameField.append(nameLabel, nameInput, h("p", {
     className: "fhint",
-    text: "2–100 characters. Must be different from every other role name, ignoring capitals. (PROVISIONAL)",
+    text: "2–100 characters. Must be different from every other role name, ignoring capitals.",
   }));
 
   const err = h("p", { className: "ferr roles-grid-dialog__err", role: "alert" });
@@ -195,6 +199,19 @@ function openRoleFormDialog(opts) {
     if (name.length < 2 || name.length > 100) {
       err.hidden = false;
       err.textContent = "Enter a role name of 2 to 100 characters.";
+      nameInput.focus();
+      return;
+    }
+    // DEC-480: UI pre-check against loaded roles (case-insensitive); server remains authoritative.
+    const excludeId = opts.excludeRoleId || null;
+    const taken = Array.isArray(opts.existingRoles)
+      ? opts.existingRoles.find((r) =>
+          r && r.role_id !== excludeId
+          && String(r.name || "").trim().toLowerCase() === name.toLowerCase())
+      : null;
+    if (taken) {
+      err.hidden = false;
+      err.textContent = roleNameTakenMessage(taken.name);
       nameInput.focus();
       return;
     }
@@ -336,9 +353,11 @@ export async function showRolesGrid(opts) {
   /** DEC-465: plain refusal for the currently selected role; never passes through body.error. */
   function refusalFor(res) {
     const meta = roles.find((r) => r.role_id === selected);
-    return roleRefusalMessage(res && res.body && res.body.error, {
+    const body = res && res.body;
+    return roleRefusalMessage(body && body.error, {
       roleName: meta?.name || selected || "this role",
       holderCount: meta?.holder_count ?? holders.length,
+      existingName: body && body.existing_name,
     });
   }
 
@@ -593,6 +612,8 @@ export async function showRolesGrid(opts) {
             nameValue: meta?.name || "",
             confirmLabel: "Save name",
             opener: rename,
+            existingRoles: roles,
+            excludeRoleId: selected,
             onConfirm: async (next) => {
               // DEC-468: rename needs no reason (DEC-373).
               const res = await api("/api/roles/" + encodeURIComponent(selected) + "/rename", {
@@ -666,6 +687,8 @@ export async function showRolesGrid(opts) {
           nameLabel: "Role name *",
           confirmLabel: "Create role",
           opener: create,
+          existingRoles: roles,
+          excludeRoleId: null,
           onConfirm: async (name) => {
             const res = await api("/api/roles", {
               method: "POST",

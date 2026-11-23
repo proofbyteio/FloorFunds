@@ -28,6 +28,16 @@ public sealed partial class LoginConfigApi
         }
         if (ex.SqlState == "P0002") throw Err(404, "not_found");
         if (ex.SqlState == "40001") throw Err(409, "version_conflict");
+        // DEC-480: name_taken carries the EXISTING role's stored name in DETAIL.
+        if (ex.SqlState == "22023" && ex.MessageText == "name_taken")
+        {
+            var existing = ex.Detail ?? "";
+            throw Err(422, "name_taken", b =>
+            {
+                b["existing_name"] = existing;
+                b["message"] = RoleNameTakenCopy.Format(existing);
+            });
+        }
         if (ex.SqlState is "22023" or "22P02" or "23514" or "23503")
             throw Err(422, ex.MessageText is { Length: > 0 and < 64 } m ? m : "invalid");
     }

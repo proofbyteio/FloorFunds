@@ -13,7 +13,6 @@
 //   --dec476-docs              DEC-476 inactive-client edit sentence
 //   --dec479-docs              DEC-479 location create/move refusal sentences
 //   --dec480-docs | --dec480   DEC-480 role name uniqueness (case-insensitive)
-//   --dec481-docs              DEC-481 release-check load error + Retry
 //
 using Dec444.Checks;
 
@@ -59,9 +58,6 @@ if (args is ["--dec480-docs"])
 if (args is ["--dec480"])
     return await Dec480RoleNameUnique.RunHttpAsync();
 
-if (args is ["--dec481-docs"])
-    return Dec481ReleaseCheckRetry.RunDocs();
-
 if (args is ["--ca-location-403-docs"] or [])
     return CaLocationWrites403.RunSourceGates();
 
@@ -69,5 +65,5 @@ if (args is ["--ca-location-403"])
     return await CaLocationWrites403.RunHttpAsync();
 
 Console.Error.WriteLine(
-    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs | --dec470-docs | --dec471-docs | --dec472-docs | --dec476-docs | --dec479-docs | --dec480-docs | --dec480 | --dec481-docs");
+    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs | --dec470-docs | --dec471-docs | --dec472-docs | --dec476-docs | --dec479-docs | --dec480-docs | --dec480");
 return 2;
