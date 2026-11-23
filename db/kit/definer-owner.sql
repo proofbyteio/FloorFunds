@@ -375,18 +375,39 @@ BEGIN
     EXECUTE format('GRANT SELECT, UPDATE ON auth.admin_assignment TO %I', r);
     EXECUTE format('GRANT SELECT ON auth.app_user, auth.external_login, auth.partner, auth.client, auth.location TO %I', r);
     EXECUTE format('GRANT INSERT ON auth.audit_outbox TO %I', r);
+    -- DEC-460 / SA I1: per-command policies (match :221); no FOR ALL.
     EXECUTE 'DROP POLICY IF EXISTS role_definer ON auth.role';
-    EXECUTE format('CREATE POLICY role_definer ON auth.role FOR ALL TO %I USING (true) WITH CHECK (true)', r);
+    EXECUTE 'DROP POLICY IF EXISTS role_definer_select ON auth.role';
+    EXECUTE 'DROP POLICY IF EXISTS role_definer_insert ON auth.role';
+    EXECUTE 'DROP POLICY IF EXISTS role_definer_update ON auth.role';
+    EXECUTE format('CREATE POLICY role_definer_select ON auth.role FOR SELECT TO %I USING (true)', r);
+    EXECUTE format('CREATE POLICY role_definer_insert ON auth.role FOR INSERT TO %I WITH CHECK (true)', r);
+    EXECUTE format('CREATE POLICY role_definer_update ON auth.role FOR UPDATE TO %I USING (true) WITH CHECK (true)', r);
     EXECUTE 'DROP POLICY IF EXISTS screen_definer ON auth.screen';
-    EXECUTE format('CREATE POLICY screen_definer ON auth.screen FOR ALL TO %I USING (true) WITH CHECK (true)', r);
+    EXECUTE 'DROP POLICY IF EXISTS screen_definer_select ON auth.screen';
+    EXECUTE format('CREATE POLICY screen_definer_select ON auth.screen FOR SELECT TO %I USING (true)', r);
     EXECUTE 'DROP POLICY IF EXISTS role_permission_definer ON auth.role_permission';
-    EXECUTE format('CREATE POLICY role_permission_definer ON auth.role_permission FOR ALL TO %I USING (true) WITH CHECK (true)', r);
+    EXECUTE 'DROP POLICY IF EXISTS role_permission_definer_select ON auth.role_permission';
+    EXECUTE 'DROP POLICY IF EXISTS role_permission_definer_insert ON auth.role_permission';
+    EXECUTE 'DROP POLICY IF EXISTS role_permission_definer_update ON auth.role_permission';
+    EXECUTE 'DROP POLICY IF EXISTS role_permission_definer_delete ON auth.role_permission';
+    EXECUTE format('CREATE POLICY role_permission_definer_select ON auth.role_permission FOR SELECT TO %I USING (true)', r);
+    EXECUTE format('CREATE POLICY role_permission_definer_insert ON auth.role_permission FOR INSERT TO %I WITH CHECK (true)', r);
+    EXECUTE format('CREATE POLICY role_permission_definer_update ON auth.role_permission FOR UPDATE TO %I USING (true) WITH CHECK (true)', r);
+    EXECUTE format('CREATE POLICY role_permission_definer_delete ON auth.role_permission FOR DELETE TO %I USING (true)', r);
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api)
      AND to_regprocedure('auth.list_roles()') IS NOT NULL THEN
+    -- DEC-460 / SA I1: no EXECUTE on role_level / role_stronger_than (no SA check in those functions).
     EXECUTE format(
-      'GRANT EXECUTE ON FUNCTION auth.list_roles(), auth.role_holders(text), auth.get_role_permissions(text), auth.save_role_levels(text, integer, jsonb, text), auth.create_custom_role(text, text), auth.rename_role(text, text, integer, text), auth.set_role_active(text, boolean, integer, text), auth.release_check_findings(), auth.role_level(text, text), auth.role_stronger_than(text, text) TO %I',
+      'GRANT EXECUTE ON FUNCTION auth.list_roles(), auth.role_holders(text), auth.get_role_permissions(text), auth.save_role_levels(text, integer, jsonb, text), auth.create_custom_role(text, text), auth.rename_role(text, text, integer, text), auth.set_role_active(text, boolean, integer, text), auth.release_check_findings() TO %I',
       api);
+    IF to_regprocedure('auth.role_level(text, text)') IS NOT NULL THEN
+      EXECUTE format('REVOKE ALL ON FUNCTION auth.role_level(text, text) FROM %I', api);
+    END IF;
+    IF to_regprocedure('auth.role_stronger_than(text, text)') IS NOT NULL THEN
+      EXECUTE format('REVOKE ALL ON FUNCTION auth.role_stronger_than(text, text) FROM %I', api);
+    END IF;
     -- No table grants for admin_api on role/screen/role_permission.
     EXECUTE format('REVOKE ALL ON TABLE auth.role, auth.screen, auth.role_permission FROM %I', api);
   END IF;
