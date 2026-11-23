@@ -80,10 +80,25 @@ export function postalError(value, country, rule) {
   return "";
 }
 
+/** DEC-425 / DEC-445 PROVISIONAL: NANP E.164 after join. Must stay a subset of the server. */
+const NANP_E164 = /^\+1[2-9][0-9]{2}[2-9][0-9]{6}$/;
+const PHONE_SHAPE_MSG = "Enter a full 10-digit phone number, like 415 555 0198.";
+
 /**
- * Loose pre-check (DEC-346 r2 / DEC-352 Q2): never reject a value the server may accept.
- * Mirrors only the server's cheap filters (strip spaces - . ( ); reject letters / extensions).
- * Full IsValidNumberForRegion + E.164 ≤16 is server-side (`OrgFormValidation.PhoneNumber`).
+ * DEC-425 / DEC-445: shape of the joined E.164 (`joinPhoneParts` output).
+ * Identical rule lives in `ui/orgs/js/phone-parts.mjs` (llc host cannot import shell).
+ */
+export function nanpPhoneShapeError(joinedE164) {
+  const v = String(joinedE164 ?? "");
+  if (!NANP_E164.test(v)) return PHONE_SHAPE_MSG;
+  return "";
+}
+
+/**
+ * DEC-425 / DEC-445: UI pre-check on the joined E.164 (after absorb + +1 gate + join).
+ * Overrides DEC-352 Q2 loose client check. Strip spaces - . ( ); reject letters / ext;
+ * then require `^\+1[2-9][0-9]{2}[2-9][0-9]{6}$`. Shape copy is PROVISIONAL (UX).
+ * Server `OrgFormValidation.PhoneNumber` (libphonenumber) remains final.
  */
 export function phoneError(value) {
   const raw = String(value ?? "");
@@ -97,7 +112,7 @@ export function phoneError(value) {
   if (/[A-Za-z]/.test(cleaned) || /ext/i.test(cleaned)) {
     return "Enter a valid phone number for the selected country.";
   }
-  return "";
+  return nanpPhoneShapeError(cleaned);
 }
 
 export function emailError(value) {

@@ -4,7 +4,7 @@ import { parseRoute, viewerKind, createKind, isDowngrade, buildWrite, buildCreat
   changeDetails, fieldTarget, ifMatchFrom, limitsFrom, limitsOrFallback, partnerMfaState, PARTNER_MFA_OFF_HINT, errIdFor, limitsTimeout,
   limitsOutcome, locationOutcome, writeOutcome, historyOutcome, ackClearsAttempt, createAckAuthority, classifyCreateGuard, CREATE_GUARD_UNREAD } from "./llc-core.mjs";
 import { TOP_LEVEL, FETCH_COPY, FIELD, requestIdText, reasonLengthCopy, reasonHintFallback, REASON_LENGTH_FALLBACK } from "./error-copy.mjs";
-import { fillPhoneFields, joinPhoneParts, isAcceptedCallingCode, absorbLeadingPlusFromNational } from "./phone-parts.mjs";
+import { fillPhoneFields, joinPhoneParts, isAcceptedCallingCode, absorbLeadingPlusFromNational, nanpPhoneShapeError } from "./phone-parts.mjs";
 import { bindTrimBeforeMaxlength } from "./trim-maxlength.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -353,6 +353,24 @@ $("form").addEventListener("submit", async (e) => {
         showError("validation_failed", null, "validation_failed");
         return;
       }
+      // DEC-369: join cc + national into one E.164 string; no API/DB change for DEC-359.
+      // DEC-425 / DEC-445: NANP shape on the joined value before POST (same rule as shell phoneError).
+      const phoneJoined = joinPhoneParts($("create-phone-cc")?.value || "+1", $("create-phone")?.value || "");
+      if (!String(phoneJoined).trim()) {
+        clearFieldError("create-phone-cc");
+        clearFieldError("create-phone");
+        setFieldError("create-phone", "Enter a phone number.");
+        showError("validation_failed", null, "validation_failed");
+        return;
+      }
+      const phoneShape = nanpPhoneShapeError(phoneJoined);
+      if (phoneShape) {
+        clearFieldError("create-phone-cc");
+        clearFieldError("create-phone");
+        setFieldError("create-phone", phoneShape);
+        showError("validation_failed", null, "validation_failed");
+        return;
+      }
       const address = {
         address_line_1: ($("create-line1")?.value || "").trim(),
         address_line_2: ($("create-line2")?.value || "").trim(),
@@ -360,8 +378,7 @@ $("form").addEventListener("submit", async (e) => {
         country,
         region: ($("create-region")?.value || "").trim(),
         postal_code: ($("create-postal")?.value || "").trim(),
-        // DEC-369: join cc + national into one E.164 string; no API/DB change for DEC-359.
-        phone: joinPhoneParts($("create-phone-cc")?.value || "+1", $("create-phone")?.value || ""),
+        phone: phoneJoined,
         phone_country: country,
         email: ($("create-email")?.value || "").trim(),
         time_zone: ($("create-tz")?.value || "").trim(),

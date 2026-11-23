@@ -76,6 +76,20 @@ export function joinPhoneParts(cc, national) {
   return `${ccNorm}${natDigits}`;
 }
 
+/** DEC-425 / DEC-445 PROVISIONAL: NANP E.164 after join. Must stay a subset of the server. */
+const NANP_E164 = /^\+1[2-9][0-9]{2}[2-9][0-9]{6}$/;
+const PHONE_SHAPE_MSG = "Enter a full 10-digit phone number, like 415 555 0198.";
+
+/**
+ * DEC-425 / DEC-445: shape of the joined E.164 (`joinPhoneParts` output).
+ * Identical rule lives in `ui/admin-shell/org-form-rules.mjs` (shell cannot share this folder at runtime).
+ */
+export function nanpPhoneShapeError(joinedE164) {
+  const v = String(joinedE164 ?? "");
+  if (!NANP_E164.test(v)) return PHONE_SHAPE_MSG;
+  return "";
+}
+
 /**
  * @param {HTMLInputElement | null | undefined} phoneCcEl
  * @param {HTMLInputElement | null | undefined} phoneEl
