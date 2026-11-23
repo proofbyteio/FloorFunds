@@ -471,20 +471,31 @@ async function loadCreateClients() {
   }
   // DEC-392: load failure is not a submit — never "Check the highlighted fields / Nothing was saved."
   const loadErr = $("clients-load-error");
+  const retryBtn = $("clients-retry");
   if (loadErr) show(loadErr, false);
   if (pageFailed) {
-    setFieldError("client-id", items.length
-      ? "Couldn't load all clients. The list may be incomplete."
-      : "Couldn't load clients. Try again.");
-    if (loadErr) show(loadErr, true);
-    showError("clients_unavailable", null, "clients_unavailable");
-  } else if (items.length === 0) {
-    const hint = $("client-hint");
-    if (hint) text(hint, "No active clients for this partner.");
+    const partial = items.length > 0;
+    const copyKey = partial ? "clients_partial" : "clients_unavailable";
+    const msg = (FETCH_COPY[copyKey] ?? FETCH_COPY.clients_unavailable).title;
+    setFieldError("client-id", msg);
+    if (loadErr) {
+      show(loadErr, true);
+      if (retryBtn) loadErr.replaceChildren(document.createTextNode(msg + " "), retryBtn);
+      else text(loadErr, msg);
+    }
+    showError(copyKey, null, copyKey);
+  } else {
+    clearFieldError("client-id");
+    if (items.length === 0) {
+      const hint = $("client-hint");
+      if (hint) text(hint, "No active clients for this partner.");
+    }
+    sel.focus();
   }
   if (items.length === 1) sel.value = items[0].client_id;
   clearCreateContact();
   if (sel.value) await onCreateClientChange();
+  return !pageFailed;
 }
 
 function clearCreateAddress() {
@@ -690,6 +701,7 @@ $("btn-found").addEventListener("click", () => {
 if ($("client-id")) $("client-id").addEventListener("change", () => { void onCreateClientChange(); });
 if ($("btn-copy-client")) $("btn-copy-client").addEventListener("click", () => { void copyContactFromClient(); });
 if ($("clients-retry")) $("clients-retry").addEventListener("click", () => {
+  clearFieldError("client-id");
   show($("banner-error"), false);
   const loadErr = $("clients-load-error");
   if (loadErr) show(loadErr, false);
