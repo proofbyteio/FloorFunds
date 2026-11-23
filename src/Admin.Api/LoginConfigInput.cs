@@ -164,9 +164,10 @@ public static class LoginConfigValidator
         else if (nm.ValueKind != JsonValueKind.String) errs.Add(new("name", "type"));
         else
         {
-            // r4-I2 (SSE2): align ValidateCreate with the org location HTTP path (2–100 scalars).
+            // Legacy ValidateCreate bound (DEC-241 / F-24): 1..200 scalars. Live org create uses
+            // OrgFormValidation.ValidateEntityName (2..100) on its own path — do not tighten here.
             var t = nm.GetString()!.Trim();
-            if (Runes(t) is < 2 or > 100 || !TrimmedRe.IsMatch(t)) errs.Add(new("name", "name_invalid"));
+            if (Runes(t) is < 1 or > 200 || !TrimmedRe.IsMatch(t)) errs.Add(new("name", "name_invalid"));
             else name = t;
         }
         if (o.TryGetProperty("login_config", out var lc))
