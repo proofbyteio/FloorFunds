@@ -95,6 +95,7 @@ function hideErrors() {
   for (const id of ["lname", "dname", "tenant", "reason", "fallback", "mfa", "client-id",
     "create-line1", "create-line2", "create-city", "create-region", "create-postal",
     "create-phone", "create-email", "create-tz"]) clearFieldError(id);
+  $("create-phone-cc")?.removeAttribute("aria-invalid");
 }
 // [SSE2 7b90e26f LOW-1] the same field -> slot mapping as setFieldError (errIdFor; mfa -> fallback-err); removes only that id.
 function clearFieldError(id) {
@@ -736,6 +737,29 @@ bindTrimBeforeMaxlength($("create-postal"), "postal");
 bindTrimBeforeMaxlength($("create-phone-cc"), "phone");
 bindTrimBeforeMaxlength($("create-phone"), "phone");
 bindTrimBeforeMaxlength($("create-email"), "trim");
+function phoneCcErrorField() { return $("create-phone-cc-err") ? "create-phone-cc" : "create-phone"; }
+const createPhoneCc = $("create-phone-cc");
+if (createPhoneCc) {
+  createPhoneCc.addEventListener("input", () => {
+    const raw = createPhoneCc.value;
+    let next = "";
+    for (const ch of raw) {
+      if (ch === "+") { if (!next.includes("+")) next += "+"; }
+      else if (ch >= "0" && ch <= "9") next += ch;
+    }
+    const structuralBad = next.length > 0 && !/^\+\d*$/.test(next);
+    const invalid = raw !== next || structuralBad || next === "+";
+    if (next !== raw) createPhoneCc.value = next;
+    const errField = phoneCcErrorField();
+    if (invalid) {
+      createPhoneCc.setAttribute("aria-invalid", "true");
+      setFieldError(errField, "Use + and digits only, like +1.");
+    } else {
+      createPhoneCc.removeAttribute("aria-invalid");
+      clearFieldError(errField);
+    }
+  });
+}
 function renderHistoryError() { show($("history-error"), st.historyError); }
 function afterSaved() {
   renderHistoryError();
