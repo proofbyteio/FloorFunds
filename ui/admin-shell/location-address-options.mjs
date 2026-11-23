@@ -32,7 +32,7 @@ export const PHONE_HINT = "Country code and 10-digit number, like +1 and 415 555
 
 /**
  * Split a stored phone (E.164 or national) into country-code and national boxes.
- * DEC-359 / DEC-367: UI-only; API still stores one string.
+ * DEC-359 / DEC-369: UI-only; API still stores one string.
  * @param {string} stored
  * @returns {{ cc: string, national: string }}
  */
@@ -59,7 +59,7 @@ export function splitPhoneParts(stored) {
 
 /**
  * Join country-code + national boxes into one phone string for the API (E.164-shaped).
- * DEC-359: no server/DB change; the API still receives a single `phone` value.
+ * DEC-369: no server/DB change; the API still receives a single `phone` value.
  * @param {string} cc
  * @param {string} national
  */
@@ -92,6 +92,31 @@ export function fillPhoneFields(phoneCcEl, phoneEl, stored) {
   const parts = splitPhoneParts(stored);
   if (phoneCcEl) phoneCcEl.value = parts.cc;
   if (phoneEl) phoneEl.value = parts.national;
+}
+
+/**
+ * SSE2 L4: on paste, trim/collapse whitespace before maxlength truncates.
+ * Matches server Normalize (trim + collapse) so padding spaces do not steal capacity.
+ * @param {HTMLInputElement | HTMLTextAreaElement | null | undefined} el
+ */
+export function bindTrimBeforeMaxlength(el) {
+  if (!el || el.dataset.trimMaxBound === "1") return;
+  el.dataset.trimMaxBound = "1";
+  el.addEventListener("paste", (e) => {
+    const max = el.maxLength;
+    if (!Number.isFinite(max) || max < 0) return;
+    const clip = e.clipboardData?.getData("text");
+    if (clip == null) return;
+    e.preventDefault();
+    const normalized = String(clip).trim().replace(/\s+/g, " ");
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? el.value.length;
+    const next = `${el.value.slice(0, start)}${normalized}${el.value.slice(end)}`.slice(0, max);
+    el.value = next;
+    const caret = Math.min(start + normalized.length, next.length);
+    try { el.setSelectionRange(caret, caret); } catch { /* ignore */ }
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 }
 
 /**

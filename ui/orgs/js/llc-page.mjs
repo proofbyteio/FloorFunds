@@ -5,6 +5,7 @@ import { parseRoute, viewerKind, createKind, isDowngrade, buildWrite, buildCreat
   limitsOutcome, locationOutcome, writeOutcome, historyOutcome, ackClearsAttempt, createAckAuthority, classifyCreateGuard, CREATE_GUARD_UNREAD } from "./llc-core.mjs";
 import { TOP_LEVEL, FETCH_COPY, FIELD, requestIdText, reasonLengthCopy, reasonHintFallback, REASON_LENGTH_FALLBACK } from "./error-copy.mjs";
 import { fillPhoneFields, joinPhoneParts } from "./phone-parts.mjs";
+import { bindTrimBeforeMaxlength } from "./trim-maxlength.mjs";
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -39,6 +40,13 @@ function setLimits(fromServer) {
 
 function show(el, on) { el.hidden = !on; }
 function text(el, s) { el.textContent = s ?? ""; }
+/** UX F1: keep .btn-primary__press so gold fill and DEC-236 press stay intact. */
+function setPrimaryLabel(btn, label) {
+  if (!btn) return;
+  const press = btn.querySelector(".btn-primary__press");
+  if (press) press.textContent = label;
+  else text(btn, label);
+}
 
 // Every call is bounded and never follows a redirect:
 // - redirect: "manual" (limits + location GET: TLD 2026-11-04 21:11 Q2; history GET /changes, PUT and POST: TLD 2026-11-05
@@ -188,7 +196,7 @@ function setMode(mode) {
   if (mode === "create") title("Create location");
   else if (mode === "edit") title(`${isDowngrade(st.view, readForm()) && k === "super" ? "Lower sign-in security" : "Edit sign-in method"}: ${name}`);
   else if (st.view) title(`Sign-in method: ${name}`);
-  text($("btn-save"), mode === "create" ? "Create location" : "Save");
+  setPrimaryLabel($("btn-save"), mode === "create" ? "Create location" : "Save");
   if (edit) syncForm(); else delete body.dataset.partnerState;
 }
 
@@ -281,8 +289,9 @@ function applyErrors(r) {
         first ??= "tenant";
         continue;
       }
+      // UX F3 / SSE2 L1: org address sentences arrive as fields[].code; show them, not "Check this field."
       const msg = fe.code === "reason_length" && st.limits ? (st.limitsFallback ? REASON_LENGTH_FALLBACK : reasonLengthCopy(st.limits.min, st.limits.max))
-        : FIELD[fe.code] ?? FIELD.other; // fallback limits: UX D-108 copy, no numbers
+        : (FIELD[fe.code] ?? (typeof fe.code === "string" && /\s/.test(fe.code) ? fe.code : FIELD.other));
       if (target && setFieldError(target, msg)) first ??= target;
     }
     if (tenantTaken) showBanner("banner-tenant", r.requestId); else showError("validation_failed", r.requestId, "validation_failed");
@@ -331,7 +340,7 @@ $("form").addEventListener("submit", async (e) => {
         country,
         region: ($("create-region")?.value || "").trim(),
         postal_code: ($("create-postal")?.value || "").trim(),
-        // DEC-359 PM DEFAULT, TO CONFIRM: join cc + national into one E.164 string; no API/DB change.
+        // DEC-369: join cc + national into one E.164 string; no API/DB change for DEC-359.
         phone: joinPhoneParts($("create-phone-cc")?.value || "+1", $("create-phone")?.value || ""),
         phone_country: country,
         email: ($("create-email")?.value || "").trim(),
@@ -434,9 +443,13 @@ async function loadCreateClients() {
   const items = [];
   let page = 1;
   let total = Infinity;
+  let pageFailed = false;
   while (items.length < total && page <= 1000) {
     const r = await api("GET", `/orgs/clients?partner_id=${encodeURIComponent(st.route.partnerId)}&status=active&page=${page}&sort=name&dir=asc`, { timeoutMs: getTimeout() });
-    if (r.status !== 200 || !Array.isArray(r.body?.items)) break;
+    if (r.status !== 200 || !Array.isArray(r.body?.items)) {
+      pageFailed = true;
+      break;
+    }
     items.push(...r.body.items);
     total = Number.isFinite(Number(r.body.total)) ? Number(r.body.total) : items.length;
     if (r.body.items.length === 0) break;
@@ -447,6 +460,16 @@ async function loadCreateClients() {
     o.value = row.client_id;
     o.textContent = row.name || row.client_id;
     sel.append(o);
+  }
+  // UX F10: surface empty or partial client-list failures instead of failing silently.
+  if (pageFailed) {
+    setFieldError("client-id", items.length
+      ? "Could not load all clients. The list may be incomplete."
+      : "Could not load clients. Try again.");
+    showError("validation_failed", null, "validation_failed");
+  } else if (items.length === 0) {
+    const hint = $("client-hint");
+    if (hint) text(hint, "No active clients for this partner.");
   }
   if (items.length === 1) sel.value = items[0].client_id;
   clearCreateContact();
@@ -540,6 +563,13 @@ async function fillCreateTimeZones(country, selected) {
   blank.value = "";
   blank.textContent = country ? "Select a time zone" : "Select a client first";
   tz.append(blank);
+  const hint = $("create-tz-hint");
+  if (hint) {
+    // UX F11: drop the "Select a client first…" line once zones are available.
+    text(hint, country
+      ? "Choose the time zone for this location."
+      : "Select a client first, or use Copy from client.");
+  }
   if (!country) return;
   const r = await api("GET", `/lookups/time-zones?country=${encodeURIComponent(country)}`, { timeoutMs: getTimeout() });
   const rows = r.status === 200 && Array.isArray(r.body?.time_zones) ? r.body.time_zones : [];
@@ -586,6 +616,9 @@ async function copyContactFromClient() {
   fillPhoneFields($("create-phone-cc"), $("create-phone"), a.phone_e164 || a.phone || "");
   if ($("create-email")) $("create-email").value = a.email || "";
   if ($("create-tz") && a.time_zone) $("create-tz").value = a.time_zone;
+  // UX F9: announce Copy for screen-reader users.
+  const status = $("copy-client-status");
+  if (status) text(status, "Copied phone, email, and time zone from the client.");
 }
 
 async function openCreateForm() {
@@ -630,6 +663,11 @@ $("btn-found").addEventListener("click", () => {
 });
 if ($("client-id")) $("client-id").addEventListener("change", () => { void onCreateClientChange(); });
 if ($("btn-copy-client")) $("btn-copy-client").addEventListener("click", () => { void copyContactFromClient(); });
+// SSE2 L4: trim/collapse paste before maxlength truncates.
+for (const id of ["lname", "dname", "tenant", "reason", "create-line1", "create-line2", "create-city",
+  "create-postal", "create-phone-cc", "create-phone", "create-email"]) {
+  bindTrimBeforeMaxlength($(id));
+}
 function renderHistoryError() { show($("history-error"), st.historyError); }
 function afterSaved() {
   renderHistoryError();
