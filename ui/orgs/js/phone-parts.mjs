@@ -76,18 +76,26 @@ export function joinPhoneParts(cc, national) {
   return `${ccNorm}${natDigits}`;
 }
 
-/** DEC-425 / DEC-445 PROVISIONAL: NANP E.164 after join. Must stay a subset of the server. */
+/** DEC-425 / DEC-445 / DEC-474: NANP E.164 after join. Must stay a subset of the server. */
 const NANP_E164 = /^\+1[2-9][0-9]{2}[2-9][0-9]{6}$/;
-const PHONE_SHAPE_MSG = "Enter a full 10-digit phone number, like 415 555 0198.";
+const PHONE_LENGTH_MSG = "Enter all 10 digits of the phone number, like 415 555 0198.";
+const PHONE_NXX_MSG = "Check the area code and number. US and Canada numbers can't start with 0 or 1 in either part.";
 
 /**
- * DEC-425 / DEC-445: shape of the joined E.164 (`joinPhoneParts` output).
+ * DEC-425 / DEC-445 / DEC-474: shape of the joined E.164 (`joinPhoneParts` output).
  * Identical rule lives in `ui/admin-shell/org-form-rules.mjs` (shell cannot share this folder at runtime).
+ * Length vs NPA/NXX messages are final (DEC-474); PROVISIONAL marker removed for these two.
  */
 export function nanpPhoneShapeError(joinedE164) {
   const v = String(joinedE164 ?? "");
-  if (!NANP_E164.test(v)) return PHONE_SHAPE_MSG;
-  return "";
+  if (NANP_E164.test(v)) return "";
+  if (!v.startsWith("+1")) return PHONE_LENGTH_MSG;
+  const nat = v.slice(2);
+  if (!/^\d+$/.test(nat) || nat.length !== 10) return PHONE_LENGTH_MSG;
+  if (nat[0] === "0" || nat[0] === "1" || nat[3] === "0" || nat[3] === "1") {
+    return PHONE_NXX_MSG;
+  }
+  return PHONE_LENGTH_MSG;
 }
 
 /**

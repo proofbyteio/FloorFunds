@@ -1,4 +1,4 @@
-// DEC-425 / DEC-445 parity (SA §4.1 item 10). New file only — do not edit older phone tests.
+// DEC-425 / DEC-445 / DEC-474 parity (SA §4.1 item 10). New file only — do not edit older phone tests.
 // UI pre-check must stay a subset of the server: fail if UI rejects a value the server would accept
 // for a valid US number. CA-address + US-number is server-refused (DEC-445 option A, same country);
 // that case is documented here, not asserted against a live Admin.Api.
@@ -10,7 +10,9 @@ const shellRules = await import(pathToFileURL(join(here, "org-form-rules.mjs")).
 const shellPhone = await import(pathToFileURL(join(here, "location-address-options.mjs")).href);
 const llcPhone = await import(pathToFileURL(join(here, "..", "orgs", "js", "phone-parts.mjs")).href);
 
-const SHAPE = "Enter a full 10-digit phone number, like 415 555 0198.";
+// DEC-474 final copy (PROVISIONAL marker removed for these two only).
+const SHAPE_LEN = "Enter all 10 digits of the phone number, like 415 555 0198.";
+const SHAPE_NXX = "Check the area code and number. US and Canada numbers can't start with 0 or 1 in either part.";
 const EMPTY = "Enter a phone number.";
 const LETTERS = "Enter a valid phone number for the selected country.";
 const CC_MSG = "Use +1 for US or Canada numbers.";
@@ -62,11 +64,8 @@ function llcUi(cc, national) {
 function expectServerUs(joined) {
   if (!joined) return "reject";
   if (!/^\+1[2-9][0-9]{2}[2-9][0-9]{6}$/.test(joined)) return "reject";
-  // Known-good US fixtures used in seeds / SA notes (libphonenumber accepts these for US).
   const usOk = new Set(["+14155550198", "+15125550100", "+15125550123"]);
   if (usOk.has(joined)) return "accept";
-  // Other NANP-shaped numbers may still fail IsValidNumberForRegion — UI may accept; that is OK
-  // (UI subset). Only "UI reject + server accept" fails.
   return "maybe";
 }
 
@@ -74,23 +73,27 @@ check(
   "shell-and-llc-shape-helpers-identical",
   shellRules.nanpPhoneShapeError("+14155550198") === ""
     && llcPhone.nanpPhoneShapeError("+14155550198") === ""
-    && shellRules.nanpPhoneShapeError("+1123") === SHAPE
-    && llcPhone.nanpPhoneShapeError("+1123") === SHAPE
-    && shellRules.nanpPhoneShapeError("+1123") === llcPhone.nanpPhoneShapeError("+1123"),
+    && shellRules.nanpPhoneShapeError("+1123") === SHAPE_LEN
+    && llcPhone.nanpPhoneShapeError("+1123") === SHAPE_LEN
+    && shellRules.nanpPhoneShapeError("+10155550198") === SHAPE_NXX
+    && llcPhone.nanpPhoneShapeError("+10155550198") === SHAPE_NXX
+    && shellRules.nanpPhoneShapeError("+1123") === llcPhone.nanpPhoneShapeError("+1123")
+    && shellRules.nanpPhoneShapeError("+10155550198") === llcPhone.nanpPhoneShapeError("+10155550198"),
 );
 
-// SA §4.1 item-10 sample list (national box unless noted).
+// SA §4.1 item-10 sample list (national box unless noted) + DEC-474 split messages.
 const samples = [
-  { name: "short-123", cc: "+1", national: "123", ui: SHAPE, server: "reject" },
-  { name: "digits-7", cc: "+1", national: "4155550", ui: SHAPE, server: "reject" },
-  { name: "digits-9", cc: "+1", national: "415555019", ui: SHAPE, server: "reject" },
+  { name: "short-123", cc: "+1", national: "123", ui: SHAPE_LEN, server: "reject" },
+  { name: "digits-7", cc: "+1", national: "4155550", ui: SHAPE_LEN, server: "reject" },
+  { name: "digits-8-example", cc: "+1", national: "41555501", ui: SHAPE_LEN, server: "reject" },
+  { name: "digits-9", cc: "+1", national: "415555019", ui: SHAPE_LEN, server: "reject" },
   { name: "digits-11-leading-1", cc: "+1", national: "14155550198", ui: "", server: "accept" },
-  { name: "digits-11-no-leading-1", cc: "+1", national: "41555501981", ui: SHAPE, server: "reject" },
-  { name: "digits-12", cc: "+1", national: "141555501981", ui: SHAPE, server: "reject" },
-  { name: "area-starts-0", cc: "+1", national: "0155550198", ui: SHAPE, server: "reject" },
-  { name: "area-starts-1", cc: "+1", national: "1155550198", ui: SHAPE, server: "reject" },
-  { name: "exchange-starts-0", cc: "+1", national: "4150550198", ui: SHAPE, server: "reject" },
-  { name: "exchange-starts-1", cc: "+1", national: "4151550198", ui: SHAPE, server: "reject" },
+  { name: "digits-11-no-leading-1", cc: "+1", national: "41555501981", ui: SHAPE_LEN, server: "reject" },
+  { name: "digits-12", cc: "+1", national: "141555501981", ui: SHAPE_LEN, server: "reject" },
+  { name: "area-starts-0", cc: "+1", national: "0155550198", ui: SHAPE_NXX, server: "reject" },
+  { name: "area-starts-1", cc: "+1", national: "1155550198", ui: SHAPE_NXX, server: "reject" },
+  { name: "exchange-starts-0", cc: "+1", national: "4150550198", ui: SHAPE_NXX, server: "reject" },
+  { name: "exchange-starts-1", cc: "+1", national: "4151550198", ui: SHAPE_NXX, server: "reject" },
   { name: "pasted-formatted", cc: "+1", national: "(415) 555-0198", ui: "", server: "accept" },
   { name: "plain-10", cc: "+1", national: "4155550198", ui: "", server: "accept" },
   { name: "empty", cc: "+1", national: "", ui: EMPTY, server: "reject" },
@@ -103,8 +106,9 @@ for (const s of samples) {
 
   check(`shell-${s.name}`, shell.msg === s.ui, `got ${JSON.stringify(shell.msg)} joined=${shell.joined}`);
   if (s.shellOnlyLetters) {
-    // LLC shape-only path: letters fail the NANP regex → PROVISIONAL shape copy (still UI-reject).
+    // LLC shape-only path: letters strip to short digits → length message (still UI-reject).
     check(`llc-${s.name}-rejects`, llc.msg !== "", `got ${JSON.stringify(llc.msg)}`);
+    check(`llc-${s.name}-length-msg`, llc.msg === SHAPE_LEN, `got ${JSON.stringify(llc.msg)}`);
   } else {
     check(`llc-${s.name}`, llc.msg === s.ui, `got ${JSON.stringify(llc.msg)} joined=${llc.joined}`);
   }
@@ -120,6 +124,25 @@ for (const s of samples) {
       bad ? `UI ${JSON.stringify(res.msg)} but server would accept ${res.joined}` : "",
     );
   }
+}
+
+// DEC-474: both paths show the same string for the same input (report table cases).
+const reportCases = [
+  { national: "41555501", expect: SHAPE_LEN },
+  { national: "0155550198", expect: SHAPE_NXX },
+  { national: "4151550198", expect: SHAPE_NXX },
+  { national: "4155550198", expect: "" },
+];
+for (const c of reportCases) {
+  const shell = shellUi("+1", c.national);
+  const llc = llcUi("+1", c.national);
+  check(`dec474-shell-${c.national || "empty"}`, shell.msg === c.expect, JSON.stringify(shell.msg));
+  check(`dec474-llc-${c.national || "empty"}`, llc.msg === c.expect, JSON.stringify(llc.msg));
+  check(
+    `dec474-parity-${c.national}`,
+    shell.msg === llc.msg,
+    `shell=${JSON.stringify(shell.msg)} llc=${JSON.stringify(llc.msg)}`,
+  );
 }
 
 // N1 absorb: +1 autofill in national box.
@@ -149,9 +172,9 @@ for (const [label, fn] of [
   ["llc", llcPhone.nanpPhoneShapeError],
 ]) {
   check(`${label}-shape-ok`, fn("+14155550198") === "");
-  check(`${label}-shape-short`, fn("+1123") === SHAPE);
-  check(`${label}-shape-area0`, fn("+10155550198") === SHAPE);
-  check(`${label}-shape-exch1`, fn("+14151550198") === SHAPE);
+  check(`${label}-shape-short`, fn("+1123") === SHAPE_LEN);
+  check(`${label}-shape-area0`, fn("+10155550198") === SHAPE_NXX);
+  check(`${label}-shape-exch1`, fn("+14151550198") === SHAPE_NXX);
 }
 
 // DEC-445 option A (same country): a CA address with a valid US number is refused by the
@@ -165,6 +188,11 @@ check(
 console.log(
   "NOTE DEC-445: CA address + US number +14155550198 is server-refused (same-country option A);"
     + " UI NANP shape allows it; libphonenumber for region CA rejects.",
+);
+console.log(
+  "NOTE DEC-474: Admin.Api OrgFormValidation.PhoneNumber keeps"
+    + " \"Enter a valid phone number for the selected country.\" for bad NANP;"
+    + " not the UI length/NXX strings (shared UI-only).",
 );
 
 if (failed) {
