@@ -241,6 +241,10 @@ function syncForm() {
     const down = isDowngrade(before, f);
     show($("banner-downgrade"), down);
     show($("f-reason"), down || create);
+    // UX F13: required asterisk only when a reason is actually required (downgrade), not on create-by-default.
+    const reasonRequired = down;
+    show($("reason-req"), reasonRequired);
+    show($("reason-req-sr"), reasonRequired);
     // UX D-106 (md5 2b17464c): "{min} to {max} characters. Saved in the audit log." with the API's numbers (DEC-107).
     // Fallback limits: UX D-108 (md5 9318c2f8) hint, no length sentence [TLD 2026-11-04 18:35 / 18:37]; Edit shows only
     // "Saved in the audit log." (UX D-109, md5 1cab5e82) [TLD 2026-11-04 20:18 / 21:11] (reasonHintFallback, error-copy.mjs).
@@ -603,6 +607,14 @@ async function copyContactFromClient() {
     showError("validation_failed", null, "validation_failed");
     return;
   }
+  // UX F6: ask before overwriting typed contact values.
+  const typedPhone = ($("create-phone")?.value || "").trim();
+  const typedEmail = ($("create-email")?.value || "").trim();
+  const typedTz = ($("create-tz")?.value || "").trim();
+  if ((typedPhone || typedEmail || typedTz)
+      && !globalThis.confirm("Replace the phone, email, and time zone you already entered with the client's values?")) {
+    return;
+  }
   const clientRes = await api("GET", `/orgs/clients/${encodeURIComponent(clientId)}`, { timeoutMs: getTimeout() });
   if (clientRes.status !== 200 || !clientRes.body?.address) {
     setFieldError("client-id", "Select a client.");
@@ -612,9 +624,10 @@ async function copyContactFromClient() {
   const a = clientRes.body.address;
   st.createClient = clientRes.body;
   await fillCreateTimeZones(a.country || "", a.time_zone || "");
-  // DEC-359: Copy splits stored E.164 into the two phone boxes.
+  // DEC-359 / DEC-369: Copy splits stored E.164 into the two phone boxes.
   fillPhoneFields($("create-phone-cc"), $("create-phone"), a.phone_e164 || a.phone || "");
-  if ($("create-email")) $("create-email").value = a.email || "";
+  // UX F6: never blank a typed email when the client has none.
+  if ($("create-email") && a.email) $("create-email").value = a.email;
   if ($("create-tz") && a.time_zone) $("create-tz").value = a.time_zone;
   // UX F9: announce Copy for screen-reader users.
   const status = $("copy-client-status");
@@ -708,10 +721,25 @@ async function loadHistory() {
   if (st.history) renderHistory(st.history); else $("history-rows").replaceChildren();
   return { h, ho };
 }
+async function fillPartnerBreadcrumb(partnerId) {
+  // UX F14 / N15: show partner name when the API returns it; keep id as title for support.
+  const el = $("bc-partner");
+  if (!el || !partnerId) return;
+  el.textContent = partnerId;
+  el.title = partnerId;
+  try {
+    const r = await api("GET", `/orgs/partners/${encodeURIComponent(partnerId)}`, { timeoutMs: getTimeout() });
+    if (r.status === 200 && r.body?.name) {
+      el.textContent = r.body.name;
+      el.title = `${r.body.name} (${partnerId})`;
+    }
+  } catch { /* keep id */ }
+}
+
 async function start() {
   st.route = parseRoute(location.pathname);
   if (!st.route) { show($("banner-loading"), false); showError("not_found", null, "route"); return; }
-  text($("bc-partner"), st.route.partnerId);
+  await fillPartnerBreadcrumb(st.route.partnerId);
   if (st.route.mode === "create") {
     st.kind = createKind(body.dataset.adminType);
     setChip(st.kind, st.route.partnerId);
