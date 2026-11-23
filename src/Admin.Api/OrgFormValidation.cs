@@ -329,8 +329,9 @@ public static class OrgFormValidation
             errors.Add(new("email", "Email must be 100 characters or fewer."));
             return null;
         }
-        // r4-I3: refuse markup / quote characters the mailbox local/domain should not carry.
-        if (v.Contains('<') || v.Contains('>') || v.Contains('"') || v.Contains('\''))
+        // r4b-B4: refuse angle-bracket markup only. Keep RFC 5322 atext in the local part
+        // (including ' + - _ . ~ ! # $ % & * / = ? ^ ` { | }) — do not reject o'brien@….
+        if (v.Contains('<') || v.Contains('>'))
         {
             errors.Add(new("email", "Enter a valid email address, like name@example.com."));
             return null;
