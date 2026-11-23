@@ -224,11 +224,19 @@ body.notes-hidden .tag, body.notes-hidden .annot { display: none !important; }
 .rail__item[aria-current="page"] { background: var(--color-brand-soft); outline: 1px solid var(--surface); }
 .topbar { min-height: var(--topbar-height); height: auto; background: var(--surface); border-bottom: 1px solid var(--color-border); display: flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-5); flex-wrap: wrap; }
 .breadcrumb { font-size: var(--font-size-sm); color: var(--color-text-muted); flex: 1 1 auto; min-width: 0; }
-/* UX N15: at narrow widths keep Organisations + partner name readable; truncate the partner crumb. */
-#bc-partner { display: inline-block; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+/* UX N15 / F8: partner crumb stays readable at 390 — wrap rather than ellipsis to "Local Review Part…". */
+#bc-partner {
+  display: inline;
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  vertical-align: bottom;
+  word-break: break-word;
+}
 @media (max-width: 480px) {
   .topbar { padding: var(--space-2) var(--space-3); gap: var(--space-2); }
-  #bc-partner { max-width: 8rem; }
+  #bc-partner { max-width: none; }
   .chip { flex: 0 0 auto; }
 }
 .breadcrumb ol { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; }

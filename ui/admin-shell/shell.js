@@ -521,14 +521,22 @@ export async function showCreate(state, editId) {
     if (!el && client && client.parentElement) {
       el = document.createElement("p");
       el.id = "clients-load-error";
-      el.className = "hint";
+      // UX F11: error colour like llc field errors, not muted .hint.
+      el.className = "clients-load-error";
       el.setAttribute("role", "status");
       el.dataset.testid = "clients-load-error";
       client.parentElement.appendChild(el);
     }
     if (!el) return;
-    if (!msg) { el.hidden = true; el.replaceChildren(); return; }
+    if (!msg) {
+      el.hidden = true;
+      el.replaceChildren();
+      // UX F4: after a successful retry the button is gone — keep focus on the picker.
+      try { client.focus(); } catch { /* ignore */ }
+      return;
+    }
     el.hidden = false;
+    el.className = "clients-load-error";
     // Nit: retry button like location sign-in; message itself has no second "Try again".
     const label = retry
       ? (msg.endsWith("Try again.") ? msg.slice(0, -"Try again.".length).trim() : msg)
@@ -545,6 +553,7 @@ export async function showCreate(state, editId) {
         btn.disabled = true;
         try {
           await loadClientsForPartner(partner.value, client.value);
+          try { client.focus(); } catch { /* ignore */ }
         } finally {
           btn.disabled = false;
         }

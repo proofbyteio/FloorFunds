@@ -437,7 +437,8 @@ export async function appendLocationFields(form, address, apiGet, opts) {
       else if (ch >= "0" && ch <= "9") next += ch;
     }
     if (next !== raw) phoneCc.value = next;
-    const invalid = next === "+" || (next.length > 0 && !/^\+\d+$/.test(next));
+    // UX F7: lone "+" is incomplete, not an error.
+    const invalid = next.length > 0 && !/^\+\d*$/.test(next);
     if (invalid) phoneCc.setAttribute("aria-invalid", "true");
     else phoneCc.removeAttribute("aria-invalid");
   });
