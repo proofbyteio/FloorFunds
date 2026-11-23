@@ -2,6 +2,30 @@
 // No Assign roles page (HOLD DEC-454). Release check is a separate screen (DEC-432).
 
 const LEVEL_LABELS = ["None", "View", "Edit", "Delete"];
+/** DEC-469 / r5: column index 1=View, 2=Edit, 3=Delete → stored integer level. */
+const PERM_COLS = [
+  { col: 1, name: "View", hint: "Sees the screen" },
+  { col: 2, name: "Edit", hint: "Includes View and Create" },
+  { col: 3, name: "Delete", hint: "Deactivate & Activate · includes Edit + View" },
+];
+
+/**
+ * DEC-469 tick → level (same integers as the old select).
+ * Ticking Edit implies View (DEC-349); Delete implies Edit+View (DEC-350).
+ * Unticking a higher box leaves lower ones (OQ-7).
+ * OPEN (PM → owner): unticking View while Edit/Delete is ticked is NOT implemented —
+ * r5 shows those lower boxes as disabled "included", so the interaction is left out.
+ * @param {number} cur
+ * @param {number} col 1|2|3
+ * @param {boolean} turningOn
+ */
+function nextLevelFromTick(cur, col, turningOn) {
+  if (turningOn) return Math.max(cur, col);
+  // Untick the top box of the current level → drop to col-1 (OQ-7).
+  if (cur === col) return col - 1;
+  return cur;
+}
+
 
 function h(tag, props, ...kids) {
   const el = document.createElement(tag);
@@ -364,25 +388,69 @@ export async function showRolesGrid(opts) {
     if (!active) notes.append(h("p", { text: "This role is deactivated. The grid is read-only until activated." }));
     panel.append(notes);
 
+    // DEC-469: r5 View / Edit / Delete columns; payload still { screen: level 0..3 }.
     const table = h("table", { className: "roles-grid__table" });
-    const thead = h("thead", h("tr", h("th", { text: "Screen" }), h("th", { text: "Level" })));
+    const headRow = h("tr",
+      h("th", { text: "Screen" }),
+      ...PERM_COLS.map((c) => {
+        const th = h("th", { className: "roles-grid__perm-h", scope: "col" });
+        th.append(
+          document.createTextNode(c.name + " "),
+          h("span", { className: "roles-grid__perm-hint", text: c.hint }),
+        );
+        return th;
+      }),
+    );
+    const thead = h("thead", headRow);
     const tbody = h("tbody");
     const readOnly = heldByMe || !active || selected === "super_admin";
+    const saLocked = selected === "super_admin";
     for (const s of screens) {
       const cur = dirty[s.screen_key] != null ? dirty[s.screen_key] : s.level;
-      const sel = h("select", {
-        "aria-label": screenLabel(s.screen_key) + " level",
-        disabled: readOnly ? "" : null,
-        onChange: (ev) => {
-          dirty[s.screen_key] = Number(ev.target.value);
-        },
+      const max = Number(s.max_level) || 0;
+      const cells = PERM_COLS.map(({ col, name }) => {
+        const td = h("td", { className: "roles-grid__perm" });
+        if (col > max) {
+          td.append(h("span", { className: "roles-grid__na", text: "Not applicable" }));
+          return td;
+        }
+        const on = cur >= col;
+        // Included lower boxes stay disabled (r5). No untick-View-while-Edit path (OPEN).
+        const included = on && cur > col;
+        const label = `${name} — ${screenLabel(s.screen_key)}`;
+        const wrap = h("span", { className: "roles-grid__cellwrap" });
+        const hit = h("label", { className: "roles-grid__cb-hit" });
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.className = "roles-grid__cb"
+          + (included ? " roles-grid__cb--incl" : "")
+          + (saLocked || readOnly ? " roles-grid__cb--locked" : "");
+        cb.checked = on;
+        cb.disabled = readOnly || included || saLocked;
+        cb.setAttribute("aria-label",
+          included ? `${label}, included with ${LEVEL_LABELS[cur]}`
+            : saLocked ? `${label}, locked`
+              : label);
+        if (!readOnly && !included && !saLocked) {
+          cb.addEventListener("change", () => {
+            dirty[s.screen_key] = nextLevelFromTick(cur, col, cb.checked);
+            paintPanel();
+          });
+        }
+        hit.append(cb);
+        wrap.append(hit);
+        if (included) {
+          wrap.append(h("span", {
+            className: "roles-grid__cellnote",
+            text: "With " + (LEVEL_LABELS[cur] || String(cur)),
+          }));
+        } else if (saLocked) {
+          wrap.append(h("span", { className: "roles-grid__cellnote", text: "Locked" }));
+        }
+        td.append(wrap);
+        return td;
       });
-      for (let lv = 0; lv <= s.max_level; lv++) {
-        const opt = h("option", { value: String(lv), text: LEVEL_LABELS[lv] || String(lv) });
-        if (lv === cur) opt.selected = true;
-        sel.append(opt);
-      }
-      tbody.append(h("tr", h("td", { text: screenLabel(s.screen_key) }), h("td", sel)));
+      tbody.append(h("tr", h("td", { text: screenLabel(s.screen_key) }), ...cells));
     }
     table.append(thead, tbody);
     panel.append(table);

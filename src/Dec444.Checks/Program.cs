@@ -6,6 +6,7 @@
 //   --release-docs             DEC-450 scope v4 release checks (i)–(xi) + HOLD(DEC-454)
 //   --dec461-docs | --dec461   DEC-461 / SA M1 grid level enforcement
 //   --dec468-docs | --dec468   DEC-468 optional reason rename/create/deactivate-empty
+//   --dec469-docs              DEC-469 View/Edit/Delete checkbox columns
 //
 using Dec444.Checks;
 
@@ -27,6 +28,9 @@ if (args is ["--dec468-docs"])
 if (args is ["--dec468"])
     return await Dec468OptionalReasons.RunHttpAsync();
 
+if (args is ["--dec469-docs"])
+    return Dec469CheckboxColumns.RunDocs();
+
 if (args is ["--ca-location-403-docs"] or [])
     return CaLocationWrites403.RunSourceGates();
 
@@ -34,5 +38,5 @@ if (args is ["--ca-location-403"])
     return await CaLocationWrites403.RunHttpAsync();
 
 Console.Error.WriteLine(
-    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468");
+    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs");
 return 2;
