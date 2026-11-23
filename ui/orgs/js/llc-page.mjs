@@ -4,6 +4,7 @@ import { parseRoute, viewerKind, createKind, isDowngrade, buildWrite, buildCreat
   changeDetails, fieldTarget, ifMatchFrom, limitsFrom, limitsOrFallback, partnerMfaState, PARTNER_MFA_OFF_HINT, errIdFor, limitsTimeout,
   limitsOutcome, locationOutcome, writeOutcome, historyOutcome, ackClearsAttempt, createAckAuthority, classifyCreateGuard, CREATE_GUARD_UNREAD } from "./llc-core.mjs";
 import { TOP_LEVEL, FETCH_COPY, FIELD, requestIdText, reasonLengthCopy, reasonHintFallback, REASON_LENGTH_FALLBACK } from "./error-copy.mjs";
+import { fillPhoneFields, joinPhoneParts } from "./phone-parts.mjs";
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -326,7 +327,8 @@ $("form").addEventListener("submit", async (e) => {
         country: a.country ?? "",
         region: a.region ?? "",
         postal_code: a.postal_code ?? "",
-        phone: ($("create-phone")?.value || "").trim(),
+        // DEC-359 PM DEFAULT, TO CONFIRM: join cc + national into one E.164 string; no API/DB change.
+        phone: joinPhoneParts($("create-phone-cc")?.value || "+1", $("create-phone")?.value || ""),
         phone_country: a.country ?? "",
         email: ($("create-email")?.value || "").trim(),
         time_zone: ($("create-tz")?.value || "").trim(),
@@ -510,7 +512,8 @@ async function copyContactFromClient() {
   const a = clientRes.body.address;
   st.createClient = clientRes.body;
   await fillCreateTimeZones(a.country || "", a.time_zone || "");
-  if ($("create-phone")) $("create-phone").value = a.phone_e164 || a.phone || "";
+  // DEC-359: Copy splits stored E.164 into the two phone boxes.
+  fillPhoneFields($("create-phone-cc"), $("create-phone"), a.phone_e164 || a.phone || "");
   if ($("create-email")) $("create-email").value = a.email || "";
   if ($("create-tz") && a.time_zone) $("create-tz").value = a.time_zone;
 }

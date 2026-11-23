@@ -8,6 +8,8 @@ import { applyProductName, productNameFromConfig } from "./branding.mjs";
 import {
   DEFAULT_COUNTRY,
   FIELD_LIMITS,
+  fillPhoneFields,
+  joinPhoneParts,
   loadCountries,
   loadPostalRule,
   loadRegions,
@@ -516,6 +518,8 @@ export async function appendNorthAmericaAddressFields(form, address) {
 
 export function addressPayload(address) {
   const postal = address.postal_code.disabled ? "" : address.postal_code.value.trim();
+  // DEC-359 PM DEFAULT, TO CONFIRM: UI joins cc + national into one E.164 string; no API/DB change.
+  const phone = joinPhoneParts(address.phoneCc?.value || "+1", address.phone.value);
   return {
     address_line_1: address.address_line_1.value.trim(),
     address_line_2: address.address_line_2.value.trim(),
@@ -523,7 +527,7 @@ export function addressPayload(address) {
     country: address.country.value,
     region: address.region.disabled ? "" : address.region.value.trim(),
     postal_code: postal,
-    phone: address.phone.value.trim(),
+    phone,
     // F5: picker value; server validates IsValidNumberForRegion against it (defaults to address country).
     phone_country: address.phone_country?.value || address.country.value,
     email: address.email.value.trim(),
@@ -784,7 +788,7 @@ export async function showCreate(state, editId) {
         address.region.value = a.region ?? "";
         address.postal_code.value = a.postal_code ?? "";
         address.time_zone.value = a.time_zone ?? "";
-        address.phone.value = a.phone ?? "";
+        fillPhoneFields(address.phoneCc, address.phone, a.phone_e164 || a.phone || "");
         address.email.value = a.email ?? "";
         if (a.country === "US" || a.country === "CA") address.phone_country.value = a.country;
       }
@@ -917,7 +921,7 @@ async function showPartners(editId) {
       address.region.value = a.region ?? "";
       address.postal_code.value = a.postal_code ?? "";
       address.time_zone.value = a.time_zone ?? "";
-      address.phone.value = a.phone ?? "";
+      fillPhoneFields(address.phoneCc, address.phone, a.phone_e164 || a.phone || "");
       address.email.value = a.email ?? "";
       if (a.country === "US" || a.country === "CA") {
         address.phone_country.value = a.country;
@@ -1179,7 +1183,7 @@ export async function showClients(editId) {
       address.region.value = a.region ?? "";
       address.postal_code.value = a.postal_code ?? "";
       address.time_zone.value = a.time_zone ?? "";
-      address.phone.value = a.phone ?? "";
+      fillPhoneFields(address.phoneCc, address.phone, a.phone_e164 || a.phone || "");
       address.email.value = a.email ?? "";
       if (a.country === "US" || a.country === "CA") address.phone_country.value = a.country;
     }

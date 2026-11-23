@@ -1,4 +1,5 @@
 // Client-side mirrors of OrgFormValidation (server is authoritative). Exact owner sentences only.
+import { joinPhoneParts } from "./location-address-options.mjs";
 
 export function normalizeText(value) {
   // F4: match server OrgFormValidation.Normalize — trim, NFC, collapse whitespace.
@@ -127,7 +128,8 @@ export function addressFieldErrors(address) {
   push("country", countryError(country));
   push("region", regionError(address.region.value, country));
   push("postal_code", postalError(address.postal_code.value, country, address._postalRule));
-  push("phone", phoneError(address.phone.value));
+  // DEC-359: validate the joined E.164 string the API will receive.
+  push("phone", phoneError(joinPhoneParts(address.phoneCc?.value || "+1", address.phone.value)));
   push("email", emailError(address.email.value));
   push("time_zone", timeZoneError(address.time_zone.value, country));
   return out;
