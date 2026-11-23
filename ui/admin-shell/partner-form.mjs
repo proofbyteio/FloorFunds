@@ -268,10 +268,15 @@ export async function appendPartnerFields(form, address, apiGet, opts) {
   fillSelect(country, countries, "Select a country");
   await applyCountry();
 
-  // SSE2 L4: trim/collapse paste before maxlength truncates.
-  for (const node of [nameInput, line1, line2, city, postal, phoneCc, phone, email]) {
-    bindTrimBeforeMaxlength(node);
-  }
+  // SSE2 L4 / DEC-392: paste normalize matches server per field (see OrgFormValidation).
+  bindTrimBeforeMaxlength(nameInput, "collapse");
+  bindTrimBeforeMaxlength(line1, "collapse");
+  bindTrimBeforeMaxlength(line2, "collapse");
+  bindTrimBeforeMaxlength(city, "collapse");
+  bindTrimBeforeMaxlength(postal, "postal");
+  bindTrimBeforeMaxlength(phoneCc, "phone");
+  bindTrimBeforeMaxlength(phone, "phone");
+  bindTrimBeforeMaxlength(email, "trim");
 }
 
 /** Map API / client field keys onto Partner form control ids. */

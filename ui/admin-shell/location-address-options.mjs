@@ -95,11 +95,41 @@ export function fillPhoneFields(phoneCcEl, phoneEl, stored) {
 }
 
 /**
- * SSE2 L4: on paste, trim/collapse whitespace before maxlength truncates.
- * Matches server Normalize (trim + collapse) so padding spaces do not steal capacity.
- * @param {HTMLInputElement | HTMLTextAreaElement | null | undefined} el
+ * Paste normalize modes matching OrgFormValidation server rules (DEC-392):
+ * - collapse: Normalize() — trim + collapse whitespace + NFC (name, street, city)
+ * - trim: Email() — trim only; do not collapse internal spaces
+ * - phone: PhoneNumber() — strip whitespace and - . ( )
+ * - postal: PostalAsync us_zip/ca_postal — trim then strip all whitespace
+ * @param {string} clip
+ * @param {"collapse"|"trim"|"phone"|"postal"} mode
  */
-export function bindTrimBeforeMaxlength(el) {
+export function normalizePasteClip(clip, mode = "collapse") {
+  const raw = String(clip ?? "");
+  if (mode === "trim") return raw.trim();
+  if (mode === "phone") {
+    let out = "";
+    for (const ch of raw) {
+      if (/\s/.test(ch) || ch === "-" || ch === "." || ch === "(" || ch === ")") continue;
+      out += ch;
+    }
+    return out;
+  }
+  if (mode === "postal") return raw.trim().replace(/\s+/g, "");
+  // collapse === OrgFormValidation.Normalize
+  let t = raw.trim();
+  if (t.length === 0) return "";
+  try { t = t.normalize("NFC"); } catch { /* ignore */ }
+  return t.replace(/\s+/g, " ");
+}
+
+/**
+ * SSE2 L4 / DEC-392: on paste, normalize exactly as the server does for that field
+ * before maxlength truncates. Do not collapse internal spaces unless the server stores
+ * the value collapsed.
+ * @param {HTMLInputElement | HTMLTextAreaElement | null | undefined} el
+ * @param {"collapse"|"trim"|"phone"|"postal"} [mode]
+ */
+export function bindTrimBeforeMaxlength(el, mode = "collapse") {
   // Tests may pass plain objects without dataset / addEventListener.
   if (!el || !el.dataset || typeof el.addEventListener !== "function") return;
   if (el.dataset.trimMaxBound === "1") return;
@@ -110,7 +140,7 @@ export function bindTrimBeforeMaxlength(el) {
     const clip = e.clipboardData?.getData("text");
     if (clip == null) return;
     e.preventDefault();
-    const normalized = String(clip).trim().replace(/\s+/g, " ");
+    const normalized = normalizePasteClip(clip, mode);
     const start = el.selectionStart ?? el.value.length;
     const end = el.selectionEnd ?? el.value.length;
     const next = `${el.value.slice(0, start)}${normalized}${el.value.slice(end)}`.slice(0, max);

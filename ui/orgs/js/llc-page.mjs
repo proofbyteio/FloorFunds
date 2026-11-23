@@ -695,11 +695,14 @@ if ($("clients-retry")) $("clients-retry").addEventListener("click", () => {
   if (loadErr) show(loadErr, false);
   void loadCreateClients();
 });
-// SSE2 L4: trim/collapse paste before maxlength truncates.
-for (const id of ["lname", "dname", "tenant", "reason", "create-line1", "create-line2", "create-city",
-  "create-postal", "create-phone-cc", "create-phone", "create-email"]) {
-  bindTrimBeforeMaxlength($(id));
+// SSE2 L4 / DEC-392: paste normalize matches server per field (see OrgFormValidation).
+for (const id of ["lname", "dname", "tenant", "reason", "create-line1", "create-line2", "create-city"]) {
+  bindTrimBeforeMaxlength($(id), "collapse");
 }
+bindTrimBeforeMaxlength($("create-postal"), "postal");
+bindTrimBeforeMaxlength($("create-phone-cc"), "phone");
+bindTrimBeforeMaxlength($("create-phone"), "phone");
+bindTrimBeforeMaxlength($("create-email"), "trim");
 function renderHistoryError() { show($("history-error"), st.historyError); }
 function afterSaved() {
   renderHistoryError();
