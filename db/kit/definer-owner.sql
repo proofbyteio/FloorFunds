@@ -165,6 +165,8 @@ DECLARE
     'login_write_principal', 'oidc_replay', 'partner_reason_bounds',
     'request_binding', 'request_session', 'session', 'user_issuer', 'user_location'
   ];
+  -- DEC-449 tables (present after 20261123130000+).
+  dec449_tables text[] := ARRAY['role', 'screen', 'role_permission'];
   pol text;
 BEGIN
   IF NOT EXISTS (
@@ -196,7 +198,10 @@ BEGIN
   EXECUTE format('CREATE POLICY ef_history_migrator_insert ON public."__EFMigrationsHistory" FOR INSERT TO %I WITH CHECK (true)', owner_name);
   EXECUTE format('CREATE POLICY ef_history_migrator_update ON public."__EFMigrationsHistory" FOR UPDATE TO %I USING (true) WITH CHECK (true)', owner_name);
   EXECUTE format('CREATE POLICY ef_history_migrator_delete ON public."__EFMigrationsHistory" FOR DELETE TO %I USING (true)', owner_name);
-  FOREACH t IN ARRAY auth_tables LOOP
+  FOREACH t IN ARRAY (auth_tables || dec449_tables) LOOP
+    IF to_regclass(format('auth.%I', t)) IS NULL THEN
+      CONTINUE;
+    END IF;
     EXECUTE format('ALTER TABLE auth.%I OWNER TO %I', t, o);
     EXECUTE format('ALTER TABLE auth.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE auth.%I FORCE ROW LEVEL SECURITY', t);
@@ -327,3 +332,63 @@ BEGIN
   END IF;
 END
 $auth_owner$;
+
+-- DEC-449 / DEC-390: SA roles grid definers + table ownership.
+DO $dec449_own$
+DECLARE
+  r text := current_database() || '_auth_definer';
+  api text := current_database() || '_admin_api';
+  owner_name text;
+  fn text;
+  names text[] := ARRAY[
+    'auth._role_permission_max_guard()',
+    'auth.role_level(text, text)',
+    'auth._strength_screen(text)',
+    'auth.role_stronger_than(text, text)',
+    'auth.role_breaks_deactivate_children(text)',
+    'auth._role_audit(text, text, jsonb, text)',
+    'auth._require_sa_grid()',
+    'auth._actor_holds_role(text)',
+    'auth._validate_reason(text)',
+    'auth.list_roles()',
+    'auth.role_holders(text)',
+    'auth.get_role_permissions(text)',
+    'auth.save_role_levels(text, integer, jsonb, text)',
+    'auth.create_custom_role(text, text)',
+    'auth.rename_role(text, text, integer, text)',
+    'auth.set_role_active(text, boolean, integer, text)',
+    'auth.release_check_findings()'
+  ];
+BEGIN
+  SELECT pg_get_userbyid(datdba)::text INTO owner_name
+    FROM pg_database WHERE datname = current_database();
+  FOREACH fn IN ARRAY names LOOP
+    IF to_regprocedure(fn) IS NULL THEN
+      CONTINUE;
+    END IF;
+    EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, r);
+  END LOOP;
+  IF to_regclass('auth.role') IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE ON auth.role TO %I', r);
+    EXECUTE format('GRANT SELECT ON auth.screen TO %I', r);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON auth.role_permission TO %I', r);
+    EXECUTE format('GRANT SELECT, UPDATE ON auth.admin_assignment TO %I', r);
+    EXECUTE format('GRANT SELECT ON auth.app_user, auth.external_login, auth.partner, auth.client, auth.location TO %I', r);
+    EXECUTE format('GRANT INSERT ON auth.audit_outbox TO %I', r);
+    EXECUTE 'DROP POLICY IF EXISTS role_definer ON auth.role';
+    EXECUTE format('CREATE POLICY role_definer ON auth.role FOR ALL TO %I USING (true) WITH CHECK (true)', r);
+    EXECUTE 'DROP POLICY IF EXISTS screen_definer ON auth.screen';
+    EXECUTE format('CREATE POLICY screen_definer ON auth.screen FOR ALL TO %I USING (true) WITH CHECK (true)', r);
+    EXECUTE 'DROP POLICY IF EXISTS role_permission_definer ON auth.role_permission';
+    EXECUTE format('CREATE POLICY role_permission_definer ON auth.role_permission FOR ALL TO %I USING (true) WITH CHECK (true)', r);
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api)
+     AND to_regprocedure('auth.list_roles()') IS NOT NULL THEN
+    EXECUTE format(
+      'GRANT EXECUTE ON FUNCTION auth.list_roles(), auth.role_holders(text), auth.get_role_permissions(text), auth.save_role_levels(text, integer, jsonb, text), auth.create_custom_role(text, text), auth.rename_role(text, text, integer, text), auth.set_role_active(text, boolean, integer, text), auth.release_check_findings(), auth.role_level(text, text), auth.role_stronger_than(text, text) TO %I',
+      api);
+    -- No table grants for admin_api on role/screen/role_permission.
+    EXECUTE format('REVOKE ALL ON TABLE auth.role, auth.screen, auth.role_permission FROM %I', api);
+  END IF;
+END
+$dec449_own$;

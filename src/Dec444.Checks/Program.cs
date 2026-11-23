@@ -3,11 +3,15 @@
 //   --dec421-docs | --dec421   DEC-421 / DEC-457 client immutable on location PUT
 //   --ca-location-403-docs     DEC-452 / DEC-455 CA location-write 403 (source gates)
 //   --ca-location-403          same + HTTP skeleton when AUTH_CHECKS_DB is set
+//   --release-docs             DEC-450 scope v4 release checks (i)–(xi) + HOLD(DEC-454)
 //
 using Dec444.Checks;
 
 if (args is ["--dec421-docs"] or ["--dec421"])
     return ClientLockOnEdit.RunAsync(args[0]);
+
+if (args is ["--release-docs"] or ["--release"])
+    return ReleaseChecks.RunDocs();
 
 if (args is ["--ca-location-403-docs"] or [])
     return CaLocationWrites403.RunSourceGates();
@@ -15,5 +19,6 @@ if (args is ["--ca-location-403-docs"] or [])
 if (args is ["--ca-location-403"])
     return await CaLocationWrites403.RunHttpAsync();
 
-Console.Error.WriteLine("usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403");
+Console.Error.WriteLine(
+    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs");
 return 2;
