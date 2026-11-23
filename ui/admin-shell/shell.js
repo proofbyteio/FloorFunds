@@ -754,7 +754,7 @@ export async function showCreate(state, editId) {
       { label: "Edit" },
     ]);
     if (editClientInactive) {
-      // DEC-476: edit-only wording (create still uses SELECT_AN_ACTIVE_CLIENT).
+      // DEC-476: edit-only wording (create uses SELECT_AN_ACTIVE_CLIENT / DEC-479).
       renderLocationErrors(form, [{ field: "client_id", code: LOCATION_EDIT_INACTIVE_CLIENT }]);
       submit.disabled = true;
     }

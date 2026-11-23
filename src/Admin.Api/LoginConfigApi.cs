@@ -894,9 +894,10 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         if (ParseObject(read.Bytes) is not { } o) throw Err(400, "malformed_body");
         if (o.TryGetProperty("status", out _)) throw Err(422, "status_immutable");
         var parsed = await ParseLocationBodyAsync(c, tx, who, o, excludeLocationId: loc);
-        // DEC-421 / DEC-457: client is immutable on location edit — field error (not parent_immutable).
+        // DEC-421 / DEC-457 / DEC-479: client is immutable on location edit — field error (not parent_immutable).
         if (existing.ClientId is null || parsed.ClientId != existing.ClientId.Value)
-            throw Validation([new("client_id", "A location never moves to another client.")]);
+            throw Validation([new("client_id",
+                "A location's client can't be changed. Reload the page to see its current details.")]);
         await UpdateOrgLocationAsync(c, tx, loc, existing.ClientId.Value, existing.PartnerId, parsed.Name, parsed.Address);
         // F8: re-read inside the open transaction (same order as POST login-config ~1478–1479).
         // Loading after CommitAsync left the connection outside the tx and returned 500.
@@ -1737,21 +1738,23 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         // Field error on client_id so the form can show it (not 409 ancestor_inactive).
         // DEC-418: also runs when excludeLocationId is set (PutOrgLocationAsync).
         // Put login-config does not change org parent — leave it; DEC-418 is location org edit.
-        // DEC-476: edit path uses a distinct sentence; create keeps "Select an active client."
+        // DEC-476: edit path uses a distinct sentence.
+        // DEC-479: create under inactive client uses the owner create sentence (supersedes DEC-476 "create unchanged").
         if (client is not null
             && !string.Equals(client.Value.Status, "active", StringComparison.Ordinal))
             errs.Add(new("client_id", excludeLocationId is null
-                ? "Select an active client."
+                ? "Select a client that's active. Inactive clients can't get new locations."
                 : "This location's client is inactive, so the location can't be edited. Activate the client first."));
 
-        // DEC-422: refuse creating a location under an inactive partner.
+        // DEC-422 / DEC-479: refuse creating a location under an inactive partner.
         // Field: partner_id (create form partner picker). Create only (excludeLocationId null).
         if (excludeLocationId is null && client is not null)
         {
             var partner = await LoadPartnerAsync(c, tx, client.Value.PartnerId);
             if (partner is not null
                 && !string.Equals(partner.Value.Status, "active", StringComparison.Ordinal))
-                errs.Add(new("partner_id", "Select an active partner."));
+                errs.Add(new("partner_id",
+                    "Select a partner that's active. Inactive partners can't get new locations."));
         }
 
         string? nameRaw = null;
