@@ -42,6 +42,53 @@ function screenLabel(key) {
 }
 
 /**
+ * DEC-465 / UX.md §1e: map every roles-grid refusal code to a plain message.
+ * Never surface res.body.error raw. {Role}/{N} filled by the caller.
+ * @param {string|undefined|null} code
+ * @param {{ roleName?: string, holderCount?: number }} ctx
+ */
+export function roleRefusalMessage(code, ctx = {}) {
+  const role = (ctx.roleName && String(ctx.roleName).trim()) || "this role";
+  const n = Number.isFinite(ctx.holderCount) ? ctx.holderCount : 0;
+  const key = (code == null ? "" : String(code)).trim();
+  switch (key) {
+    case "stronger_than_pa":
+      return `Your changes weren't saved because they break a rule. ${role} would give more access than Partner Admin. Lower its levels, then save.`;
+    case "deactivate_children":
+      return "Your changes weren't saved because they break a rule. Partners or Clients have Delete, but Locations doesn't. Deactivating a partner also deactivates its clients and locations, so Delete there needs Delete on Locations too.";
+    case "reason_length":
+      return "Enter a reason of at least 10 characters.";
+    case "name_length":
+      return "Enter a role name of 2 to 100 characters.";
+    case "version_conflict":
+      return `Someone else changed ${role} while you were editing. Reload to see their changes, then try again.`;
+    case "holds_role":
+    case "sa_locked":
+      // §1e → self-held note from §1d final wording (refusal path only).
+      return `You hold ${role}, so you can't change its access, rename it or deactivate it. Ask another Super Admin to remove it from you first.`;
+    case "built_in_fixed":
+      return "Built-in roles can't be renamed or deactivated.";
+    case "has_holders":
+      return `${role} can't be deactivated yet. ${n} people still have this role. Move them to another role first, then deactivate it.`;
+    case "role_inactive":
+      return `${role} is deactivated. Activate it before changing its access.`;
+    case "level_above_max":
+    case "bad_levels":
+    case "unknown_screen":
+    case "bad_role_id":
+    case "invalid":
+      return "This change couldn't be saved. Reload the page and try again.";
+    case "not_found":
+      return `${role} no longer exists. Reload the page.`;
+    case "forbidden":
+      return "Only a Super Admin can change roles.";
+    default:
+      // anything else: raw Postgres text, 500s, body_too_large, invalid_json, *_required, …
+      return "Your changes weren't saved. Try again.";
+  }
+}
+
+/**
  * DEC-464: r5-style in-page dialog (matrix.html dlg). Keeps name + reason fields
  * (same payload as the old prompt() flow). Wording PROVISIONAL.
  * @param {{
@@ -198,6 +245,15 @@ export async function showRolesGrid(opts) {
     status.className = "roles-grid__status" + (isError ? " roles-grid__status--err" : "");
   }
 
+  /** DEC-465: plain refusal for the currently selected role; never passes through body.error. */
+  function refusalFor(res) {
+    const meta = roles.find((r) => r.role_id === selected);
+    return roleRefusalMessage(res && res.body && res.body.error, {
+      roleName: meta?.name || selected || "this role",
+      holderCount: meta?.holder_count ?? holders.length,
+    });
+  }
+
   async function loadRole(id) {
     setStatus("Loading…");
     const got = await api("/api/roles/" + encodeURIComponent(id) + "/permissions");
@@ -334,7 +390,7 @@ export async function showRolesGrid(opts) {
         setStatus("Saved.");
         await loadRole(selected);
       } else {
-        setStatus((res.body && res.body.error) || "Save refused.", true);
+        setStatus(refusalFor(res), true);
       }
     });
     bar.append(reason, discard, save);
@@ -366,7 +422,7 @@ export async function showRolesGrid(opts) {
                 paintTabs();
                 setStatus("Renamed.");
               } else {
-                throw new Error((res.body && res.body.error) || "Rename refused.");
+                throw new Error(refusalFor(res));
               }
             },
           });
@@ -391,7 +447,7 @@ export async function showRolesGrid(opts) {
             version = res.body?.version ?? version + 1;
             paintPanel();
             setStatus(active ? "Activated." : "Deactivated.");
-          } else setStatus((res.body && res.body.error) || "Change refused.", true);
+          } else setStatus(refusalFor(res), true);
         },
       });
       bar.append(rename, toggle);
@@ -431,7 +487,7 @@ export async function showRolesGrid(opts) {
               await loadRole(selected);
               setStatus("Created.");
             } else {
-              throw new Error((res.body && res.body.error) || "Create refused.");
+              throw new Error(refusalFor(res));
             }
           },
         });
