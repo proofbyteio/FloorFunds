@@ -10,18 +10,20 @@ const PERM_COLS = [
 ];
 
 /**
- * DEC-469 tick → level (same integers as the old select).
+ * DEC-469 / DEC-471 tick → level (same integers as the old select).
  * Ticking Edit implies View (DEC-349); Delete implies Edit+View (DEC-350).
- * Unticking a higher box leaves lower ones (OQ-7).
- * OPEN (PM → owner): unticking View while Edit/Delete is ticked is NOT implemented —
- * r5 shows those lower boxes as disabled "included", so the interaction is left out.
+ * Unticking Edit or Delete leaves lower boxes ticked (OQ-7).
+ * DEC-471: unticking View also clears Edit and Delete → level 0. View stays
+ * clickable even when Edit/Delete are on (not an "included" disabled box).
  * @param {number} cur
  * @param {number} col 1|2|3
  * @param {boolean} turningOn
  */
 function nextLevelFromTick(cur, col, turningOn) {
   if (turningOn) return Math.max(cur, col);
-  // Untick the top box of the current level → drop to col-1 (OQ-7).
+  // DEC-471: View off → no access on that screen.
+  if (col === 1) return 0;
+  // Untick Edit (2) → View (1); untick Delete (3) → Edit (2) (OQ-7).
   if (cur === col) return col - 1;
   return cur;
 }
@@ -424,9 +426,10 @@ export async function showRolesGrid(opts) {
           return td;
         }
         const on = cur >= col;
-        // Included lower boxes stay disabled (r5). No untick-View-while-Edit path (OPEN).
-        const included = on && cur > col;
-        // Catalog stored 2/3: View is included/locked so a save of other cells can't lower it.
+        // DEC-471: View stays enabled when Edit/Delete are on. Only Edit is
+        // "included" (disabled) under Delete. View never uses the included path.
+        const included = col === 2 && on && cur > col;
+        // DEC-470: Catalog stored 2/3 stays locked in the UI until Edit ships.
         const catalogFrozen = catalogHideWrite && Number(s.level) >= 2;
         const label = `${name} — ${screenLabel(s.screen_key)}`;
         const wrap = h("span", { className: "roles-grid__cellwrap" });

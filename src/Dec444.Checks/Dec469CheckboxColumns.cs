@@ -28,12 +28,11 @@ public static class Dec469CheckboxColumns
             && Regex.IsMatch(ui, @"turningOn\) return Math\.max\(cur, col\)"));
         Ok("save-payload-still-levels-object",
             Regex.IsMatch(ui, @"JSON\.stringify\(\{\s*version,\s*reason:\s*why,\s*levels\s*\}\)"));
-        Ok("included-lower-boxes-disabled",
-            ui.Contains("included = on && cur > col", StringComparison.Ordinal)
-            && ui.Contains("cb.disabled = readOnly || included || saLocked", StringComparison.Ordinal));
-        Ok("open-point-no-untick-view-while-higher",
-            ui.Contains("unticking View while Edit/Delete is ticked is NOT implemented", StringComparison.Ordinal)
-            || ui.Contains("No untick-View-while-Edit path", StringComparison.Ordinal));
+        Ok("edit-included-under-delete-only",
+            ui.Contains("included = col === 2 && on && cur > col", StringComparison.Ordinal));
+        Ok("dec471-view-untick-clears-higher",
+            Regex.IsMatch(ui, @"if \(col === 1\) return 0")
+            && ui.Contains("View stays enabled when Edit/Delete are on", StringComparison.Ordinal));
         Ok("a11y-44px-hit-and-aria-label",
             css.Contains("roles-grid__cb-hit", StringComparison.Ordinal)
             && css.Contains("width: 44px", StringComparison.Ordinal)

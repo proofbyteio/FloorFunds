@@ -8,6 +8,7 @@
 //   --dec468-docs | --dec468   DEC-468 optional reason rename/create/deactivate-empty
 //   --dec469-docs              DEC-469 View/Edit/Delete checkbox columns
 //   --dec470-docs              DEC-470 hide Catalog Edit/Delete until built
+//   --dec471-docs              DEC-471 View untick clears Edit/Delete
 //
 using Dec444.Checks;
 
@@ -35,6 +36,9 @@ if (args is ["--dec469-docs"])
 if (args is ["--dec470-docs"])
     return Dec470CatalogHide.RunDocs();
 
+if (args is ["--dec471-docs"])
+    return Dec471ViewUntick.RunDocs();
+
 if (args is ["--ca-location-403-docs"] or [])
     return CaLocationWrites403.RunSourceGates();
 
@@ -42,5 +46,5 @@ if (args is ["--ca-location-403"])
     return await CaLocationWrites403.RunHttpAsync();
 
 Console.Error.WriteLine(
-    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs | --dec470-docs");
+    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs | --dec470-docs | --dec471-docs");
 return 2;
