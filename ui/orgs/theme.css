@@ -128,15 +128,16 @@ body.notes-hidden .tag, body.notes-hidden .annot { display: none !important; }
 .field__input[aria-invalid="true"] { border: 2px solid var(--error); }
 .field__input:disabled { background: var(--input-bg); color: var(--disabled-text); opacity: 1; }
 /* DEC-367/368: editable +1 country-code beside national phone on location sign-in create.
-   UX F7: measure the two boxes themselves (≥44 px). With border-box, a 44 px wrapper
-   plus 1 px borders shrinks children to 42 px when they use height/min-height: 100%. */
+   UX F7 / r4-R3-14: fixed 44px row via border-box + inset shadow (not border) so children stay ≥44px. */
 .phone {
   display: flex;
   align-items: stretch;
-  min-height: var(--control-height-input);
-  border: 1px solid var(--border-control);
+  box-sizing: border-box;
+  height: var(--control-height-input);
+  border: 0;
   border-radius: var(--radius-control);
   background: var(--input-bg);
+  box-shadow: inset 0 0 0 1px var(--border-control);
   overflow: hidden;
   min-width: 0;
 }
@@ -144,7 +145,7 @@ body.notes-hidden .tag, body.notes-hidden .annot { display: none !important; }
   border: 0;
   border-radius: 0;
   min-height: var(--control-height-input);
-  height: auto;
+  height: 100%;
   background: transparent;
 }
 .phone .phone-cc {
@@ -161,8 +162,7 @@ body.notes-hidden .tag, body.notes-hidden .annot { display: none !important; }
 }
 .field[aria-invalid="true"] .phone,
 .field:has(.field__input[aria-invalid="true"]) .phone {
-  border-color: var(--error);
-  border-width: 2px;
+  box-shadow: inset 0 0 0 2px var(--error);
 }
 .field__error { display: flex; gap: .35rem; color: var(--color-danger); font-size: var(--font-size-sm); margin-top: var(--space-1); }
 /* UX N16: empty alt so screen readers do not say "warning sign" before every error. */
