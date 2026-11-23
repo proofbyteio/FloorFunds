@@ -322,6 +322,13 @@ function showReadError(r, kind) {
   if (kind === "error401") { applyErrors({ ...r, status: 401 }); return; }
   // An unexpected redirect is a load failure. TOP_LEVEL.other is the existing generic page error (D-102, TLD 15:08 item 2).
   if (r && (r.opaque || r.redirected || (r.status >= 300 && r.status < 400))) { showError("other", r.requestId, "other"); return; }
+  // DEC-482: plain load / load failure must never show "Nothing was saved" (save-only copy).
+  if (r && (r.status === 403 || (r.body && (r.body.error === "forbidden" || r.body.error === "not_super_admin")))) {
+    const code = r.body && r.body.error === "not_super_admin" ? "not_super_admin" : "forbidden";
+    const loadKey = code === "not_super_admin" ? "load_not_super_admin" : "load_forbidden";
+    showError(loadKey, r.requestId, code);
+    return;
+  }
   applyErrors(r);
 }
 function applyErrors(r) {

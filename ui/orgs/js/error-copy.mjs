@@ -55,6 +55,15 @@ export const FETCH_COPY = Object.freeze({
     title: "Couldn't load sign-in limits for this partner.",
     text: "Try again, or go back and open create later.",
   },
+  // DEC-482 / UX-16 / F-PO-9: load-time permission answers must not claim a failed save.
+  load_forbidden: {
+    title: "You don't have permission to do this.",
+    text: "Ask a Super Admin or your Partner Admin.",
+  },
+  load_not_super_admin: {
+    title: "Only a Super Admin can make this change.",
+    text: "Turning off the second step or allowing backup sign-in needs a Super Admin.",
+  },
 });
 /** 422 field code -> message shown under the field (tenant_bound_elsewhere is MK9 copy, kept in the page). */
 export const FIELD = Object.freeze({
