@@ -554,6 +554,15 @@ function clearCreateContact() {
   st.createClient = null;
 }
 
+/** PO N-01: live region must describe the latest client action (not a stale Copy line). */
+function setCopyClientStatus(msg) {
+  const status = $("copy-client-status");
+  if (!status) return;
+  text(status, "");
+  if (!msg) return;
+  requestAnimationFrame(() => { text(status, msg); });
+}
+
 async function fillCreateRegions(country, selected) {
   const region = $("create-region");
   if (!region) return;
@@ -643,6 +652,8 @@ async function fillCreateTimeZones(country, selected) {
 
 async function onCreateClientChange() {
   clearCreateContact();
+  // PO N-01: dropping the previous Copy line — client change is not a Copy.
+  setCopyClientStatus("");
   const clientId = ($("client-id")?.value || "").trim();
   if (!clientId) return;
   const clientRes = await api("GET", `/orgs/clients/${encodeURIComponent(clientId)}`, { timeoutMs: getTimeout() });
@@ -655,8 +666,13 @@ async function onCreateClientChange() {
   }
   st.createClient = clientRes.body;
   // DEC-361: prefill editable address boxes from the selected client (DEC-360: contact still cleared).
+  // R3-6 held: address replace behaviour unchanged.
   await fillCreateAddressFromClient(clientRes.body.address);
   await fillCreateTimeZones(clientRes.body.address.country || "", "");
+  // PO N-01: say exactly what this client change did (address filled; contact not copied).
+  setCopyClientStatus(
+    "Address filled from the selected client. Phone, email, and time zone were not copied.",
+  );
 }
 
 async function copyContactFromClient() {
@@ -689,20 +705,29 @@ async function copyContactFromClient() {
   st.createClient = clientRes.body;
   await fillCreateTimeZones(a.country || "", a.time_zone || "");
   // DEC-359 / DEC-369: Copy splits stored E.164 into the two phone boxes.
-  fillPhoneFields($("create-phone-cc"), $("create-phone"), a.phone_e164 || a.phone || "");
+  const phoneSrc = a.phone_e164 || a.phone || "";
+  fillPhoneFields($("create-phone-cc"), $("create-phone"), phoneSrc);
   // UX F6: never blank a typed email when the client has none.
-  if ($("create-email") && a.email) $("create-email").value = a.email;
-  if ($("create-tz") && a.time_zone) $("create-tz").value = a.time_zone;
-  // UX F9 / DEC-392: announce Copy every press, including a repeat with the same text.
-  const status = $("copy-client-status");
-  if (status) {
-    text(status, "");
-    // Clear then set so aria-live re-announces an identical message.
-    const copiedWhat = willCopyEmail ? "phone, email, and time zone" : "phone and time zone";
-    requestAnimationFrame(() => {
-      text(status, `Copied ${copiedWhat} from the client.`);
-    });
+  let copiedEmail = false;
+  if ($("create-email") && a.email) {
+    $("create-email").value = a.email;
+    copiedEmail = true;
   }
+  let copiedTz = false;
+  if ($("create-tz") && a.time_zone) {
+    $("create-tz").value = a.time_zone;
+    copiedTz = true;
+  }
+  // PO N-01 / UX F9: announce exactly which contact fields were copied this press.
+  const parts = [];
+  if (phoneSrc) parts.push("phone");
+  if (copiedEmail) parts.push("email");
+  if (copiedTz) parts.push("time zone");
+  setCopyClientStatus(
+    parts.length
+      ? `Copied ${parts.join(", ").replace(/, ([^,]*)$/, " and $1")} from the client.`
+      : "No phone, email, or time zone on the client to copy.",
+  );
 }
 
 /** UX F3 / PO L2: create-page limits failure copy + retry (not "location wasn't found"). */
