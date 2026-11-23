@@ -183,36 +183,39 @@ export async function showRolesGrid(opts) {
         setStatus("Discarded unsaved level edits.");
       },
     });
-    const save = h("button", {
-      type: "button",
-      className: "btn-primary",
-      text: "Save levels",
-      disabled: readOnly ? "" : null,
-      onClick: async () => {
-        const why = (reason.value || "").trim();
-        if (why.length < 10 || why.length > 500) {
-          setStatus("Enter a reason of 10 to 500 characters.", true);
-          reason.focus();
-          return;
-        }
-        const levels = {};
-        for (const s of screens) levels[s.screen_key] = dirty[s.screen_key] != null ? dirty[s.screen_key] : s.level;
-        setStatus("Saving…");
-        const res = await api("/api/roles/" + encodeURIComponent(selected) + "/permissions", {
-          method: "PUT",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ version, reason: why, levels }),
-        });
-        if (res.status === 200) {
-          if (meta) meta.version = res.body?.version ?? version + 1;
-          version = res.body?.version ?? version + 1;
-          dirty = {};
-          setStatus("Saved.");
-          await loadRole(selected);
-        } else {
-          setStatus((res.body && res.body.error) || "Save refused.", true);
-        }
-      },
+    // DEC-463: same structure as shell primaryControl (shell.js:277-284); keep label "Save levels".
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "button button--primary btn-primary";
+    if (readOnly) save.disabled = true;
+    const savePress = document.createElement("span");
+    savePress.className = "btn-primary__press";
+    savePress.textContent = "Save levels";
+    save.append(savePress);
+    save.addEventListener("click", async () => {
+      const why = (reason.value || "").trim();
+      if (why.length < 10 || why.length > 500) {
+        setStatus("Enter a reason of 10 to 500 characters.", true);
+        reason.focus();
+        return;
+      }
+      const levels = {};
+      for (const s of screens) levels[s.screen_key] = dirty[s.screen_key] != null ? dirty[s.screen_key] : s.level;
+      setStatus("Saving…");
+      const res = await api("/api/roles/" + encodeURIComponent(selected) + "/permissions", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ version, reason: why, levels }),
+      });
+      if (res.status === 200) {
+        if (meta) meta.version = res.body?.version ?? version + 1;
+        version = res.body?.version ?? version + 1;
+        dirty = {};
+        setStatus("Saved.");
+        await loadRole(selected);
+      } else {
+        setStatus((res.body && res.body.error) || "Save refused.", true);
+      }
     });
     bar.append(reason, discard, save);
 
