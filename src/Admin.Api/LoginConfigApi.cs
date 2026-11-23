@@ -1720,6 +1720,10 @@ public sealed class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource db, Ses
             await DenyAsync(who, "forbidden_scope", partnerId, null, ["client_id"]);
             throw Err(404, "not_found");
         }
+        // DEC-370 (SA L1 / DEC-307): refuse creating an active location under an inactive client.
+        // Field error on client_id so the create form can show it (not 409 ancestor_inactive).
+        if (client is not null && !string.Equals(client.Value.Status, "active", StringComparison.Ordinal))
+            errs.Add(new("client_id", "Select an active client."));
 
         string? nameRaw = null;
         if (!o.TryGetProperty("name", out var nm) || nm.ValueKind == JsonValueKind.Null) nameRaw = null;
