@@ -31,11 +31,11 @@
 <li aria-current="page" id="bc-page">Sign-in method</li>
 </ol></nav>
 <span class="topbar__spacer"></span>
-<span class="chip chip--nowrap" id="role-chip" data-testid="role-chip" hidden><span aria-hidden="true">🛡</span> <span id="role-chip-text"></span></span>
+<span class="chip" id="role-chip" data-testid="role-chip" hidden><span aria-hidden="true">🛡</span> <span id="role-chip-text"></span></span>
 </header>
 <main id="main" class="main"><div class="main__inner">
 
-<h1 id="title" data-testid="title">Sign-in method</h1>
+<h1 id="title" data-testid="title" tabindex="-1">Sign-in method</h1>
 
 <div class="banner banner--info" role="status" id="banner-loading" data-testid="banner-loading"><span class="banner__icon" aria-hidden="true">i</span><div><span class="banner__title">Loading…</span></div></div>
 <div class="banner banner--info" role="status" id="banner-viewonly" data-testid="banner-viewonly" hidden><span class="banner__icon" aria-hidden="true">i</span><div><span class="banner__title">You can view this setting but not change it.</span> Ask a Super Admin or your Partner Admin.</div></div>
@@ -66,7 +66,7 @@
 </section>
 
 <form novalidate class="card" id="form" data-testid="form" hidden>
-<div class="field" id="f-client" hidden><label class="field__label" for="client-id">Client<span class="field__required" aria-hidden="true">*</span><span class="visually-hidden"> (required)</span></label><div class="field__hint" id="client-hint">The location belongs to this client. Street, city, region, and postal are filled from the client and stay editable. Phone, email, and time zone are not copied unless you use Copy from client.</div><select class="field__input" id="client-id" name="client_id" aria-describedby="client-hint"><option value="">Select a client</option></select><div class="field__error" id="client-id-err" hidden></div><p class="field__hint" id="clients-load-error" data-testid="clients-load-error" hidden>Couldn't load clients. <button class="button button--secondary" type="button" id="clients-retry" data-testid="clients-retry">Try again</button></p></div>
+<div class="field" id="f-client" hidden><label class="field__label" for="client-id">Client<span class="field__required" aria-hidden="true">*</span><span class="visually-hidden"> (required)</span></label><div class="field__hint" id="client-hint">The location belongs to this client. Street, city, region, and postal are filled from the client and stay editable. Phone, email, and time zone are not copied unless you use Copy from client.</div><select class="field__input" id="client-id" name="client_id" aria-describedby="client-hint"><option value="">Select a client</option></select><div class="field__error" id="client-id-err" hidden></div><p class="clients-load-error" id="clients-load-error" data-testid="clients-load-error" role="status" aria-live="polite" hidden>Couldn't load clients. <button class="button button--secondary" type="button" id="clients-retry" data-testid="clients-retry">Try again</button></p></div>
 <div class="field" id="f-lname" hidden><label class="field__label" for="lname">Location name<span class="field__required" aria-hidden="true">*</span><span class="visually-hidden"> (required)</span></label><div class="field__hint" id="lname-hint">Shown to admins in the location list.</div><input class="field__input" id="lname" name="lname" type="text" maxlength="100" aria-describedby="lname-hint" autocomplete="off"><div class="field__error" id="lname-err" hidden></div></div>
 
 <div id="f-create-address" hidden>

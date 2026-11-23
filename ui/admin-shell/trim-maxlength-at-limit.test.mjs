@@ -1,5 +1,5 @@
 // DEC-429: shell bindTrimBeforeMaxlength at-limit live region (typing + paste).
-import { AT_LIMIT_COPY, bindTrimBeforeMaxlength } from "./location-address-options.mjs";
+import { AT_LIMIT_COPY, bindTrimBeforeMaxlength, setScalarMaxLength } from "./location-address-options.mjs";
 
 let failed = 0;
 function check(name, ok, detail) {
@@ -69,6 +69,15 @@ function makeEl(maxLength) {
   const status = created.find((n) => n.id === "client-name-limit-status");
   check("shell-paste-at-limit-announces", el.value === "zzzzz" && status && status.hidden === false
     && status.textContent === AT_LIMIT_COPY);
+}
+
+{
+  const { el, listeners } = makeEl(10);
+  setScalarMaxLength(el, 7);
+  for (const fn of listeners.paste || []) {
+    fn({ clipboardData: { getData: () => "1234567890" }, preventDefault() {} });
+  }
+  check("shell-SA-R1-live-postal-budget", el.value === "1234567" && Number(el.dataset.scalarMax) === 7);
 }
 
 if (failed !== 0) process.exit(1);

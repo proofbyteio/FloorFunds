@@ -2,7 +2,7 @@
 // node --test ui/orgs/tests/trim-maxlength-at-limit.test.mjs  (node built-ins only)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AT_LIMIT_COPY, bindTrimBeforeMaxlength } from "../js/trim-maxlength.mjs";
+import { AT_LIMIT_COPY, bindTrimBeforeMaxlength, setScalarMaxLength } from "../js/trim-maxlength.mjs";
 
 function makeEl(maxLength) {
   const attrs = Object.create(null);
@@ -83,4 +83,27 @@ test("DEC-429: paste that fills the budget announces the limit", () => {
   const status = created.find((n) => n.id === "name-limit-status");
   assert.equal(status.hidden, false);
   assert.equal(status.textContent, AT_LIMIT_COPY);
+});
+
+test("DEC-430 SA R1: paste uses the live scalar budget after setLimits-style change", () => {
+  const { el, listeners } = makeEl(500);
+  assert.equal(Number(el.dataset.scalarMax), 500);
+  // Partner reason max drops to 200 after bind (frozen-budget regression from ab99734).
+  setScalarMaxLength(el, 200);
+  assert.equal(Number(el.dataset.scalarMax), 200);
+  for (const fn of listeners.paste || []) {
+    fn({ clipboardData: { getData: () => "x".repeat(300) }, preventDefault() {} });
+  }
+  assert.equal(el.value.length, 200);
+});
+
+test("DEC-430 SA R1: raw maxLength overwrite is picked up on paste", () => {
+  const { el, listeners } = makeEl(500);
+  // Callers that still assign .maxLength (postal CA=7) without setScalarMaxLength.
+  el.maxLength = 7;
+  for (const fn of listeners.paste || []) {
+    fn({ clipboardData: { getData: () => "A1B2C3D4E5" }, preventDefault() {} });
+  }
+  assert.equal(el.value.length, 7);
+  assert.equal(Number(el.dataset.scalarMax), 7);
 });

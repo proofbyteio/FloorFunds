@@ -5,7 +5,7 @@ import { parseRoute, viewerKind, createKind, isDowngrade, buildWrite, buildCreat
   limitsOutcome, locationOutcome, writeOutcome, historyOutcome, ackClearsAttempt, createAckAuthority, classifyCreateGuard, CREATE_GUARD_UNREAD } from "./llc-core.mjs";
 import { TOP_LEVEL, FETCH_COPY, FIELD, requestIdText, reasonLengthCopy, reasonHintFallback, REASON_LENGTH_FALLBACK } from "./error-copy.mjs";
 import { fillPhoneFields, joinPhoneParts, isAcceptedCallingCode, absorbLeadingPlusFromNational, nanpPhoneShapeError } from "./phone-parts.mjs";
-import { bindTrimBeforeMaxlength } from "./trim-maxlength.mjs";
+import { bindTrimBeforeMaxlength, setScalarMaxLength } from "./trim-maxlength.mjs";
 
 const $ = (id) => document.getElementById(id);
 const body = document.body;
@@ -35,7 +35,8 @@ function setLimits(fromServer) {
   st.limitsFallback = !fromServer;
   st.limits = fromServer ?? limitsOrFallback(null);
   // Reason maxlength = this partner's configured max from GET limits (fallback REASON_BOUNDS.max = 500).
-  if ($("reason") && st.limits) $("reason").maxLength = st.limits.max;
+  // DEC-430 / SA R1: keep data-scalar-max in sync so paste uses the live budget.
+  if ($("reason") && st.limits) setScalarMaxLength($("reason"), st.limits.max);
 }
 
 function show(el, on) { if (!el) return; el.hidden = !on; }
@@ -151,10 +152,49 @@ function setChip(kind, partnerId) {
     // MK9 "Partner Admin: <partner name>". No API gives the name in S2a, so the partner id is shown, like the actor ids
     // [TLD 2026-11-04 11:57]; names: backlog V11-PARTNERNAME.
     const id = document.createElement("span"); id.className = "mono"; id.id = "role-chip-partner"; id.textContent = partnerId;
+    id.title = partnerId;
     el.replaceChildren(document.createTextNode(`${t}: `), id);
   } else text(el, t);
   show($("role-chip"), true);
 }
+/** UX N5: hide the role chip until access is known (and on 401/403). */
+function hideChip() { show($("role-chip"), false); }
+
+/** UX N2: next-step links under the 401 / 403 create banners. */
+function showAccessNextStep(kind) {
+  let row = $("access-next-row");
+  if (!row) {
+    row = document.createElement("p");
+    row.id = "access-next-row";
+    row.className = "action-row";
+    const banner = $("banner-error");
+    banner?.parentElement?.insertBefore(row, banner.nextSibling);
+  }
+  row.replaceChildren();
+  if (kind === "401") {
+    const a = document.createElement("a");
+    a.className = "button button--secondary";
+    a.href = "/signin";
+    a.id = "access-sign-in";
+    a.dataset.testid = "access-sign-in";
+    a.textContent = "Sign in";
+    row.append(a);
+  } else {
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "button button--secondary";
+    back.id = "access-go-back";
+    back.dataset.testid = "access-go-back";
+    back.textContent = "Go back";
+    back.addEventListener("click", () => {
+      if (history.length > 1) history.back();
+      else location.assign(location.pathname.replace(/\/locations\/new\/?$/, "") || "/");
+    });
+    row.append(back);
+  }
+  show(row, true);
+}
+function hideAccessNextStep() { show($("access-next-row"), false); }
 function renderCurrent(v, saved) {
   text($("cur-h-text"), saved ? "New setting" : "Current setting");
   text($("cur-method"), METHOD_LABEL[v.provider_kind] ?? v.provider_kind);
@@ -543,7 +583,7 @@ function clearCreateAddress() {
   if ($("create-country")) $("create-country").value = "";
   if ($("create-postal")) {
     $("create-postal").value = "";
-    $("create-postal").maxLength = 10;
+    setScalarMaxLength($("create-postal"), 10);
   }
   const region = $("create-region");
   if (region) {
@@ -617,7 +657,7 @@ async function applyCreatePostalMax(country) {
     const r = await api("GET", `/lookups/postal-rule?country=${encodeURIComponent(country)}`, { timeoutMs: getTimeout() });
     if (r.status === 200 && Number.isInteger(r.body?.max_length)) max = r.body.max_length;
   }
-  postal.maxLength = max;
+  setScalarMaxLength(postal, max);
 }
 
 async function fillCreateAddressFromClient(a) {
@@ -801,11 +841,17 @@ function handleLimitsBlock(lr, lo) {
   show($("form"), false);
   if (limitsAccessDenied(lr) || (lo.kind === "error401" && !limitsRetryable(lr))) {
     // 401 → session-ended copy; 403 → forbidden / body error via applyErrors.
+    // UX N2: Create location h1 + next-step link. UX N5: chip contradicts the message.
+    title("Create location");
+    text($("bc-page"), "New location");
+    hideChip();
     showReadError(lr, lr.status === 401 || lo.kind === "error401" ? "error401" : undefined);
+    showAccessNextStep(lr.status === 401 || lo.kind === "error401" ? "401" : "403");
     body.dataset.state = "error";
     show($("limits-retry-row"), false);
     return;
   }
+  hideAccessNextStep();
   if (limitsRetryable(lr)) {
     showLimitsLoadError(lr);
     return;
@@ -821,6 +867,7 @@ async function openCreateForm() {
   show($("create-reported"), false);
   show($("create-recovery-note"), false);
   show($("limits-retry-row"), false);
+  hideAccessNextStep();
   // UX F3 partial: drop a prior limits / access banner before (re)trying.
   hideErrors();
   st.locked = false;
@@ -835,9 +882,13 @@ async function openCreateForm() {
   hideErrors();
   show($("limits-retry-row"), false);
   setLimits(lo.kind === "server" ? lo.limits : null);
+  // UX N5: chip only after limits/access is known.
+  setChip(st.kind, st.route.partnerId);
   fillForm({ provider_kind: "database", display_name: "", entra_allowed_tenant_ids: [], mfa_required: true, allow_db_fallback: false, name: "" });
   await loadCreateClients();
   setMode("create");
+  // UX N4: after a successful limits retry, focus the h1 (not BODY).
+  try { $("title")?.focus(); } catch { /* ignore */ }
 }
 $("btn-enable-create").addEventListener("click", async () => {
   if (!$("ack-missing").checked) return; // the checkbox alone, and this button without it, change nothing
@@ -853,11 +904,14 @@ $("btn-enable-create").addEventListener("click", async () => {
   if (!clearMatchingAttempt(key)) return; // DEC144-ENABLE-CLEAR
   show($("create-recovery"), false);
   show($("limits-retry-row"), false);
+  hideAccessNextStep();
   hideErrors();
   setLimits(lo.kind === "server" ? lo.limits : null);
+  setChip(st.kind, st.route.partnerId);
   fillForm({ provider_kind: "database", display_name: "", entra_allowed_tenant_ids: [], mfa_required: true, allow_db_fallback: false, name: "" });
   await loadCreateClients();
   setMode("create");
+  try { $("title")?.focus(); } catch { /* ignore */ }
 });
 $("btn-found").addEventListener("click", () => {
   const key = pendingKey("create", st.route.partnerId);
@@ -874,12 +928,14 @@ $("btn-found").addEventListener("click", () => {
 });
 if ($("client-id")) $("client-id").addEventListener("change", () => { void onCreateClientChange(); });
 if ($("btn-copy-client")) $("btn-copy-client").addEventListener("click", () => { void copyContactFromClient(); });
-if ($("clients-retry")) $("clients-retry").addEventListener("click", () => {
+if ($("clients-retry")) $("clients-retry").addEventListener("click", async () => {
   clearFieldError("client-id");
   show($("banner-error"), false);
   const loadErr = $("clients-load-error");
   if (loadErr) show(loadErr, false);
-  void loadCreateClients();
+  await loadCreateClients();
+  // Match shell F4: after retry, keep focus on the picker.
+  try { $("client-id")?.focus(); } catch { /* ignore */ }
 });
 // SSE2 L4 / DEC-392: paste normalize matches server per field.
 // display_name / reason: LoginConfigInput trim only (no collapse) — see LoginConfigInput.cs:92 / :139.
@@ -915,9 +971,11 @@ function ensureLookupRetry(fieldId, retryFn) {
     btn.textContent = "Try again";
     err.append(document.createTextNode(" "), btn);
   }
-  btn.onclick = () => {
+  btn.onclick = async () => {
     clearFieldError(fieldId);
-    void retryFn();
+    await retryFn();
+    // UX N3: after a successful retry the button is gone — focus the field, not BODY.
+    try { $(fieldId)?.focus(); } catch { /* ignore */ }
   };
 }
 
@@ -1009,7 +1067,8 @@ async function start() {
   await fillPartnerBreadcrumb(st.route.partnerId);
   if (st.route.mode === "create") {
     st.kind = createKind(body.dataset.adminType);
-    setChip(st.kind, st.route.partnerId);
+    // UX N5: do not setChip until limits/access is known (openCreateForm / Enable).
+    hideChip();
     text($("bc-page"), "New location");
     // [DEC-144] a pending attempt stays blocked across reload and re-authentication. The host's data-admin-type is not
     // the acknowledgement authority; enterCreateBlocked reads reason-bounds and keeps the guard unless bounds_editor

@@ -3,6 +3,7 @@ import {
   FIELD_LIMITS,
   PHONE_HINT,
   bindTrimBeforeMaxlength,
+  setScalarMaxLength,
   absorbLeadingPlusFromNational,
   loadCountries,
   loadPostalRule,
@@ -394,7 +395,7 @@ export async function appendLocationFields(form, address, apiGet, opts) {
     fillSelect(region, regions, code === "US" ? "Select a state" : "Select a province");
     fillSelect(timeZone, zones, "Select a time zone");
     address._postalMax = postalMaxLength(code, rule);
-    postal.maxLength = address._postalMax;
+    setScalarMaxLength(postal, address._postalMax);
     if (clearDependent) {
       region.value = "";
       timeZone.value = "";

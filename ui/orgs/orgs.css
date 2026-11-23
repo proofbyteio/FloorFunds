@@ -14,3 +14,44 @@
   overflow: visible;
   text-overflow: clip;
 }
+
+/* UX N1 (DEC-430): client-list failure is a polite live region with error colour (shell F11 parity). */
+.clients-load-error {
+  margin: .35rem 0 0;
+  font-size: var(--font-size-xs, .75rem);
+  line-height: 1.35;
+  color: var(--color-danger, #e44236);
+  font-weight: var(--font-weight-medium, 500);
+}
+.clients-load-error .button {
+  margin-left: .35rem;
+  vertical-align: baseline;
+}
+
+/* UX N6 / PO N-05 (DEC-430): PA role chip must not force sideways scroll at 390 px. */
+#role-chip {
+  max-width: min(100%, 18rem);
+  min-width: 0;
+  flex: 0 1 auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#role-chip-text,
+#role-chip-partner {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+@media (max-width: 480px) {
+  #role-chip {
+    max-width: calc(100vw - 2rem);
+  }
+  #role-chip-partner {
+    display: inline-block;
+    max-width: 9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+  }
+}

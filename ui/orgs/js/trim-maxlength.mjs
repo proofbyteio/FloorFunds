@@ -60,6 +60,33 @@ function syncLimitStatus(el, max) {
   }
 }
 
+/**
+ * DEC-430 / SA R1: set the Unicode-scalar budget and keep HTML maxLength at 2×.
+ * Call this whenever a dynamic limit changes (reason bounds, postal rule).
+ * @param {HTMLInputElement | HTMLTextAreaElement | null | undefined} el
+ * @param {number} scalarMax
+ */
+export function setScalarMaxLength(el, scalarMax) {
+  if (!el || !el.dataset) return;
+  const n = Number(scalarMax);
+  if (!Number.isFinite(n) || n <= 0) return;
+  el.dataset.scalarMax = String(n);
+  try { el.maxLength = n * 2; } catch { /* ignore */ }
+}
+
+/** Live scalar budget: prefer data-scalar-max when it matches doubled maxLength;
+ *  otherwise treat a caller-assigned maxLength as a new scalar budget (SA R1). */
+function liveScalarMax(el) {
+  const stored = Number(el.dataset.scalarMax);
+  const html = el.maxLength;
+  if (Number.isFinite(html) && html > 0) {
+    if (Number.isFinite(stored) && stored > 0 && html === stored * 2) return stored;
+    setScalarMaxLength(el, html);
+    return html;
+  }
+  return Number.isFinite(stored) && stored > 0 ? stored : -1;
+}
+
 export function bindTrimBeforeMaxlength(el, mode = "collapse") {
   // Tests / missing nodes may lack dataset or addEventListener.
   if (!el || !el.dataset || typeof el.addEventListener !== "function") return;
@@ -70,15 +97,8 @@ export function bindTrimBeforeMaxlength(el, mode = "collapse") {
   // 2× so astral characters can be typed up to the server Runes limit. Paste
   // scalar counting (L3) is unchanged.
   const declared = el.maxLength;
-  const scalarMax = Number.isFinite(declared) && declared > 0 ? declared : -1;
-  if (scalarMax > 0) {
-    el.dataset.scalarMax = String(scalarMax);
-    try { el.maxLength = scalarMax * 2; } catch { /* ignore */ }
-  }
-  const maxScalars = () => {
-    const n = Number(el.dataset.scalarMax);
-    return Number.isFinite(n) && n > 0 ? n : -1;
-  };
+  if (Number.isFinite(declared) && declared > 0) setScalarMaxLength(el, declared);
+  const maxScalars = () => liveScalarMax(el);
   el.addEventListener("paste", (e) => {
     const max = maxScalars();
     if (!Number.isFinite(max) || max < 0) return;
