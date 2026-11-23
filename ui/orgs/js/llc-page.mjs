@@ -543,7 +543,11 @@ async function fillCreateRegions(country, selected) {
   region.append(blank);
   if (!country) return;
   const r = await api("GET", `/lookups/regions?country=${encodeURIComponent(country)}`, { timeoutMs: getTimeout() });
-  const rows = r.status === 200 && Array.isArray(r.body?.regions) ? r.body.regions : [];
+  if (r.status !== 200 || !Array.isArray(r.body?.regions)) {
+    setFieldError("create-region", "Couldn't load states and provinces. Try again.");
+    return;
+  }
+  const rows = r.body.regions;
   for (const row of rows) {
     const code = row.code || "";
     if (!code) continue;
@@ -594,7 +598,11 @@ async function fillCreateTimeZones(country, selected) {
   }
   if (!country) return;
   const r = await api("GET", `/lookups/time-zones?country=${encodeURIComponent(country)}`, { timeoutMs: getTimeout() });
-  const rows = r.status === 200 && Array.isArray(r.body?.time_zones) ? r.body.time_zones : [];
+  if (r.status !== 200 || !Array.isArray(r.body?.time_zones)) {
+    setFieldError("create-tz", "Couldn't load time zones. Try again.");
+    return;
+  }
+  const rows = r.body.time_zones;
   for (const row of rows) {
     const id = row.value || "";
     if (!id) continue;
