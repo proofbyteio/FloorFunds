@@ -100,7 +100,9 @@ export function fillPhoneFields(phoneCcEl, phoneEl, stored) {
  * @param {HTMLInputElement | HTMLTextAreaElement | null | undefined} el
  */
 export function bindTrimBeforeMaxlength(el) {
-  if (!el || el.dataset.trimMaxBound === "1") return;
+  // Tests may pass plain objects without dataset / addEventListener.
+  if (!el || !el.dataset || typeof el.addEventListener !== "function") return;
+  if (el.dataset.trimMaxBound === "1") return;
   el.dataset.trimMaxBound = "1";
   el.addEventListener("paste", (e) => {
     const max = el.maxLength;
