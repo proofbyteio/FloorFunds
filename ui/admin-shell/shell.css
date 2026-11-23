@@ -317,8 +317,7 @@ select.field__input {
 .partner-form .field.has-error .phone {
   border-color: var(--partner-error);
 }
-.partner-form .field.has-error .phone input,
-.partner-form .field.has-error .phone select {
+.partner-form .field.has-error .phone input {
   border-color: transparent;
 }
 /* D2(c): error summary tokens + heading flex + list spacing (HTML L294–L324). */
@@ -362,7 +361,6 @@ select.field__input {
   overflow: hidden;
   min-width: 0;
 }
-.partner-form .phone select,
 .partner-form .phone input {
   height: 100%;
   border: 0 !important;
@@ -370,18 +368,15 @@ select.field__input {
   background-color: transparent;
   width: auto;
 }
-.partner-form .phone select {
+/* DEC-367: editable calling-code box (was a +1-only select). */
+.partner-form .phone input.phone-cc {
   width: 68px;
   flex: 0 0 68px;
-  padding: 0 24px 0 10px;
+  padding: 0 10px;
   font-weight: 500;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1.5 1.75L6 6.25L10.5 1.75' stroke='%23d1b26f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 8px center;
-  background-size: 10px 7px;
   box-shadow: inset -1px 0 0 var(--border-control, var(--color-input-border));
 }
-.partner-form .phone input {
+.partner-form .phone input:not(.phone-cc) {
   flex: 1 1 auto;
   min-width: 0;
   padding: 0 12px;
@@ -662,8 +657,7 @@ select.field__input {
 .client-form .field.has-error .phone {
   border-color: var(--client-error);
 }
-.client-form .field.has-error .phone input,
-.client-form .field.has-error .phone select {
+.client-form .field.has-error .phone input {
   border-color: transparent;
 }
 .client-form .error-summary {
@@ -706,7 +700,6 @@ select.field__input {
   overflow: hidden;
   min-width: 0;
 }
-.client-form .phone select,
 .client-form .phone input {
   height: 100%;
   border: 0 !important;
@@ -714,18 +707,15 @@ select.field__input {
   background-color: transparent;
   width: auto;
 }
-.client-form .phone select {
+/* DEC-367: editable calling-code box (was a +1-only select). */
+.client-form .phone input.phone-cc {
   width: 68px;
   flex: 0 0 68px;
-  padding: 0 24px 0 10px;
+  padding: 0 10px;
   font-weight: 500;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1.5 1.75L6 6.25L10.5 1.75' stroke='%23d1b26f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 8px center;
-  background-size: 10px 7px;
   box-shadow: inset -1px 0 0 var(--border-control, var(--color-input-border));
 }
-.client-form .phone input {
+.client-form .phone input:not(.phone-cc) {
   flex: 1 1 auto;
   min-width: 0;
   padding: 0 12px;
@@ -1006,8 +996,7 @@ select.field__input {
 .location-form .field.has-error .phone {
   border-color: var(--location-error);
 }
-.location-form .field.has-error .phone input,
-.location-form .field.has-error .phone select {
+.location-form .field.has-error .phone input {
   border-color: transparent;
 }
 .location-form .error-summary {
@@ -1050,7 +1039,6 @@ select.field__input {
   overflow: hidden;
   min-width: 0;
 }
-.location-form .phone select,
 .location-form .phone input {
   height: 100%;
   border: 0 !important;
@@ -1058,18 +1046,15 @@ select.field__input {
   background-color: transparent;
   width: auto;
 }
-.location-form .phone select {
+/* DEC-367: editable calling-code box (was a +1-only select). */
+.location-form .phone input.phone-cc {
   width: 68px;
   flex: 0 0 68px;
-  padding: 0 24px 0 10px;
+  padding: 0 10px;
   font-weight: 500;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1.5 1.75L6 6.25L10.5 1.75' stroke='%23d1b26f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 8px center;
-  background-size: 10px 7px;
   box-shadow: inset -1px 0 0 var(--border-control, var(--color-input-border));
 }
-.location-form .phone input {
+.location-form .phone input:not(.phone-cc) {
   flex: 1 1 auto;
   min-width: 0;
   padding: 0 12px;

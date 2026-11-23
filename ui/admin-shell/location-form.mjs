@@ -281,8 +281,18 @@ export async function appendLocationFields(form, address, apiGet, opts) {
 
   const phoneLabel = el("span", { className: "label", id: "phone-label" }, "Phone number");
   const phoneWrap = el("div", { className: "phone", role: "group", "aria-labelledby": "phone-label" });
-  const phoneCc = el("select", { id: "phone-cc", name: "phone-cc", "aria-label": "Country calling code" });
-  phoneCc.append(el("option", { value: "+1", selected: true }, "+1"));
+  // DEC-367: editable country-code box, default +1. DEC-368: location form is in 18e1139b..685b1911.
+  const phoneCc = el("input", {
+    id: "phone-cc",
+    name: "phone-cc",
+    type: "text",
+    inputmode: "tel",
+    autocomplete: "tel-country-code",
+    className: "phone-cc",
+    value: "+1",
+    "aria-label": "Country calling code",
+  });
+  phoneCc.maxLength = FIELD_LIMITS.phone_cc;
   const phone = el("input", {
     id: "phone",
     name: "phone",
@@ -299,7 +309,8 @@ export async function appendLocationFields(form, address, apiGet, opts) {
   const phoneField = el("div", { className: "field field--phone span-4" });
   phoneField.append(phoneLabel, phoneWrap, phoneHint);
   address.phone = phone;
-  // API phone_country follows address country (US/CA); visible control is +1-only.
+  address.phoneCc = phoneCc;
+  // API phone_country follows address country (US/CA); calling code is the +1 box.
   address.phone_country = { value: "" };
 
   const email = el("input", {
