@@ -118,6 +118,11 @@ body.notes-hidden .tag, body.notes-hidden .annot { display: none !important; }
 .field { margin-bottom: var(--space-4); }
 .field__label { display: block; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); margin-bottom: var(--space-1); }
 .field__required { color: var(--color-required); margin-left: 2px; }
+/* UX F7 / DEC-232: controls on this screen meet the 44 px target. */
+:root {
+  --control-height-button: 44px;
+  --control-height-input: 44px;
+}
 .field__input { width: 100%; font: inherit; min-height: var(--control-height-input); padding: .6rem .75rem; border: 1px solid var(--border-control); border-radius: var(--radius-control); background: var(--input-bg); color: var(--foreground); }
 .field__input::placeholder { color: var(--placeholder); }
 .field__input[aria-invalid="true"] { border: 2px solid var(--error); }
@@ -182,7 +187,10 @@ body.notes-hidden .tag, body.notes-hidden .annot { display: none !important; }
   box-shadow: none;
   opacity: 1;
 }
-.button--secondary { background: var(--secondary-bg); color: var(--secondary-text); border-color: var(--border-control); }
+.button--secondary { background: var(--secondary-bg); color: var(--secondary-text); border-color: var(--border-control); min-height: var(--control-height-button); }
+/* UX F8: space Copy hint away from the phone label so it does not read as the phone hint. */
+#f-create-contact .copy-client-hint,
+#copy-client-hint { margin-bottom: var(--space-3); }
 .button--block { width: 100%; }
 .button[disabled], .button[aria-disabled="true"] { opacity: 1; color: var(--disabled-text); cursor: not-allowed; }
 .spinner { width: 1em; height: 1em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
@@ -211,8 +219,15 @@ body.notes-hidden .tag, body.notes-hidden .annot { display: none !important; }
 .rail { background: var(--surface); border-right: 1px solid var(--color-border); display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-3) 0; }
 .rail__item { width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--radius-md); color: var(--color-brand-text); text-decoration: none; }
 .rail__item[aria-current="page"] { background: var(--color-brand-soft); outline: 1px solid var(--surface); }
-.topbar { height: var(--topbar-height); background: var(--surface); border-bottom: 1px solid var(--color-border); display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-5); }
-.breadcrumb { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.topbar { min-height: var(--topbar-height); height: auto; background: var(--surface); border-bottom: 1px solid var(--color-border); display: flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-5); flex-wrap: wrap; }
+.breadcrumb { font-size: var(--font-size-sm); color: var(--color-text-muted); flex: 1 1 auto; min-width: 0; }
+/* UX N15: at narrow widths keep Organisations + partner name readable; truncate the partner crumb. */
+#bc-partner { display: inline-block; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+@media (max-width: 480px) {
+  .topbar { padding: var(--space-2) var(--space-3); gap: var(--space-2); }
+  #bc-partner { max-width: 8rem; }
+  .chip { flex: 0 0 auto; }
+}
 .breadcrumb ol { list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; }
 .breadcrumb li { white-space: nowrap; } /* 09 at 1024 px: keep each crumb on one line (TL 8:20 PM PT) */
 .breadcrumb li + li::before { content: "/"; margin-right: .4rem; }
