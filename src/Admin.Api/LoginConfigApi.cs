@@ -36,7 +36,7 @@ sealed record LlcRow(Guid LocationId, Guid PartnerId, string Slug, string Name, 
 /// (set_config(..., true)), from the resolved grant, never from the body, headers, query, path, or token admin_type.
 /// All SQL is parameterised.
 /// </summary>
-public sealed class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource db, SessionIssuer tokens, IAdminDirectory directory,
+public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource db, SessionIssuer tokens, IAdminDirectory directory,
     AuditOutbox outbox, ILogger<LoginConfigApi> log, TimeProvider clock)
 {
     const int MaxBody = 64 * 1024;
@@ -1248,6 +1248,10 @@ public sealed class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource db, Ses
             screens.Add("create_client");
             screens.Add("create_location");
             screens.Add("config");
+            // DEC-390: Roles & permissions hard-wired SA only (not a grid row).
+            screens.Add("roles");
+            // DEC-432: Release check on its own SA menu screen (PROVISIONAL placement).
+            screens.Add("release_check");
         }
         else if (who.IsPartnerAdmin)
         {

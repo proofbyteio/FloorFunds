@@ -74,6 +74,14 @@ public static class AdminApiHost
         app.MapGet("/api/screens/catalog", (Func<HttpContext, Task<IResult>>)(ctx => api.CatalogScreenAsync(ctx)));
         app.MapGet("/api/screens/create-client", (Func<HttpContext, Task<IResult>>)(ctx => api.CreateClientAsync(ctx)));
         app.MapPost("/api/screens/create-client", (Func<HttpContext, Task<IResult>>)(ctx => api.CreateClientWriteAsync(ctx)));
+        // DEC-390 / DEC-417: Super Admin roles grid (no assign/revoke — HOLD DEC-454).
+        app.MapGet("/api/roles", (Func<HttpContext, Task<IResult>>)(ctx => api.ListRolesAsync(ctx)));
+        app.MapPost("/api/roles", (Func<HttpContext, Task<IResult>>)(ctx => api.CreateRoleAsync(ctx)));
+        app.MapGet("/api/roles/release-check", (Func<HttpContext, Task<IResult>>)(ctx => api.ReleaseCheckAsync(ctx)));
+        app.MapGet("/api/roles/{role_id}/permissions", (HttpContext ctx, string role_id) => api.GetRolePermissionsAsync(ctx, role_id));
+        app.MapPut("/api/roles/{role_id}/permissions", (HttpContext ctx, string role_id) => api.PutRolePermissionsAsync(ctx, role_id));
+        app.MapPost("/api/roles/{role_id}/rename", (HttpContext ctx, string role_id) => api.RenameRoleAsync(ctx, role_id));
+        app.MapPost("/api/roles/{role_id}/active", (HttpContext ctx, string role_id) => api.SetRoleActiveAsync(ctx, role_id));
         return app;
     }
 

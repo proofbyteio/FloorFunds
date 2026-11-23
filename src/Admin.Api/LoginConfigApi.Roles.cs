@@ -1,0 +1,243 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Npgsql;
+using NpgsqlTypes;
+
+namespace Admin.Api;
+
+/// <summary>DEC-390 / DEC-417: Super Admin Roles &amp; permissions grid. Non-SA → 403 on every read and write.</summary>
+public sealed partial class LoginConfigApi
+{
+    static void MapRoleEx(PostgresException ex)
+    {
+        if (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+        {
+            var code = ex.MessageText switch
+            {
+                "forbidden" => "forbidden",
+                "sa_locked" => "sa_locked",
+                "role_inactive" => "role_inactive",
+                "holds_role" => "holds_role",
+                "built_in_fixed" => "built_in_fixed",
+                "has_holders" => "has_holders",
+                "deactivate_children" => "deactivate_children",
+                "stronger_than_pa" => "stronger_than_pa",
+                _ => "forbidden",
+            };
+            throw Err(403, code);
+        }
+        if (ex.SqlState == "P0002") throw Err(404, "not_found");
+        if (ex.SqlState == "40001") throw Err(409, "version_conflict");
+        if (ex.SqlState is "22023" or "22P02" or "23514" or "23503")
+            throw Err(422, ex.MessageText is { Length: > 0 and < 64 } m ? m : "invalid");
+    }
+
+    public Task<IResult> ListRolesAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
+    {
+        if (!who.IsSuper) throw Err(403, "forbidden");
+        await using var cmd = new NpgsqlCommand(
+            "SELECT role_id, kind, name, active, version, holder_count, held_by_me, fixed FROM auth.list_roles()", c, tx);
+        await using var r = await cmd.ExecuteReaderAsync();
+        var roles = new JsonArray();
+        while (await r.ReadAsync())
+        {
+            roles.Add(new JsonObject
+            {
+                ["role_id"] = r.GetString(0),
+                ["kind"] = r.GetString(1),
+                ["name"] = r.GetString(2),
+                ["active"] = r.GetBoolean(3),
+                ["version"] = r.GetInt32(4),
+                ["holder_count"] = r.GetInt64(5),
+                ["held_by_me"] = r.GetBoolean(6),
+                ["fixed"] = r.GetBoolean(7),
+            });
+        }
+        return Json(200, new JsonObject { ["roles"] = roles });
+    });
+
+    public Task<IResult> GetRolePermissionsAsync(HttpContext ctx, string roleId) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
+    {
+        if (!who.IsSuper) throw Err(403, "forbidden");
+        if (string.IsNullOrWhiteSpace(roleId) || roleId.Length > 64) throw Err(404, "not_found");
+        var screens = new JsonArray();
+        try
+        {
+            await using (var cmd = new NpgsqlCommand(
+                "SELECT screen_key, max_level, self_view, sort, level FROM auth.get_role_permissions($1)", c, tx))
+            {
+                cmd.Parameters.Add(new() { Value = roleId });
+                await using var r = await cmd.ExecuteReaderAsync();
+                while (await r.ReadAsync())
+                {
+                    screens.Add(new JsonObject
+                    {
+                        ["screen_key"] = r.GetString(0),
+                        ["max_level"] = (int)r.GetInt16(1),
+                        ["self_view"] = r.GetBoolean(2),
+                        ["sort"] = r.GetInt32(3),
+                        ["level"] = (int)r.GetInt16(4),
+                    });
+                }
+            }
+            var holders = new JsonArray();
+            await using (var cmd = new NpgsqlCommand(
+                "SELECT user_id, display_name, places FROM auth.role_holders($1)", c, tx))
+            {
+                cmd.Parameters.Add(new() { Value = roleId });
+                await using var r = await cmd.ExecuteReaderAsync();
+                while (await r.ReadAsync())
+                {
+                    holders.Add(new JsonObject
+                    {
+                        ["user_id"] = r.GetGuid(0).ToString("D"),
+                        ["name"] = r.GetString(1),
+                        ["places"] = r.GetString(2),
+                    });
+                }
+            }
+            return Json(200, new JsonObject { ["role_id"] = roleId, ["screens"] = screens, ["holders"] = holders });
+        }
+        catch (PostgresException ex) { MapRoleEx(ex); throw; }
+    });
+
+    public Task<IResult> PutRolePermissionsAsync(HttpContext ctx, string roleId) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
+    {
+        if (!who.IsSuper) throw Err(403, "forbidden");
+        if (string.IsNullOrWhiteSpace(roleId) || roleId.Length > 64) throw Err(404, "not_found");
+        var read = await ReadBodyAsync(ctx);
+        if (read.TooLarge) throw Err(413, "body_too_large");
+        if (read.Bytes is null) throw Err(422, "invalid_json");
+        using var doc = JsonDocument.Parse(read.Bytes, DocOpts);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object) throw Err(422, "invalid_json");
+        var root = doc.RootElement;
+        if (!root.TryGetProperty("version", out var verEl) || !verEl.TryGetInt32(out var version))
+            throw Err(422, "version_required");
+        if (!root.TryGetProperty("reason", out var reasonEl) || reasonEl.ValueKind != JsonValueKind.String)
+            throw Err(422, "reason_required");
+        var reason = reasonEl.GetString() ?? "";
+        if (!root.TryGetProperty("levels", out var levelsEl) || levelsEl.ValueKind != JsonValueKind.Object)
+            throw Err(422, "levels_required");
+        var levels = JsonNode.Parse(levelsEl.GetRawText()) as JsonObject
+            ?? throw Err(422, "levels_required");
+        try
+        {
+            await using var cmd = new NpgsqlCommand(
+                "SELECT auth.save_role_levels($1, $2, $3::jsonb, $4)", c, tx);
+            cmd.Parameters.Add(new() { Value = roleId });
+            cmd.Parameters.Add(new() { Value = version });
+            cmd.Parameters.Add(new() { Value = levels.ToJsonString(), NpgsqlDbType = NpgsqlDbType.Jsonb });
+            cmd.Parameters.Add(new() { Value = reason });
+            var next = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+            await tx.CommitAsync();
+            return Json(200, new JsonObject { ["role_id"] = roleId, ["version"] = next });
+        }
+        catch (PostgresException ex) { MapRoleEx(ex); throw; }
+    });
+
+    public Task<IResult> CreateRoleAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
+    {
+        if (!who.IsSuper) throw Err(403, "forbidden");
+        var read = await ReadBodyAsync(ctx);
+        if (read.TooLarge) throw Err(413, "body_too_large");
+        if (read.Bytes is null) throw Err(422, "invalid_json");
+        using var doc = JsonDocument.Parse(read.Bytes, DocOpts);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object) throw Err(422, "invalid_json");
+        var root = doc.RootElement;
+        var name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
+        var reason = root.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() ?? "" : "";
+        try
+        {
+            await using var cmd = new NpgsqlCommand("SELECT auth.create_custom_role($1, $2)", c, tx);
+            cmd.Parameters.Add(new() { Value = name });
+            cmd.Parameters.Add(new() { Value = reason });
+            var id = (string)(await cmd.ExecuteScalarAsync() ?? "");
+            await tx.CommitAsync();
+            return Json(201, new JsonObject { ["role_id"] = id, ["name"] = name });
+        }
+        catch (PostgresException ex) { MapRoleEx(ex); throw; }
+    });
+
+    public Task<IResult> RenameRoleAsync(HttpContext ctx, string roleId) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
+    {
+        if (!who.IsSuper) throw Err(403, "forbidden");
+        if (string.IsNullOrWhiteSpace(roleId) || roleId.Length > 64) throw Err(404, "not_found");
+        var read = await ReadBodyAsync(ctx);
+        if (read.TooLarge) throw Err(413, "body_too_large");
+        if (read.Bytes is null) throw Err(422, "invalid_json");
+        using var doc = JsonDocument.Parse(read.Bytes, DocOpts);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object) throw Err(422, "invalid_json");
+        var root = doc.RootElement;
+        if (!root.TryGetProperty("version", out var verEl) || !verEl.TryGetInt32(out var version))
+            throw Err(422, "version_required");
+        var name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
+        var reason = root.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() ?? "" : "";
+        try
+        {
+            await using var cmd = new NpgsqlCommand("SELECT auth.rename_role($1, $2, $3, $4)", c, tx);
+            cmd.Parameters.Add(new() { Value = roleId });
+            cmd.Parameters.Add(new() { Value = name });
+            cmd.Parameters.Add(new() { Value = version });
+            cmd.Parameters.Add(new() { Value = reason });
+            var next = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+            await tx.CommitAsync();
+            return Json(200, new JsonObject { ["role_id"] = roleId, ["version"] = next, ["name"] = name });
+        }
+        catch (PostgresException ex) { MapRoleEx(ex); throw; }
+    });
+
+    public Task<IResult> SetRoleActiveAsync(HttpContext ctx, string roleId) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
+    {
+        if (!who.IsSuper) throw Err(403, "forbidden");
+        if (string.IsNullOrWhiteSpace(roleId) || roleId.Length > 64) throw Err(404, "not_found");
+        var read = await ReadBodyAsync(ctx);
+        if (read.TooLarge) throw Err(413, "body_too_large");
+        if (read.Bytes is null) throw Err(422, "invalid_json");
+        using var doc = JsonDocument.Parse(read.Bytes, DocOpts);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object) throw Err(422, "invalid_json");
+        var root = doc.RootElement;
+        if (!root.TryGetProperty("version", out var verEl) || !verEl.TryGetInt32(out var version))
+            throw Err(422, "version_required");
+        if (!root.TryGetProperty("active", out var actEl) || (actEl.ValueKind is not JsonValueKind.True and not JsonValueKind.False))
+            throw Err(422, "active_required");
+        var active = actEl.GetBoolean();
+        var reason = root.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() ?? "" : "";
+        try
+        {
+            await using var cmd = new NpgsqlCommand("SELECT auth.set_role_active($1, $2, $3, $4)", c, tx);
+            cmd.Parameters.Add(new() { Value = roleId });
+            cmd.Parameters.Add(new() { Value = active });
+            cmd.Parameters.Add(new() { Value = version });
+            cmd.Parameters.Add(new() { Value = reason });
+            var next = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+            await tx.CommitAsync();
+            return Json(200, new JsonObject { ["role_id"] = roleId, ["version"] = next, ["active"] = active });
+        }
+        catch (PostgresException ex) { MapRoleEx(ex); throw; }
+    });
+
+    public Task<IResult> ReleaseCheckAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
+    {
+        if (!who.IsSuper) throw Err(403, "forbidden");
+        try
+        {
+            await using var cmd = new NpgsqlCommand(
+                "SELECT role_id, role_name, rule, detail FROM auth.release_check_findings()", c, tx);
+            await using var r = await cmd.ExecuteReaderAsync();
+            var findings = new JsonArray();
+            while (await r.ReadAsync())
+            {
+                findings.Add(new JsonObject
+                {
+                    ["role_id"] = r.GetString(0),
+                    ["role_name"] = r.GetString(1),
+                    ["rule"] = r.GetString(2),
+                    ["detail"] = r.GetString(3),
+                });
+            }
+            return Json(200, new JsonObject { ["findings"] = findings });
+        }
+        catch (PostgresException ex) { MapRoleEx(ex); throw; }
+    });
+
+}

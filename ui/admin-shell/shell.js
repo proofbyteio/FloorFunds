@@ -32,6 +32,7 @@ import {
 import { fetchAllOrgRows, showOrgList } from "./org-list.mjs";
 import { resolveMyOrgId, showOrgDetail } from "./org-detail.mjs";
 import { openLaLocationPicker } from "./la-location-picker.mjs";
+import { showRolesGrid, showReleaseCheck } from "./roles-grid.mjs";
 
 const main = document.querySelector("#main");
 const navEl = document.querySelector("#nav");
@@ -61,6 +62,10 @@ const NAV_DEFS = [
   // DEC-341: "Create Location Admin" nav shortcut removed (it opened the location
   // BUSINESS form via #/create). Keep the #/create route / showCreate() for deep links.
   { id: "catalog", label: "Catalog", need: "catalog", href: "#/catalog" },
+  // DEC-390: SA-only; no Assign roles item (HOLD DEC-454).
+  { id: "roles", label: "Roles & permissions", need: "roles", href: "#/roles" },
+  // DEC-432: own Release check screen under SA menu (PROVISIONAL).
+  { id: "release-check", label: "Release check", need: "release_check", href: "#/release-check" },
 ];
 // pages.create / pages.config stay as the F-21 gate surface (not listed in NAV_DEFS).
 if (pages.create.need !== "create_location" || pages.config.need !== "config") {
@@ -125,6 +130,8 @@ function parseRoute() {
   if (path === "home") return { nav: "home", view: "home" };
   if (path === "config") return { nav: "config", view: "config" };
   if (path === "catalog") return { nav: "catalog", view: "catalog" };
+  if (path === "roles") return { nav: "roles", view: "roles" };
+  if (path === "release-check") return { nav: "release-check", view: "release-check" };
   // DEC-343: highlight Locations on #/create (NAV_DEFS create entry removed in DEC-341).
   if (path === "create") return { nav: "locations", view: "location-create-admin" };
   if (path === "my-partner") return { nav: "my-partner", view: "my-partner" };
@@ -1264,6 +1271,12 @@ async function draw() {
   }
   if (r.view === "config") return showConfig();
   if (r.view === "catalog") return showCatalog();
+  if (r.view === "roles") {
+    return showRolesGrid({ main, api, setCrumbs, denied });
+  }
+  if (r.view === "release-check") {
+    return showReleaseCheck({ main, api, setCrumbs, denied });
+  }
   if (r.view === "location-create-admin") return showCreate();
 
   if (r.view === "my-partner") {

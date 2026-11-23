@@ -1740,3 +1740,66 @@ tr.no-results td {
   min-height: 44px;
   height: 44px;
 }
+
+/* DEC-390 / DEC-417: Roles & permissions grid (PROVISIONAL) */
+.roles-grid__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0 0 1rem;
+}
+.roles-grid__tab {
+  min-height: 44px;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--color-border, #3a3832);
+  background: var(--color-surface, #141414);
+  color: var(--foreground, #f0ede8);
+  cursor: pointer;
+}
+.roles-grid__tab.is-selected {
+  background: var(--hover-bg, #27241d);
+  border-color: var(--color-accent, #c4a35a);
+}
+.roles-grid__table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.75rem 0 1.25rem;
+}
+.roles-grid__table th,
+.roles-grid__table td {
+  text-align: left;
+  padding: 0.5rem 0.65rem;
+  border-bottom: 1px solid var(--color-border, #3a3832);
+}
+.roles-grid__table select {
+  min-height: 44px;
+  min-width: 8rem;
+}
+.roles-grid__holder-list {
+  max-height: 11rem;
+  overflow: auto;
+  margin: 0.5rem 0 1rem;
+  padding-left: 1.25rem;
+  outline: none;
+}
+.roles-grid__holder-list:focus {
+  box-shadow: 0 0 0 2px var(--color-accent, #c4a35a);
+}
+.roles-grid__savebar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin-top: 1rem;
+  padding: 0.75rem;
+  background: var(--color-surface, #141414);
+  border: 1px solid var(--color-border, #3a3832);
+}
+.roles-grid__reason {
+  flex: 1 1 16rem;
+  min-height: 44px;
+  resize: vertical;
+}
+.roles-grid__status--err { color: var(--partner-error, #e44236); }
+.release-check__list { padding-left: 1.25rem; }
+.release-check__list a { color: var(--foreground, #f0ede8); }
