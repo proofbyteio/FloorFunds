@@ -527,14 +527,15 @@ export async function showRolesGrid(opts) {
         setStatus("Discarded unsaved level edits.");
       },
     });
-    // DEC-463: same structure as shell primaryControl (shell.js:277-284); keep label "Save levels".
+    // DEC-463: same structure as shell primaryControl (shell.js:277-284).
+    // DEC-478: label is "Save changes" (supersedes DEC-463 label wording only).
     const save = document.createElement("button");
     save.type = "button";
     save.className = "button button--primary btn-primary";
     if (readOnly) save.disabled = true;
     const savePress = document.createElement("span");
     savePress.className = "btn-primary__press";
-    savePress.textContent = "Save levels";
+    savePress.textContent = "Save changes";
     save.append(savePress);
     save.addEventListener("click", async () => {
       const why = (reason.value || "").trim();
@@ -576,11 +577,12 @@ export async function showRolesGrid(opts) {
     bar.append(reasonField, discard, save);
 
     if (!fixed) {
-      // DEC-472 / UX-4: themed secondary pills; keep labels Rename / Deactivate / Activate.
+      // DEC-472 / UX-4: themed secondary pills.
+      // DEC-478: labels Rename role / Deactivate role / Activate role (never Reactivate).
       const rename = h("button", {
         type: "button",
         className: "button button--secondary btn-secondary",
-        text: "Rename",
+        text: "Rename role",
         disabled: heldByMe ? "" : null,
         onClick: () => {
           // DEC-464: in-page dialog (no window.prompt). Same rename payload as before.
@@ -613,7 +615,7 @@ export async function showRolesGrid(opts) {
       const toggle = h("button", {
         type: "button",
         className: "button button--secondary btn-secondary",
-        text: active ? "Deactivate" : "Activate",
+        text: active ? "Deactivate role" : "Activate role",
         disabled: heldByMe ? "" : null,
         onClick: async () => {
           let why = "";
@@ -651,11 +653,11 @@ export async function showRolesGrid(opts) {
       bar.append(rename, toggle);
     }
 
-    // DEC-472 / UX-4: themed secondary; keep label "New custom role" (owner wording).
+    // DEC-472 / UX-4: themed secondary. DEC-478: label "+ New role".
     const create = h("button", {
       type: "button",
       className: "button button--secondary btn-secondary",
-      text: "New custom role",
+      text: "+ New role",
       onClick: () => {
         // DEC-464 / DEC-468: name-only dialog; create needs no reason.
         openRoleFormDialog({

@@ -1778,7 +1778,7 @@ tr.no-results td {
   outline: var(--focus-ring-width, 2px) solid var(--focus-ring, #d1b26f);
   outline-offset: var(--focus-ring-offset, 2px);
 }
-/* DEC-472 / UX-4: Rename / Deactivate / Activate / New custom role — themed secondary pills. */
+/* DEC-472 / UX-4: Rename role / Deactivate role / Activate role / + New role — themed secondary pills. */
 .roles-grid .button.button--secondary.btn-secondary {
   display: inline-flex;
   align-items: center;
