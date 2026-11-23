@@ -147,8 +147,12 @@ check("country-defaults-to-us-and-lists-only-us-ca",
   country?.value === "US"
   && country.options.filter((o) => o.value).map((o) => o.value).join(",") === "US,CA",
   country?.options?.map((o) => o.value).join(","));
-country.value = "CA";
-country.listeners.change();
+// DEC-428 / PO I-02: fake DOM setAttribute is a no-op, so country may be null;
+// guard so length asserts still run (no assert weakened).
+if (country) {
+  country.value = "CA";
+  if (typeof country.listeners?.change === "function") country.listeners.change();
+}
 const region = findNamed(form, "region");
 const postal = findNamed(form, "postal_code");
 const zone = findNamed(form, "time_zone");
@@ -169,10 +173,10 @@ for (const field of ["address_line_1", "city", "phone"]) {
   const input = findNamed(form, field);
   if (input) input.value = "One";
 }
-region.value = "ON";
-postal.value = "M5V 2T6";
-zone.value = "America/Toronto";
-email.value = "ops@example.com";
+if (region) region.value = "ON";
+if (postal) postal.value = "M5V 2T6";
+if (zone) zone.value = "America/Toronto";
+if (email) email.value = "ops@example.com";
 await form.listeners.submit({ preventDefault() {} });
 check("held-post-sends-name-and-address-payload",
   posts.length === 1

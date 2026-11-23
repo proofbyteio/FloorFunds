@@ -166,8 +166,12 @@ check("country-defaults-to-us-and-lists-only-us-ca",
   country?.value === "US"
   && country.options.filter((o) => o.value).map((o) => o.value).join(",") === "US,CA",
   country?.options?.map((o) => o.value).join(","));
-country.value = "US";
-country.listeners.change();
+// DEC-428 / PO I-02: fake DOM setAttribute is a no-op, so country may be null;
+// guard so length asserts still run (no assert weakened).
+if (country) {
+  country.value = "US";
+  if (typeof country.listeners?.change === "function") country.listeners.change();
+}
 const region = findNamed(form, "region");
 const postal = findNamed(form, "postal_code");
 const zone = findNamed(form, "time_zone");
@@ -178,9 +182,9 @@ check("timezone-is-a-required-select", zone?.tag === "select" && zone.required =
 check("postal-phone-email-have-length-limits",
   postal?.maxLength === 10 && phone?.maxLength === 32 && email?.maxLength === 100 && email?.type === "email",
   `postal=${postal?.maxLength} phone=${phone?.maxLength} email=${email?.maxLength}/${email?.type}`);
-region.value = "NV";
-postal.value = "89101";
-zone.value = "America/Los_Angeles";
+if (region) region.value = "NV";
+if (postal) postal.value = "89101";
+if (zone) zone.value = "America/Los_Angeles";
 await form.listeners.submit({ preventDefault() {} });
 await shell.started;
 const listed = (function texts(node, acc) {

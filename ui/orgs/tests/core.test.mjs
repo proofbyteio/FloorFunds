@@ -26,7 +26,8 @@ test("viewer kind follows the API (secret key = super; history 200/403)", () => 
   assert.equal(viewerKind({}, 404), "unknown");
   assert.equal(viewerKind({}, null), "unknown");
   assert.equal(createKind("super"), "super");
-  for (const v of ["", undefined, "partner", "SUPER"]) assert.equal(createKind(v), "partner");
+  for (const v of ["", undefined, "SUPER"]) assert.equal(createKind(v), "unknown");
+  assert.equal(createKind("partner"), "partner");
 });
 
 test("downgrade (DEC-096/098) incl. create vs none (A-5)", () => {
