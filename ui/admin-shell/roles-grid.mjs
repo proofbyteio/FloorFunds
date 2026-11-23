@@ -209,6 +209,89 @@ function openRoleFormDialog(opts) {
 }
 
 /**
+ * DEC-466 / DEC-374/405/434: r5 blocked dialog when deactivate returns has_holders.
+ * Read-only holder list (name + places combined, sorted by name, scrolls after ~5).
+ * No user-management link (DEC-374). Identifier = whatever role_holders returns today.
+ * Strings PROVISIONAL. Rename never returns has_holders (Dec449RolePermission.sql:464-499).
+ * @param {{
+ *   roleName: string,
+ *   holders: Array<{ name?: string, places?: string }>,
+ *   opener: HTMLElement,
+ * }} opts
+ */
+function openHasHoldersBlockedDialog(opts) {
+  document.getElementById("roles-grid-dialog")?.remove();
+  const titleId = "roles-grid-holders-title";
+  const listId = "roles-grid-holders-list-label";
+  const role = opts.roleName || "this role";
+  const people = Array.isArray(opts.holders) ? opts.holders.slice() : [];
+  // DEC-405: sorted by name (server already orders; re-sort for safety).
+  people.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base" }));
+  const n = people.length;
+
+  const backdrop = h("div", { id: "roles-grid-dialog", className: "dialog-backdrop", role: "presentation" });
+  const dialog = h("div", {
+    className: "dialog roles-grid-dialog roles-grid-dialog--holders",
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-labelledby": titleId,
+  });
+  // PROVISIONAL wording (UX.md §1e has_holders / r5 deact-blocked).
+  const title = h("h2", { id: titleId, text: role + " can't be deactivated yet" });
+  const body = h("p", {
+    text: n + " people still have this role. Move them to another role first, then deactivate it.",
+  });
+  const listLabel = h("p", {
+    id: listId,
+    style: "margin:8px 0 4px;font-weight:600",
+    text: "People with " + role,
+  });
+  const ul = h("ul", {
+    className: "roles-grid-dialog__holders holders",
+    "aria-labelledby": listId,
+    tabindex: "0",
+  });
+  for (const person of people) {
+    // Keep today's identifier (external_login.subject or user_id); no new name source.
+    const label = (person.name || "") + (person.places ? " — " + person.places : "");
+    ul.append(h("li", { text: label }));
+  }
+  const hint = h("p", {
+    className: "fhint",
+    text: "Read-only list (DEC-374). A link to user management is added later; none exists yet. Name and place only, sorted by name, scrolls after about 5 (DEC-405/434). PROVISIONAL.",
+  });
+  const provisional = h("p", {
+    className: "fhint roles-grid-dialog__provisional",
+    text: "PROVISIONAL wording — owner wording pending.",
+  });
+  const actions = h("div", { className: "dialog-actions dactions" });
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "button button--primary btn-primary";
+  const press = document.createElement("span");
+  press.className = "btn-primary__press";
+  press.textContent = "OK";
+  closeBtn.append(press);
+  actions.append(closeBtn);
+
+  dialog.append(title, body, listLabel, ul, hint, actions, provisional);
+  backdrop.append(dialog);
+  document.body.append(backdrop);
+
+  const previouslyFocused = opts.opener || document.activeElement;
+  const close = () => {
+    backdrop.remove();
+    if (previouslyFocused && typeof previouslyFocused.focus === "function") previouslyFocused.focus();
+  };
+  closeBtn.addEventListener("click", close);
+  backdrop.addEventListener("click", (ev) => { if (ev.target === backdrop) close(); });
+  backdrop.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") { ev.preventDefault(); close(); }
+  });
+  queueMicrotask(() => closeBtn.focus());
+}
+
+/**
  * @param {{ main: HTMLElement, api: (path: string, init?: RequestInit) => Promise<{status:number, body:any}>, setCrumbs: (parts: any[]) => void, denied: () => void }} opts
  */
 export async function showRolesGrid(opts) {
@@ -447,7 +530,17 @@ export async function showRolesGrid(opts) {
             version = res.body?.version ?? version + 1;
             paintPanel();
             setStatus(active ? "Activated." : "Deactivated.");
-          } else setStatus(refusalFor(res), true);
+          } else if (res.body && res.body.error === "has_holders") {
+            // DEC-466: blocked dialog replaces DEC-465 plain has_holders text.
+            // Server: only set_role_active on deactivate (Dec449RolePermission.sql:534-541).
+            openHasHoldersBlockedDialog({
+              roleName: meta?.name || selected,
+              holders,
+              opener: toggle,
+            });
+          } else {
+            setStatus(refusalFor(res), true);
+          }
         },
       });
       bar.append(rename, toggle);

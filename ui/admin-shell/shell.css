@@ -1825,5 +1825,16 @@ tr.no-results td {
 }
 .roles-grid-dialog__err { color: var(--partner-error, #e44236); margin: 0 0 8px; }
 .roles-grid-dialog__provisional { margin-top: 12px; color: var(--text-muted, #9ca3af); font-size: 0.85rem; }
+/* DEC-466: blocked holders list — scroll after about 5 rows (DEC-405). */
+.roles-grid-dialog__holders {
+  max-height: 11rem;
+  overflow: auto;
+  margin: 0.5rem 0 1rem;
+  padding-left: 1.25rem;
+  outline: none;
+}
+.roles-grid-dialog__holders:focus {
+  box-shadow: 0 0 0 2px var(--color-accent, #c4a35a);
+}
 .release-check__list { padding-left: 1.25rem; }
 .release-check__list a { color: var(--foreground, #f0ede8); }
