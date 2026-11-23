@@ -303,6 +303,7 @@ export async function appendLocationFields(form, address, apiGet, opts) {
     className: "field__input",
     required: true,
     "aria-describedby": "phone-hint",
+    "aria-labelledby": "phone-label",
   });
   phone.maxLength = FIELD_LIMITS.phone;
   phoneWrap.append(phoneCc, phone);
