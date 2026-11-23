@@ -695,10 +695,13 @@ if ($("clients-retry")) $("clients-retry").addEventListener("click", () => {
   if (loadErr) show(loadErr, false);
   void loadCreateClients();
 });
-// SSE2 L4 / DEC-392: paste normalize matches server per field (see OrgFormValidation).
-for (const id of ["lname", "dname", "tenant", "reason", "create-line1", "create-line2", "create-city"]) {
+// SSE2 L4 / DEC-392: paste normalize matches server per field.
+// display_name / reason: LoginConfigInput trim only (no collapse) — see LoginConfigInput.cs:92 / :139.
+for (const id of ["lname", "tenant", "create-line1", "create-line2", "create-city"]) {
   bindTrimBeforeMaxlength($(id), "collapse");
 }
+bindTrimBeforeMaxlength($("dname"), "trim");
+bindTrimBeforeMaxlength($("reason"), "trim");
 bindTrimBeforeMaxlength($("create-postal"), "postal");
 bindTrimBeforeMaxlength($("create-phone-cc"), "phone");
 bindTrimBeforeMaxlength($("create-phone"), "phone");
