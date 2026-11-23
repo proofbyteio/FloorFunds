@@ -469,12 +469,15 @@ async function loadCreateClients() {
     o.textContent = row.name || row.client_id;
     sel.append(o);
   }
-  // UX F10: surface empty or partial client-list failures instead of failing silently.
+  // DEC-392: load failure is not a submit — never "Check the highlighted fields / Nothing was saved."
+  const loadErr = $("clients-load-error");
+  if (loadErr) show(loadErr, false);
   if (pageFailed) {
     setFieldError("client-id", items.length
-      ? "Could not load all clients. The list may be incomplete."
-      : "Could not load clients. Try again.");
-    showError("validation_failed", null, "validation_failed");
+      ? "Couldn't load all clients. The list may be incomplete."
+      : "Couldn't load clients. Try again.");
+    if (loadErr) show(loadErr, true);
+    showError("clients_unavailable", null, "clients_unavailable");
   } else if (items.length === 0) {
     const hint = $("client-hint");
     if (hint) text(hint, "No active clients for this partner.");
@@ -680,6 +683,12 @@ $("btn-found").addEventListener("click", () => {
 });
 if ($("client-id")) $("client-id").addEventListener("change", () => { void onCreateClientChange(); });
 if ($("btn-copy-client")) $("btn-copy-client").addEventListener("click", () => { void copyContactFromClient(); });
+if ($("clients-retry")) $("clients-retry").addEventListener("click", () => {
+  show($("banner-error"), false);
+  const loadErr = $("clients-load-error");
+  if (loadErr) show(loadErr, false);
+  void loadCreateClients();
+});
 // SSE2 L4: trim/collapse paste before maxlength truncates.
 for (const id of ["lname", "dname", "tenant", "reason", "create-line1", "create-line2", "create-city",
   "create-postal", "create-phone-cc", "create-phone", "create-email"]) {

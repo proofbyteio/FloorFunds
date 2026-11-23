@@ -46,6 +46,8 @@ export const FETCH_COPY = Object.freeze({
   create_unconfirmed_blocked_session: { title: "We couldn\u2019t confirm whether the location was created.", text: "Check whether it exists before trying again. The original request may still finish, so trying again could create a duplicate. Sign in again, then check whether the location exists." },
   create_reported_found: { title: "You reported that you found the location.", text: "This is your report, not a confirmation from the server." },
   history_unavailable: { title: "Couldn't load history — try again", text: "" },
+  // DEC-392: client list load failure is not a submit — never "Nothing was saved."
+  clients_unavailable: { title: "Couldn't load clients. Try again.", text: "" },
 });
 /** 422 field code -> message shown under the field (tenant_bound_elsewhere is MK9 copy, kept in the page). */
 export const FIELD = Object.freeze({
