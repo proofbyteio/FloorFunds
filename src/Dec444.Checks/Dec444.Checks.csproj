@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- DEC-452 / DEC-455: Client Admin location-write 403 confirmation. -->
+  <!-- DEC-444 pack checks: DEC-421 client lock + DEC-452 CA location-write 403. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
@@ -14,9 +14,5 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Admin.Api/Admin.Api.csproj" />
-  </ItemGroup>
-  <!-- Concurrent DEC-421 pack file may sit beside these sources; exclude until that commit lands. -->
-  <ItemGroup>
-    <Compile Remove="ClientLockOnEdit.cs" />
   </ItemGroup>
 </Project>

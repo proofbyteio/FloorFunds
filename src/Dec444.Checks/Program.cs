@@ -1,13 +1,13 @@
-// DEC-452 / DEC-455: Client Admin location-write 403 confirmation.
+// Dec444 pack entry. Modes via args.
 //
-//   dotnet run --project src/Dec444.Checks -- --ca-location-403-docs
-//       Source-grep gates (no DB). Always runnable.
-//
-//   dotnet run --project src/Dec444.Checks -- --ca-location-403
-//       Same docs, then HTTP skeleton when AUTH_CHECKS_DB / CONNECTION_STRING /
-//       ADMIN_API_CONNECTION_STRING / ISSUER_CONNECTION_STRING match Admin.Api.Checks.
+//   --dec421-docs | --dec421   DEC-421 / DEC-457 client immutable on location PUT
+//   --ca-location-403-docs     DEC-452 / DEC-455 CA location-write 403 (source gates)
+//   --ca-location-403          same + HTTP skeleton when AUTH_CHECKS_DB is set
 //
 using Dec444.Checks;
+
+if (args is ["--dec421-docs"] or ["--dec421"])
+    return ClientLockOnEdit.RunAsync(args[0]);
 
 if (args is ["--ca-location-403-docs"] or [])
     return CaLocationWrites403.RunSourceGates();
@@ -15,5 +15,5 @@ if (args is ["--ca-location-403-docs"] or [])
 if (args is ["--ca-location-403"])
     return await CaLocationWrites403.RunHttpAsync();
 
-Console.Error.WriteLine("usage: --ca-location-403-docs | --ca-location-403");
+Console.Error.WriteLine("usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403");
 return 2;

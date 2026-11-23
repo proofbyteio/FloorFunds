@@ -894,8 +894,9 @@ public sealed class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource db, Ses
         if (ParseObject(read.Bytes) is not { } o) throw Err(400, "malformed_body");
         if (o.TryGetProperty("status", out _)) throw Err(422, "status_immutable");
         var parsed = await ParseLocationBodyAsync(c, tx, who, o, excludeLocationId: loc);
+        // DEC-421 / DEC-457: client is immutable on location edit — field error (not parent_immutable).
         if (existing.ClientId is null || parsed.ClientId != existing.ClientId.Value)
-            throw Err(422, "parent_immutable");
+            throw Validation([new("client_id", "A location never moves to another client.")]);
         await UpdateOrgLocationAsync(c, tx, loc, existing.ClientId.Value, existing.PartnerId, parsed.Name, parsed.Address);
         // F8: re-read inside the open transaction (same order as POST login-config ~1478–1479).
         // Loading after CommitAsync left the connection outside the tx and returned 500.
