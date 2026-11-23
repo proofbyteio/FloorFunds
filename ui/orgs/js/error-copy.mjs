@@ -48,6 +48,8 @@ export const FETCH_COPY = Object.freeze({
   history_unavailable: { title: "Couldn't load history — try again", text: "" },
   // DEC-392: client list load failure is not a submit — never "Nothing was saved."
   clients_unavailable: { title: "Couldn't load clients. Try again.", text: "" },
+  clients_partial: { title: "Couldn't load all clients. The list may be incomplete.", text: "" },
+  client_detail_unavailable: { title: "Couldn't load this client's details.", text: "Try selecting the client again." },
 });
 /** 422 field code -> message shown under the field (tenant_bound_elsewhere is MK9 copy, kept in the page). */
 export const FIELD = Object.freeze({
