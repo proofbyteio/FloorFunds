@@ -670,8 +670,9 @@ async function onCreateClientChange() {
   await fillCreateAddressFromClient(clientRes.body.address);
   await fillCreateTimeZones(clientRes.body.address.country || "", "");
   // PO N-01: say exactly what this client change did (address filled; contact not copied).
+  // PO N-01 / r4c-fix: R3-6 clears contact on client change (held behaviour) — say so.
   setCopyClientStatus(
-    "Address filled from the selected client. Phone, email, and time zone were not copied.",
+    "Address filled from the selected client. Phone, email, and time zone were cleared.",
   );
 }
 
@@ -767,8 +768,35 @@ function showLimitsLoadError(r) {
   show(row, true);
 }
 
+/** R4C-M1: only network / 5xx / 404 use the limits retry screen. */
+function limitsRetryable(lr) {
+  return lr.status === null || lr.status === 404 || (Number.isInteger(lr.status) && lr.status >= 500);
+}
+/** R4C-M1: 401 / 403 keep the session / permission page (as at e74110a2). */
+function limitsAccessDenied(lr) {
+  return lr.status === 401 || lr.status === 403;
+}
 function limitsBlocksCreate(lr, lo) {
-  return lo.kind === "error" || lo.kind === "error401" || lr.status === 404;
+  return limitsAccessDenied(lr) || limitsRetryable(lr) || lo.kind === "error" || lo.kind === "error401";
+}
+function handleLimitsBlock(lr, lo) {
+  show($("banner-loading"), false);
+  show($("form"), false);
+  if (limitsAccessDenied(lr) || (lo.kind === "error401" && !limitsRetryable(lr))) {
+    // 401 → session-ended copy; 403 → forbidden / body error via applyErrors.
+    showReadError(lr, lr.status === 401 || lo.kind === "error401" ? "error401" : undefined);
+    body.dataset.state = "error";
+    show($("limits-retry-row"), false);
+    return;
+  }
+  if (limitsRetryable(lr)) {
+    showLimitsLoadError(lr);
+    return;
+  }
+  // Redirect / non-JSON 200 etc.: page error, not the limits retry screen.
+  showReadError(lr, lo.kind);
+  body.dataset.state = "error";
+  show($("limits-retry-row"), false);
 }
 
 async function openCreateForm() {
@@ -776,20 +804,19 @@ async function openCreateForm() {
   show($("create-reported"), false);
   show($("create-recovery-note"), false);
   show($("limits-retry-row"), false);
+  // UX F3 partial: drop a prior limits / access banner before (re)trying.
+  hideErrors();
   st.locked = false;
   const lr = await api("GET", `/orgs/login-config/limits?partner_id=${encodeURIComponent(st.route.partnerId)}`, { timeoutMs: getTimeout() });
   const lo = limitsOutcome(lr);
-  // r4b-SSE2-I6 / UX F3: a 404 (or other error) on limits must not open the create form silently.
+  // r4b-SSE2-I6 / UX F3 / R4C-M1: never open create on a blocked limits answer.
   if (limitsBlocksCreate(lr, lo)) {
-    if (lo.kind === "error401") {
-      show($("banner-loading"), false);
-      showReadError(lr, "error401");
-      body.dataset.state = "error";
-    } else {
-      showLimitsLoadError(lr);
-    }
+    handleLimitsBlock(lr, lo);
     return;
   }
+  // F3: success after Try again — banner already cleared by hideErrors above.
+  hideErrors();
+  show($("limits-retry-row"), false);
   setLimits(lo.kind === "server" ? lo.limits : null);
   fillForm({ provider_kind: "database", display_name: "", entra_allowed_tenant_ids: [], mfa_required: true, allow_db_fallback: false, name: "" });
   await loadCreateClients();
@@ -801,20 +828,15 @@ $("btn-enable-create").addEventListener("click", async () => {
   if (!ackClearsAttempt(pendingGet(key), shownAttemptId)) { showStaleAttempt(); return; }
   const lr = await api("GET", `/orgs/login-config/limits?partner_id=${encodeURIComponent(st.route.partnerId)}`, { timeoutMs: getTimeout() });
   const lo = limitsOutcome(lr);
-  // SSE2 I6 residual: Enable after a limits 404 must not open create (same gate as openCreateForm).
+  // SSE2 I6 / R4C-M1: Enable uses the same limits gate as openCreateForm.
   if (limitsBlocksCreate(lr, lo)) {
-    if (lo.kind === "error401") {
-      show($("banner-loading"), false);
-      showReadError(lr, "error401");
-      body.dataset.state = "error";
-    } else {
-      showLimitsLoadError(lr);
-    }
+    handleLimitsBlock(lr, lo);
     return;
   }
   if (!clearMatchingAttempt(key)) return; // DEC144-ENABLE-CLEAR
   show($("create-recovery"), false);
   show($("limits-retry-row"), false);
+  hideErrors();
   setLimits(lo.kind === "server" ? lo.limits : null);
   fillForm({ provider_kind: "database", display_name: "", entra_allowed_tenant_ids: [], mfa_required: true, allow_db_fallback: false, name: "" });
   await loadCreateClients();
