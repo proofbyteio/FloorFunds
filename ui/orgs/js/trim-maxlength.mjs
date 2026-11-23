@@ -26,12 +26,29 @@ export function bindTrimBeforeMaxlength(el, mode = "collapse") {
     const normalized = normalizePasteClip(clip, mode);
     const start = el.selectionStart ?? el.value.length;
     const end = el.selectionEnd ?? el.value.length;
-    const next = `${el.value.slice(0, start)}${normalized}${el.value.slice(end)}`.slice(0, max);
+    // r4-F5 / r4-I01 / r4-I4: truncate by Unicode scalars, never mid-UTF-16 surrogate.
+    const merged = `${el.value.slice(0, start)}${normalized}${el.value.slice(end)}`;
+    const next = truncateToMaxScalars(merged, max);
     el.value = next;
     const caret = Math.min(start + normalized.length, next.length);
     try { el.setSelectionRange(caret, caret); } catch { /* ignore */ }
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
+}
+
+/** Truncate so UTF-16 length ≤ max without splitting a surrogate pair. */
+export function truncateToMaxScalars(text, max) {
+  const s = String(text ?? "");
+  if (!Number.isFinite(max) || max < 0 || s.length <= max) return s;
+  let out = "";
+  let units = 0;
+  for (const ch of s) {
+    const u = ch.length; // 1 BMP, 2 for astral (surrogate pair as one for-of char)
+    if (units + u > max) break;
+    out += ch;
+    units += u;
+  }
+  return out;
 }
 
 /** @param {string} clip @param {"collapse"|"trim"|"phone"|"postal"} mode */
