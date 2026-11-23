@@ -105,8 +105,14 @@ async function proxy(req, res, target, body, extra) {
 function secretPath() {
   if (process.env.ADMIN_DEV_SHELL_SECRET_PATH) return process.env.ADMIN_DEV_SHELL_SECRET_PATH;
   // Match Login.StandIn Clients.DevShell: <temp>/ff-db/admin-dev-shell.secret (Unix /tmp, Windows %TEMP%).
+  // r4-SA-I8: warn when using the shared default (set ADMIN_DEV_SHELL_SECRET_PATH for isolation).
   const temp = process.platform === "win32" ? (process.env.TEMP || process.env.TMP || ".") : "/tmp";
-  return path.join(temp, "ff-db", "admin-dev-shell.secret");
+  const shared = path.join(temp, "ff-db", "admin-dev-shell.secret");
+  if (!secretPath._warnedDefault) {
+    secretPath._warnedDefault = true;
+    console.error("admin-dev-shell: using shared default secret path; set ADMIN_DEV_SHELL_SECRET_PATH for an isolated file");
+  }
+  return shared;
 }
 
 async function exchange(code, verifier) {
