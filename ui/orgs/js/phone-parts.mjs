@@ -86,3 +86,11 @@ export function fillPhoneFields(phoneCcEl, phoneEl, stored) {
   if (phoneCcEl) phoneCcEl.value = parts.cc;
   if (phoneEl) phoneEl.value = parts.national;
 }
+
+/** If national starts with +, move the E.164 into the code + national boxes. */
+export function absorbLeadingPlusFromNational(phoneCcEl, phoneEl) {
+  if (!phoneEl) return;
+  const raw = String(phoneEl.value ?? "").trim();
+  if (!raw.startsWith("+")) return;
+  fillPhoneFields(phoneCcEl, phoneEl, raw);
+}

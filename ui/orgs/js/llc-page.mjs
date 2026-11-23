@@ -4,7 +4,7 @@ import { parseRoute, viewerKind, createKind, isDowngrade, buildWrite, buildCreat
   changeDetails, fieldTarget, ifMatchFrom, limitsFrom, limitsOrFallback, partnerMfaState, PARTNER_MFA_OFF_HINT, errIdFor, limitsTimeout,
   limitsOutcome, locationOutcome, writeOutcome, historyOutcome, ackClearsAttempt, createAckAuthority, classifyCreateGuard, CREATE_GUARD_UNREAD } from "./llc-core.mjs";
 import { TOP_LEVEL, FETCH_COPY, FIELD, requestIdText, reasonLengthCopy, reasonHintFallback, REASON_LENGTH_FALLBACK } from "./error-copy.mjs";
-import { fillPhoneFields, joinPhoneParts } from "./phone-parts.mjs";
+import { fillPhoneFields, joinPhoneParts, isAcceptedCallingCode, absorbLeadingPlusFromNational } from "./phone-parts.mjs";
 import { bindTrimBeforeMaxlength } from "./trim-maxlength.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -108,7 +108,8 @@ function setFieldError(id, msg) {
   const errId = errIdFor(id);
   const input = $(id), err = $(errId);
   if (!err) return false;
-  text(err, err.textContent ? err.textContent + " " + msg : msg);
+  // Nit: replace, do not append — Copy / phone-cc keystrokes must not double the same line.
+  text(err, msg);
   show(err, true);
   if (input) {
     input.setAttribute("aria-invalid", "true");
@@ -338,6 +339,16 @@ $("form").addEventListener("submit", async (e) => {
       // DEC-361: street/city/region/postal from the editable boxes (prefilled from client).
       // Phone, email, time zone from the form only — never auto-copied (DEC-352 Q4 / DEC-145).
       const country = ($("create-country")?.value || clientRes.body.address?.country || "").trim();
+      // r4b-B3: do not rewrite non-+1 codes — field-error and stop.
+      const ccRaw = $("create-phone-cc")?.value || "+1";
+      if (!isAcceptedCallingCode(ccRaw)) {
+        const errField = $("create-phone-cc-err") ? "create-phone-cc" : "create-phone";
+        $("create-phone-cc")?.setAttribute("aria-invalid", "true");
+        setFieldError(errField, "Use +1 for US or Canada numbers.");
+        showError("validation_failed", null, "validation_failed");
+        return;
+      }
+      absorbLeadingPlusFromNational($("create-phone-cc"), $("create-phone"));
       const address = {
         address_line_1: ($("create-line1")?.value || "").trim(),
         address_line_2: ($("create-line2")?.value || "").trim(),
@@ -477,12 +488,18 @@ async function loadCreateClients() {
   if (pageFailed) {
     const partial = items.length > 0;
     const copyKey = partial ? "clients_partial" : "clients_unavailable";
-    const msg = (FETCH_COPY[copyKey] ?? FETCH_COPY.clients_unavailable).title;
+    // Nit: banner/title may say "Try again"; the line under the field must not double it when the button is present.
+    const msg = partial
+      ? (FETCH_COPY.clients_partial?.title || "Couldn't load all clients. The list may be incomplete.")
+      : "Couldn't load clients.";
     setFieldError("client-id", msg);
     if (loadErr) {
       show(loadErr, true);
-      if (retryBtn) loadErr.replaceChildren(document.createTextNode(msg + " "), retryBtn);
-      else text(loadErr, msg);
+      if (retryBtn) {
+        loadErr.replaceChildren(document.createTextNode(msg + " "), retryBtn);
+      } else {
+        text(loadErr, msg + " Try again.");
+      }
     }
     showError(copyKey, null, copyKey);
   } else {
@@ -622,6 +639,7 @@ async function onCreateClientChange() {
   const clientRes = await api("GET", `/orgs/clients/${encodeURIComponent(clientId)}`, { timeoutMs: getTimeout() });
   if (clientRes.status !== 200 || !clientRes.body?.address) {
     const c = FETCH_COPY.client_detail_unavailable;
+    clearFieldError("client-id");
     setFieldError("client-id", c.title);
     showError("client_detail_unavailable", clientRes.requestId, "client_detail_unavailable");
     return;
@@ -643,6 +661,7 @@ async function copyContactFromClient() {
     : await api("GET", `/orgs/clients/${encodeURIComponent(clientId)}`, { timeoutMs: getTimeout() });
   if (clientRes.status !== 200 || !clientRes.body?.address) {
     const c = FETCH_COPY.client_detail_unavailable;
+    clearFieldError("client-id");
     setFieldError("client-id", c.title);
     showError("client_detail_unavailable", clientRes.requestId, "client_detail_unavailable");
     return;
@@ -684,7 +703,13 @@ async function openCreateForm() {
   st.locked = false;
   const lr = await api("GET", `/orgs/login-config/limits?partner_id=${encodeURIComponent(st.route.partnerId)}`, { timeoutMs: getTimeout() });
   const lo = limitsOutcome(lr);
-  if (lo.kind === "error" || lo.kind === "error401") { show($("banner-loading"), false); showReadError(lr, lo.kind); body.dataset.state = "error"; return; }
+  // r4b-SSE2-I6: a 404 (or other error) on limits must not open the create form silently.
+  if (lo.kind === "error" || lo.kind === "error401" || lr.status === 404) {
+    show($("banner-loading"), false);
+    showReadError(lr, lo.kind === "error401" ? "error401" : "error");
+    body.dataset.state = "error";
+    return;
+  }
   setLimits(lo.kind === "server" ? lo.limits : null);
   fillForm({ provider_kind: "database", display_name: "", entra_allowed_tenant_ids: [], mfa_required: true, allow_db_fallback: false, name: "" });
   await loadCreateClients();
@@ -737,6 +762,14 @@ bindTrimBeforeMaxlength($("create-postal"), "postal");
 bindTrimBeforeMaxlength($("create-phone-cc"), "phone");
 bindTrimBeforeMaxlength($("create-phone"), "phone");
 bindTrimBeforeMaxlength($("create-email"), "trim");
+// r4b-B5: '+' typed/pasted into the national box routes through the code box.
+const createPhoneNational = $("create-phone");
+if (createPhoneNational) {
+  createPhoneNational.addEventListener("input", () => absorbLeadingPlusFromNational($("create-phone-cc"), createPhoneNational));
+  createPhoneNational.addEventListener("paste", () => {
+    requestAnimationFrame(() => absorbLeadingPlusFromNational($("create-phone-cc"), createPhoneNational));
+  });
+}
 function phoneCcErrorField() { return $("create-phone-cc-err") ? "create-phone-cc" : "create-phone"; }
 const createPhoneCc = $("create-phone-cc");
 if (createPhoneCc) {
@@ -747,9 +780,10 @@ if (createPhoneCc) {
       if (ch === "+") { if (!next.includes("+")) next += "+"; }
       else if (ch >= "0" && ch <= "9") next += ch;
     }
-    const structuralBad = next.length > 0 && !/^\+\d*$/.test(next);
-    const invalid = raw !== next || structuralBad || next === "+";
     if (next !== raw) createPhoneCc.value = next;
+    // Nit: after cleaning to a valid code like +44, clear the marker — do not keep
+    // aria-invalid just because characters were stripped on this keystroke.
+    const invalid = next === "+" || (next.length > 0 && !/^\+\d+$/.test(next));
     const errField = phoneCcErrorField();
     if (invalid) {
       createPhoneCc.setAttribute("aria-invalid", "true");

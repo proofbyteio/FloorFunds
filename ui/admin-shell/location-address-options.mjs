@@ -80,16 +80,24 @@ export function splitPhoneParts(stored) {
  * @param {string} cc
  * @param {string} national
  */
+/** True when the calling-code box is +1 (US/CA). Never rewrite other codes. */
+export function isAcceptedCallingCode(cc) {
+  let ccNorm = String(cc ?? "").trim().replace(/\s+/g, "") || "+1";
+  if (!ccNorm.startsWith("+")) ccNorm = `+${ccNorm.replace(/^\++/, "")}`;
+  return ccNorm === "+1";
+}
+
 export function joinPhoneParts(cc, national) {
   const natRaw = String(national ?? "").trim();
   if (!natRaw) return "";
-  if (natRaw.startsWith("+")) return natRaw.replace(/\s+/g, "");
+  // r4b-B3 / B5: never let a national that starts with "+" bypass the country-code box;
+  // never silently rewrite a non-+1 code to +1.
   let ccNorm = String(cc ?? "").trim() || "+1";
   ccNorm = ccNorm.replace(/\s+/g, "");
   if (!ccNorm.startsWith("+")) ccNorm = `+${ccNorm.replace(/^\++/, "")}`;
   let natDigits = "";
   for (const ch of natRaw) {
-    if (/\s/.test(ch) || ch === "-" || ch === "." || ch === "(" || ch === ")") continue;
+    if (/\s/.test(ch) || ch === "-" || ch === "." || ch === "(" || ch === ")" || ch === "+") continue;
     natDigits += ch;
   }
   if (!natDigits) return "";
@@ -97,6 +105,16 @@ export function joinPhoneParts(cc, national) {
     natDigits = natDigits.slice(1);
   }
   return `${ccNorm}${natDigits}`;
+}
+
+/** If national starts with +, move the E.164 into the code + national boxes. */
+export function absorbLeadingPlusFromNational(phoneCcEl, phoneEl) {
+  if (!phoneEl) return;
+  const raw = String(phoneEl.value ?? "").trim();
+  if (!raw.startsWith("+")) return;
+  const parts = splitPhoneParts(raw);
+  if (phoneCcEl) phoneCcEl.value = parts.cc;
+  phoneEl.value = parts.national;
 }
 
 /**
@@ -160,12 +178,23 @@ export function bindTrimBeforeMaxlength(el, mode = "collapse") {
     const normalized = normalizePasteClip(clip, mode);
     const start = el.selectionStart ?? el.value.length;
     const end = el.selectionEnd ?? el.value.length;
-    const next = `${el.value.slice(0, start)}${normalized}${el.value.slice(end)}`.slice(0, max);
+    // r4b-B5 / F5 / PO I-01 / SA I4: truncate by Unicode scalars, never mid-surrogate.
+    const merged = `${el.value.slice(0, start)}${normalized}${el.value.slice(end)}`;
+    const next = truncateToMaxScalars(merged, max);
     el.value = next;
     const caret = Math.min(start + normalized.length, next.length);
     try { el.setSelectionRange(caret, caret); } catch { /* ignore */ }
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
+}
+
+/** Truncate to at most `max` Unicode scalars (matches server Runes); never mid-surrogate. */
+export function truncateToMaxScalars(text, max) {
+  const s = String(text ?? "");
+  if (!Number.isFinite(max) || max < 0) return s;
+  const chars = [...s];
+  if (chars.length <= max) return s;
+  return chars.slice(0, max).join("");
 }
 
 /**
