@@ -443,7 +443,8 @@ async function loadCreateClients() {
   blank.value = "";
   blank.textContent = "Select a client";
   sel.append(blank);
-  // Page through GET /orgs/clients (API page_size 10) so every active client is listed (DEC-346 r2 Q3).
+  // DEC-391(a): page through GET /orgs/clients status=active so every active client is listed
+  // and inactive clients never appear in the create picker (API page_size 10).
   const items = [];
   let page = 1;
   let total = Infinity;
@@ -454,7 +455,10 @@ async function loadCreateClients() {
       pageFailed = true;
       break;
     }
-    items.push(...r.body.items);
+    for (const row of r.body.items) {
+      if (row && row.status && row.status !== "active") continue;
+      items.push(row);
+    }
     total = Number.isFinite(Number(r.body.total)) ? Number(r.body.total) : items.length;
     if (r.body.items.length === 0) break;
     page += 1;

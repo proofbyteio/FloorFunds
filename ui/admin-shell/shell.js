@@ -473,23 +473,37 @@ export async function showCreate(state, editId) {
       client.disabled = true;
       return [];
     }
-    const rows = (await fetchAllOrgRows(api, "clients", { status: "active" }))
-      .filter((row) => !partnerId || row.partner_id === partnerId);
-    // Prefer scoped API when partner_id filter is supported (still works with list page shape).
-    const clientsRes = await api(
-      "/api/orgs/clients?partner_id=" + encodeURIComponent(partnerId) + "&status=active&page=1&sort=name&dir=asc",
-    );
-    const fromApi = clientsRes.status === 200
-      ? (clientsRes.body?.items ?? clientsRes.body?.clients ?? rows)
-      : rows;
-    // If page_size capped results, fall back to full fetch filtered by partner.
-    const list = fromApi.length >= 10
-      ? rows
-      : fromApi;
+    // DEC-391(a): create-location picker lists ACTIVE clients only; page every active row
+    // (API page_size is 10). Never offer inactive clients in the create picker.
+    const list = [];
+    let page = 1;
+    let total = Infinity;
+    while (list.length < total && page <= 1000) {
+      const clientsRes = await api(
+        "/api/orgs/clients?partner_id=" + encodeURIComponent(partnerId)
+          + "&status=active&page=" + page + "&sort=name&dir=asc",
+      );
+      if (clientsRes.status !== 200) break;
+      const items = clientsRes.body?.items ?? clientsRes.body?.clients ?? [];
+      if (!Array.isArray(items)) break;
+      for (const row of items) {
+        if (row && row.status && row.status !== "active") continue;
+        list.push(row);
+      }
+      total = Number.isFinite(Number(clientsRes.body?.total))
+        ? Number(clientsRes.body.total)
+        : list.length;
+      if (items.length === 0) break;
+      page += 1;
+    }
+    // selectedClientId only when it is in the active list (create never injects inactive).
+    const selected = selectedClientId && list.some((r) => r.client_id === selectedClientId)
+      ? selectedClientId
+      : "";
     fillSelect(client, list.map((row) => ({
       code: row.client_id,
       label: row.name,
-    })), { blankLabel: "Select a client", selected: selectedClientId || "" });
+    })), { blankLabel: "Select a client", selected });
     client.disabled = false;
     return list;
   }
