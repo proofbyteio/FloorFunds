@@ -366,7 +366,6 @@ select.field__input {
 }
 .partner-form .field .phone input[type="text"],
 .partner-form .field .phone input[type="tel"],
-.partner-form .field .phone input.phone-cc,
 .partner-form .field .phone input.field__input,
 .partner-form .phone input {
   height: 44px;
@@ -374,10 +373,10 @@ select.field__input {
   border: 0 !important;
   border-radius: 0 !important;
   background-color: transparent;
-  width: auto;
   box-sizing: border-box;
 }
-/* DEC-367: editable calling-code box (was a +1-only select). */
+/* DEC-367: calling-code ~68px; do not let F7 height rules set width:auto (HTML size=20 → ~238px). */
+.partner-form .field .phone input.phone-cc,
 .partner-form .phone input.phone-cc {
   width: 68px;
   flex: 0 0 68px;
@@ -385,8 +384,10 @@ select.field__input {
   font-weight: 500;
   box-shadow: inset -1px 0 0 var(--border-control, var(--color-input-border));
 }
+.partner-form .field .phone input:not(.phone-cc),
 .partner-form .phone input:not(.phone-cc) {
   flex: 1 1 auto;
+  width: auto;
   min-width: 0;
   padding: 0 12px;
 }
@@ -714,7 +715,6 @@ select.field__input {
 }
 .client-form .field .phone input[type="text"],
 .client-form .field .phone input[type="tel"],
-.client-form .field .phone input.phone-cc,
 .client-form .field .phone input.field__input,
 .client-form .phone input {
   height: 44px;
@@ -722,10 +722,10 @@ select.field__input {
   border: 0 !important;
   border-radius: 0 !important;
   background-color: transparent;
-  width: auto;
   box-sizing: border-box;
 }
-/* DEC-367: editable calling-code box (was a +1-only select). */
+/* DEC-367: calling-code ~68px; do not let F7 height rules set width:auto (HTML size=20 → ~238px). */
+.client-form .field .phone input.phone-cc,
 .client-form .phone input.phone-cc {
   width: 68px;
   flex: 0 0 68px;
@@ -733,8 +733,10 @@ select.field__input {
   font-weight: 500;
   box-shadow: inset -1px 0 0 var(--border-control, var(--color-input-border));
 }
+.client-form .field .phone input:not(.phone-cc),
 .client-form .phone input:not(.phone-cc) {
   flex: 1 1 auto;
+  width: auto;
   min-width: 0;
   padding: 0 12px;
 }
@@ -1062,7 +1064,6 @@ select.field__input {
 }
 .location-form .field .phone input[type="text"],
 .location-form .field .phone input[type="tel"],
-.location-form .field .phone input.phone-cc,
 .location-form .field .phone input.field__input,
 .location-form .phone input {
   height: 44px;
@@ -1070,10 +1071,10 @@ select.field__input {
   border: 0 !important;
   border-radius: 0 !important;
   background-color: transparent;
-  width: auto;
   box-sizing: border-box;
 }
-/* DEC-367: editable calling-code box (was a +1-only select). */
+/* DEC-367: calling-code ~68px; do not let F7 height rules set width:auto (HTML size=20 → ~238px). */
+.location-form .field .phone input.phone-cc,
 .location-form .phone input.phone-cc {
   width: 68px;
   flex: 0 0 68px;
@@ -1081,8 +1082,10 @@ select.field__input {
   font-weight: 500;
   box-shadow: inset -1px 0 0 var(--border-control, var(--color-input-border));
 }
+.location-form .field .phone input:not(.phone-cc),
 .location-form .phone input:not(.phone-cc) {
   flex: 1 1 auto;
+  width: auto;
   min-width: 0;
   padding: 0 12px;
 }
