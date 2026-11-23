@@ -157,7 +157,8 @@ body.notes-hidden .tag, body.notes-hidden .annot { display: none !important; }
   border-width: 2px;
 }
 .field__error { display: flex; gap: .35rem; color: var(--color-danger); font-size: var(--font-size-sm); margin-top: var(--space-1); }
-.field__error::before { content: "⚠"; } /* icon + text, never colour alone */
+/* UX N16: empty alt so screen readers do not say "warning sign" before every error. */
+.field__error::before { content: "⚠" / ""; } /* icon + text, never colour alone */
 .field__hint { color: var(--color-text-muted); font-size: var(--font-size-xs); margin-top: var(--space-1); }
 .field__row { display: flex; justify-content: space-between; align-items: baseline; }
 
@@ -193,8 +194,11 @@ body.notes-hidden .tag, body.notes-hidden .annot { display: none !important; }
           margin-bottom: var(--space-4); font-size: var(--font-size-sm); }
 .banner__icon { flex: none; font-weight: 700; }
 .banner__title { font-weight: var(--font-weight-semibold); display: block; }
-.banner--error   { background: var(--color-danger-soft); border-color: var(--color-danger); }
+/* UX F2: dark text on the soft red banner (was inheriting --foreground ≈ 1.07:1). */
+.banner--error   { background: var(--color-danger-soft); border-color: var(--color-danger); color: var(--error-banner-text); }
 .banner--error .banner__icon { color: var(--color-danger); }
+.banner--error .banner__title,
+.banner--error p { color: var(--error-banner-text); }
 .banner--info    { background: var(--color-info-soft); border-color: var(--color-info); }
 .banner--info .banner__icon { color: var(--color-info); }
 .banner--warning { background: var(--color-warning-soft); border-color: var(--warning-banner-text); }
