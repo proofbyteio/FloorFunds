@@ -6,16 +6,8 @@
 // with enforceExistingPartner in server.mjs.
 import { applyProductName, productNameFromConfig } from "./branding.mjs";
 import {
-  DEFAULT_COUNTRY,
-  FIELD_LIMITS,
   fillPhoneFields,
   joinPhoneParts,
-  loadCountries,
-  loadPostalRule,
-  loadRegions,
-  loadTimeZones,
-  normalizePostal,
-  postalMaxLength,
 } from "./location-address-options.mjs";
 import {
   addressFieldErrors,
@@ -382,138 +374,6 @@ function fillSelect(select, options, { blankLabel = "Select…", selected = "" }
     select.append(o);
   }
   if (selected) select.value = selected;
-}
-
-/** Shared US/CA address block for Create location and Create client. */
-export async function appendNorthAmericaAddressFields(form, address) {
-  function textField(label, fieldName, required, opts = {}) {
-    const input = document.createElement("input");
-    input.className = "field__input";
-    input.name = fieldName;
-    if (required) input.required = true;
-    if (opts.type) input.type = opts.type;
-    if (opts.maxLength) input.maxLength = opts.maxLength;
-    if (opts.autocomplete) input.autocomplete = opts.autocomplete;
-    if (opts.inputMode) input.inputMode = opts.inputMode;
-    if (opts.placeholder) input.placeholder = opts.placeholder;
-    const field = h("label");
-    field.className = "field";
-    field.append(h("span", label), input);
-    field.querySelector("span").className = "field__label";
-    address[fieldName] = input;
-    return field;
-  }
-  function selectField(label, fieldName, required) {
-    const select = document.createElement("select");
-    select.className = "field__input";
-    select.name = fieldName;
-    if (required) select.required = true;
-    const field = h("label");
-    field.className = "field";
-    field.append(h("span", label), select);
-    field.querySelector("span").className = "field__label";
-    address[fieldName] = select;
-    return field;
-  }
-  const countryField = selectField("Country *", "country", true);
-  const regionField = selectField("State / province *", "region", true);
-  const zoneField = selectField("Time zone *", "time_zone", true);
-  for (const field of [
-    textField("Address line 1 *", "address_line_1", true),
-    textField("Address line 2 (optional)", "address_line_2", false),
-    textField("City *", "city", true),
-    countryField,
-    regionField,
-    textField("ZIP / postal code *", "postal_code", true, {
-      autocomplete: "postal-code",
-      maxLength: postalMaxLength(DEFAULT_COUNTRY),
-      placeholder: "12345 or 12345-6789",
-    }),
-  ]) form.append(field);
-
-  // Phone: country-code picker (US/CA, both +1) + national input. Server is authoritative.
-  const phoneCountry = document.createElement("select");
-  phoneCountry.className = "field__input";
-  phoneCountry.name = "phone_country";
-  phoneCountry.required = true;
-  fillSelect(phoneCountry, [
-    { code: "US", label: "+1 United States (US)" },
-    { code: "CA", label: "+1 Canada (CA)" },
-  ], { blankLabel: "", selected: DEFAULT_COUNTRY });
-  const phoneCountryField = h("label");
-  phoneCountryField.className = "field";
-  phoneCountryField.append(h("span", "Phone country *"), phoneCountry);
-  phoneCountryField.querySelector("span").className = "field__label";
-  address.phone_country = phoneCountry;
-  form.append(phoneCountryField);
-  form.append(textField("Primary contact phone *", "phone", true, {
-    type: "tel",
-    autocomplete: "tel",
-    inputMode: "tel",
-    maxLength: FIELD_LIMITS.phone,
-    placeholder: "702 555 0100",
-  }));
-  form.append(textField("Primary contact email (optional)", "email", false, {
-    type: "email",
-    autocomplete: "email",
-    maxLength: FIELD_LIMITS.email,
-    placeholder: "name@example.com",
-  }));
-  form.append(zoneField);
-
-  // DEC-258/260: dropdowns from GET /api/lookups/* (not hard-coded lists).
-  const countries = await loadCountries(api);
-  fillSelect(address.country, countries, { blankLabel: "Select a country…", selected: DEFAULT_COUNTRY });
-  address._postalRule = null;
-  async function applyCountry(opts = {}) {
-    const { clearDependent = false } = opts;
-    const code = address.country.value;
-    address.region.disabled = !code;
-    address.time_zone.disabled = !code;
-    address.postal_code.disabled = !code;
-    if (!code) {
-      fillSelect(address.region, [], { blankLabel: "Select a state or province…" });
-      fillSelect(address.time_zone, [], { blankLabel: "Select a time zone…" });
-      address.region.value = "";
-      address.time_zone.value = "";
-      address.postal_code.value = "";
-      address._postalRule = null;
-      return;
-    }
-    const [regions, zones, rule] = await Promise.all([
-      loadRegions(api, code),
-      loadTimeZones(api, code),
-      loadPostalRule(api, code),
-    ]);
-    address._postalRule = rule;
-    fillSelect(address.region, regions, { blankLabel: "Select a state or province…" });
-    fillSelect(address.time_zone, zones, { blankLabel: "Select a time zone…" });
-    address.region.required = true;
-    address.time_zone.required = true;
-    address.postal_code.required = true;
-    address.postal_code.maxLength = postalMaxLength(code, rule);
-    address.postal_code.placeholder = code === "CA" ? "A1A 1A1" : "12345 or 12345-6789";
-    if (clearDependent) {
-      // Rules L13 / mock: changing country clears region, postal and tz. Do not re-normalize the old postal.
-      address.region.value = "";
-      address.time_zone.value = "";
-      address.postal_code.value = "";
-    } else {
-      // F1: normalize without truncating (CA formats only when exactly 6 alphanumerics).
-      address.postal_code.value = normalizePostal(code, address.postal_code.value, rule);
-    }
-    // Phone region follows address country when US/CA (picker default +1).
-    if (address.phone_country && (code === "US" || code === "CA")) address.phone_country.value = code;
-  }
-  address._applyCountry = applyCountry;
-  address.country.addEventListener("change", () => { void applyCountry({ clearDependent: true }); });
-  address.postal_code.addEventListener("blur", () => {
-    const code = address.country.value;
-    if (!code) return;
-    // F1: write-back formats CA only when exactly 6 chars; never slices extras away.
-    address.postal_code.value = normalizePostal(code, address.postal_code.value, address._postalRule);
-  });
-  await applyCountry();
 }
 
 export function addressPayload(address) {

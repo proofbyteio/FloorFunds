@@ -1,4 +1,4 @@
-// Partner create/edit fields (DEC-268). Client and Location keep appendNorthAmericaAddressFields.
+// Partner create/edit fields (DEC-268). Client and Location use their own form modules.
 import {
   FIELD_LIMITS,
   PHONE_HINT,
