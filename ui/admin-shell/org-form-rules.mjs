@@ -1,5 +1,5 @@
 // Client-side mirrors of OrgFormValidation (server is authoritative). Exact owner sentences only.
-import { joinPhoneParts, isAcceptedCallingCode } from "./location-address-options.mjs";
+import { joinPhoneParts, isAcceptedCallingCode, absorbLeadingPlusFromNational } from "./location-address-options.mjs";
 
 export function normalizeText(value) {
   // F4: match server OrgFormValidation.Normalize — trim, NFC, collapse whitespace.
@@ -128,6 +128,9 @@ export function addressFieldErrors(address) {
   push("country", countryError(country));
   push("region", regionError(address.region.value, country));
   push("postal_code", postalError(address.postal_code.value, country, address._postalRule));
+  // r4c-fix N1: absorb autofill / programmatic "+44…" in the national box before the +1 gate
+  // (same as llc submit with { force: true }; input/paste alone miss values with no input event).
+  absorbLeadingPlusFromNational(address.phoneCc, address.phone, { force: true });
   // r4b-B3: non-+1 calling code → field error on the code box; do not rewrite or submit.
   const ccVal = address.phoneCc?.value || "+1";
   if (!isAcceptedCallingCode(ccVal)) {

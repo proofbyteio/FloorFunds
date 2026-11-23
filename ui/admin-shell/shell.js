@@ -8,6 +8,7 @@ import { applyProductName, productNameFromConfig } from "./branding.mjs";
 import {
   fillPhoneFields,
   joinPhoneParts,
+  absorbLeadingPlusFromNational,
 } from "./location-address-options.mjs";
 import {
   addressFieldErrors,
@@ -378,6 +379,8 @@ function fillSelect(select, options, { blankLabel = "Select…", selected = "" }
 
 export function addressPayload(address) {
   const postal = address.postal_code.disabled ? "" : address.postal_code.value.trim();
+  // r4c-fix N1: absorb autofill "+44…" before join (create and edit; no input event).
+  absorbLeadingPlusFromNational(address.phoneCc, address.phone, { force: true });
   // DEC-369: UI joins cc + national into one E.164 string; no API/DB change for DEC-359.
   const phone = joinPhoneParts(address.phoneCc?.value || "+1", address.phone.value);
   return {
