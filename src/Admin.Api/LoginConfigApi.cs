@@ -1726,13 +1726,11 @@ public sealed class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource db, Ses
             await DenyAsync(who, "forbidden_scope", partnerId, null, ["client_id"]);
             throw Err(404, "not_found");
         }
-        // DEC-370 / DEC-391(b): refuse creating an active location under an inactive client.
-        // Field error on client_id so the create form can show it (not 409 ancestor_inactive).
-        // DEC-391(c) PM reading, TO CONFIRM: keep this check on create only (excludeLocationId
-        // null). Edit/rename of an existing active location whose client later went inactive
-        // must still succeed — do not apply the refuse when excludeLocationId is set.
-        if (excludeLocationId is null
-            && client is not null
+        // DEC-370 / DEC-418: refuse create and edit when the client is inactive.
+        // Field error on client_id so the form can show it (not 409 ancestor_inactive).
+        // DEC-418: also runs when excludeLocationId is set (PutOrgLocationAsync).
+        // Put login-config does not change org parent — leave it; DEC-418 is location org edit.
+        if (client is not null
             && !string.Equals(client.Value.Status, "active", StringComparison.Ordinal))
             errs.Add(new("client_id", "Select an active client."));
 

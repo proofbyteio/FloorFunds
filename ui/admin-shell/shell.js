@@ -26,6 +26,7 @@ import {
   PA_LOCATION_ROLE_HINT,
   SELECT_A_CLIENT,
   SELECT_A_PARTNER,
+  SELECT_AN_ACTIVE_CLIENT,
 } from "./dec241-defaults.mjs";
 import { fetchAllOrgRows, showOrgList } from "./org-list.mjs";
 import { resolveMyOrgId, showOrgDetail } from "./org-detail.mjs";
@@ -655,6 +656,9 @@ export async function showCreate(state, editId) {
   }
   pull.addEventListener("click", () => { void fillAddressFromClient(client.value); });
 
+  // DEC-418: when editing, block save if the loaded client's status is not active.
+  let editClientInactive = false;
+
   if (editing) {
     const got = await api("/api/orgs/locations/" + editId);
     if (got.status !== 200) {
@@ -670,10 +674,14 @@ export async function showCreate(state, editId) {
     lead.textContent = got.body.name || "";
     if (!lead.isConnected) pageHead.append(lead);
     // Resolve partner from client when API returns client_id.
+    // DEC-418: always GET the client so inactive status is known on edit.
     let partnerId = got.body.partner_id || "";
-    if (got.body.client_id && !partnerId) {
+    if (got.body.client_id) {
       const cGot = await api("/api/orgs/clients/" + got.body.client_id);
-      if (cGot.status === 200) partnerId = cGot.body.partner_id || "";
+      if (cGot.status === 200) {
+        if (!partnerId) partnerId = cGot.body.partner_id || "";
+        if (cGot.body.status !== "active") editClientInactive = true;
+      }
     }
     if (partnerId) {
       // Ensure option exists even if not in active page.
@@ -729,6 +737,10 @@ export async function showCreate(state, editId) {
       { label: got.body.name || "Location", href: `#/locations/${editId}` },
       { label: "Edit" },
     ]);
+    if (editClientInactive) {
+      renderLocationErrors(form, [{ field: "client_id", code: SELECT_AN_ACTIVE_CLIENT }]);
+      submit.disabled = true;
+    }
   }
 
   form.addEventListener("submit", async (ev) => {
@@ -737,6 +749,10 @@ export async function showCreate(state, editId) {
     const fields = [];
     if (!partner.value) fields.push({ field: "partner_id", code: SELECT_A_PARTNER });
     if (!client.value) fields.push({ field: "client_id", code: SELECT_A_CLIENT });
+    // DEC-418: editing under an inactive client — same server sentence, no PUT.
+    if (editing && editClientInactive) {
+      fields.push({ field: "client_id", code: SELECT_AN_ACTIVE_CLIENT });
+    }
     const nameMsg = locationNameClientError(name.value);
     if (nameMsg) fields.push({ field: "name", code: nameMsg });
     for (const f of addressFieldErrors(address)) fields.push(f);
