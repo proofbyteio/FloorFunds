@@ -636,9 +636,15 @@ async function copyContactFromClient() {
   // UX F6: never blank a typed email when the client has none.
   if ($("create-email") && a.email) $("create-email").value = a.email;
   if ($("create-tz") && a.time_zone) $("create-tz").value = a.time_zone;
-  // UX F9: announce Copy for screen-reader users.
+  // UX F9 / DEC-392: announce Copy every press, including a repeat with the same text.
   const status = $("copy-client-status");
-  if (status) text(status, "Copied phone, email, and time zone from the client.");
+  if (status) {
+    text(status, "");
+    // Clear then set so aria-live re-announces an identical message.
+    requestAnimationFrame(() => {
+      text(status, "Copied phone, email, and time zone from the client.");
+    });
+  }
 }
 
 async function openCreateForm() {
