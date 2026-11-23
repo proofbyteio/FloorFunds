@@ -44,7 +44,22 @@ function el(tag) {
       else this.children.splice(at, 0, node);
     },
     replaceChildren(...xs) { this.children = xs.flat(); this.options = this.children.filter((x) => x && x.tag === "option"); },
-    setAttribute() {},
+    // DEC-458: reflect name (and store attrs) so findNamed / field lookups work.
+    setAttribute(k, v) {
+      const val = v == null ? "" : String(v);
+      this._attrs = this._attrs || Object.create(null);
+      this._attrs[k] = val;
+      if (k === "name") this.name = val;
+      else if (k === "id") this.id = val;
+      else if (k === "type") this.type = val;
+      else if (k === "value") this.value = val;
+      else if (k === "class" || k === "className") this.className = val;
+      else if (k === "for" || k === "htmlFor") this.htmlFor = val;
+      else if (k === "maxlength" || k === "maxLength") this.maxLength = Number(val);
+      else if (k === "required") this.required = true;
+      else if (k === "disabled") this.disabled = true;
+    },
+    getAttribute(k) { return (this._attrs && this._attrs[k]) ?? null; },
     addEventListener(type, fn) { this.listeners[type] = fn; },
     querySelector(sel) {
       const walk = [this, ...this.children];
