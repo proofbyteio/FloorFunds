@@ -195,8 +195,9 @@
   max-width: var(--lockup-name-max-width-signin);
 }
 
-/* DEC-232 / DEC-235 placement: existing primary buttons only.
-   Do not apply to secondary, danger, inputs, banners, or the marketing header.
+/* DEC-232 / DEC-235 placement: existing primary buttons.
+   DEC-362 extends the same shrink-and-glow press to secondary buttons.
+   Do not apply to danger, inputs, banners, or the marketing header.
    Text --text-on-primary (#0a0a0a) must pass 4.5:1 on every gradient stop
    (see contrast.py: worst stop #b9893c = 6.32:1; active press uses the same stops).
    The outer .btn-primary box keeps layout size and the :focus-visible ring.
@@ -312,6 +313,40 @@
   }
   /* Intentionally do not reset --cta-glow-hover / --cta-glow-active.
      :active still applies --cta-glow-active instantly, with no transition. */
+}
+
+/* DEC-362: shrink-and-glow press on secondary buttons (Cancel, Copy from client, etc.).
+   Same duration/easing/scale gate as DEC-236 primary; softer gold glow on the pill. */
+.button--secondary,
+.btn-secondary {
+  transform-origin: center;
+  transition-property: scale, box-shadow;
+  transition-duration: var(--cta-press-duration);
+  transition-timing-function: var(--cta-press-easing);
+}
+.button--secondary:hover,
+.btn-secondary:hover {
+  box-shadow: 0 0 20px rgba(185, 137, 60, 0.35);
+}
+.button--secondary:active,
+.btn-secondary:active {
+  box-shadow: 0 0 24px rgba(185, 137, 60, 0.45);
+}
+@media not all and (min-width: 64rem) {
+  .button--secondary:active,
+  .btn-secondary:active {
+    scale: var(--cta-press-scale);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .button--secondary,
+  .btn-secondary {
+    transition: none;
+  }
+  .button--secondary:active,
+  .btn-secondary:active {
+    scale: none;
+  }
 }
 
 /* Self-hosted Inter variable fonts from the official rsms/inter release v4.1.
