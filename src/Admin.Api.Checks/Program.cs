@@ -528,7 +528,7 @@ try
     if (uiDir is not null)
     {
         var personas = new Dictionary<string, UiHost.Persona>
-        { ["sa"] = new(SA, "super"), ["pa"] = new(PA, "partner"), ["pb"] = new(PB, "partner"), ["rd"] = new(RD, "partner"), ["anon"] = new("", "partner") };
+        { ["sa"] = new(SA, "super"), ["pa"] = new(PA, "partner"), ["pb"] = new(PB, "partner"), ["rd"] = new(RD, "partner"), ["anon"] = new("", "partner"), ["ca"] = new(Token("client", U_NO), "client"), ["la"] = new(Token("location", U_NO), "location") };
         // DEC-107 [TLD 2026-11-04 16:32]: a second API with LoginConfig 50/200 behind /c50/..., so the e2e can show the page takes
         // the numbers from the API (limits in Create, the GET in Edit), not from its own code. Same DB and directory; started first
         // so FreePort skips its port for the UI host.
