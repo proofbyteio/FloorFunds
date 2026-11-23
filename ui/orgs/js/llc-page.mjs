@@ -619,7 +619,12 @@ async function onCreateClientChange() {
   const clientId = ($("client-id")?.value || "").trim();
   if (!clientId) return;
   const clientRes = await api("GET", `/orgs/clients/${encodeURIComponent(clientId)}`, { timeoutMs: getTimeout() });
-  if (clientRes.status !== 200 || !clientRes.body?.address) return;
+  if (clientRes.status !== 200 || !clientRes.body?.address) {
+    const c = FETCH_COPY.client_detail_unavailable;
+    setFieldError("client-id", c.title);
+    showError("client_detail_unavailable", clientRes.requestId, "client_detail_unavailable");
+    return;
+  }
   st.createClient = clientRes.body;
   // DEC-361: prefill editable address boxes from the selected client (DEC-360: contact still cleared).
   await fillCreateAddressFromClient(clientRes.body.address);
