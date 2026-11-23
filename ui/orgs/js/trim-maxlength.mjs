@@ -17,8 +17,22 @@ export function bindTrimBeforeMaxlength(el, mode = "collapse") {
   if (!el || !el.dataset || typeof el.addEventListener !== "function") return;
   if (el.dataset.trimMaxBound === "1") return;
   el.dataset.trimMaxBound = "1";
+  // SA I4 (typing path): HTML maxlength is UTF-16. Keep a scalar budget in
+  // data-scalar-max (defaults to the declared maxLength) and raise maxLength to
+  // 2× so astral characters can be typed up to the server Runes limit. Paste
+  // scalar counting (L3) is unchanged.
+  const declared = el.maxLength;
+  const scalarMax = Number.isFinite(declared) && declared > 0 ? declared : -1;
+  if (scalarMax > 0) {
+    el.dataset.scalarMax = String(scalarMax);
+    try { el.maxLength = scalarMax * 2; } catch { /* ignore */ }
+  }
+  const maxScalars = () => {
+    const n = Number(el.dataset.scalarMax);
+    return Number.isFinite(n) && n > 0 ? n : -1;
+  };
   el.addEventListener("paste", (e) => {
-    const max = el.maxLength;
+    const max = maxScalars();
     if (!Number.isFinite(max) || max < 0) return;
     const clip = e.clipboardData?.getData("text");
     if (clip == null) return;
@@ -33,6 +47,12 @@ export function bindTrimBeforeMaxlength(el, mode = "collapse") {
     const caret = Math.min(start + normalized.length, next.length);
     try { el.setSelectionRange(caret, caret); } catch { /* ignore */ }
     el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  el.addEventListener("input", () => {
+    const max = maxScalars();
+    if (!Number.isFinite(max) || max < 0) return;
+    const next = truncateToMaxScalars(el.value, max);
+    if (next !== el.value) el.value = next;
   });
 }
 

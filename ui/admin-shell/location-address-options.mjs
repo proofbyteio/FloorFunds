@@ -107,11 +107,22 @@ export function joinPhoneParts(cc, national) {
   return `${ccNorm}${natDigits}`;
 }
 
-/** If national starts with +, move the E.164 into the code + national boxes. */
-export function absorbLeadingPlusFromNational(phoneCcEl, phoneEl) {
+/**
+ * If national starts with +, move a complete E.164 into the code + national boxes.
+ * UX F2 / PO L1: do not mis-split incomplete typed prefixes ("+4…"); wait for an
+ * ITU match. Pass { force: true } on submit (SA N1 / SSE2 L1).
+ * @param {HTMLInputElement | null | undefined} phoneCcEl
+ * @param {HTMLInputElement | null | undefined} phoneEl
+ * @param {{ force?: boolean }} [opts]
+ */
+export function absorbLeadingPlusFromNational(phoneCcEl, phoneEl, opts = {}) {
   if (!phoneEl) return;
   const raw = String(phoneEl.value ?? "").trim();
   if (!raw.startsWith("+")) return;
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return;
+  const code = matchCallingCode(digits);
+  if (!opts.force && !code) return;
   const parts = splitPhoneParts(raw);
   if (phoneCcEl) phoneCcEl.value = parts.cc;
   phoneEl.value = parts.national;
@@ -169,8 +180,21 @@ export function bindTrimBeforeMaxlength(el, mode = "collapse") {
   if (!el || !el.dataset || typeof el.addEventListener !== "function") return;
   if (el.dataset.trimMaxBound === "1") return;
   el.dataset.trimMaxBound = "1";
+  // SA I4 (typing path): HTML maxlength is UTF-16 — keep scalar budget, raise
+  // maxLength to 2× so astral chars can be typed up to the server Runes limit.
+  // L3 (paste scalar counting) is unchanged.
+  const declared = el.maxLength;
+  const scalarMax = Number.isFinite(declared) && declared > 0 ? declared : -1;
+  if (scalarMax > 0) {
+    el.dataset.scalarMax = String(scalarMax);
+    try { el.maxLength = scalarMax * 2; } catch { /* ignore */ }
+  }
+  const maxScalars = () => {
+    const n = Number(el.dataset.scalarMax);
+    return Number.isFinite(n) && n > 0 ? n : -1;
+  };
   el.addEventListener("paste", (e) => {
-    const max = el.maxLength;
+    const max = maxScalars();
     if (!Number.isFinite(max) || max < 0) return;
     const clip = e.clipboardData?.getData("text");
     if (clip == null) return;
@@ -185,6 +209,12 @@ export function bindTrimBeforeMaxlength(el, mode = "collapse") {
     const caret = Math.min(start + normalized.length, next.length);
     try { el.setSelectionRange(caret, caret); } catch { /* ignore */ }
     el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  el.addEventListener("input", () => {
+    const max = maxScalars();
+    if (!Number.isFinite(max) || max < 0) return;
+    const next = truncateToMaxScalars(el.value, max);
+    if (next !== el.value) el.value = next;
   });
 }
 

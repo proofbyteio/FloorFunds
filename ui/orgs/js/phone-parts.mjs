@@ -87,10 +87,23 @@ export function fillPhoneFields(phoneCcEl, phoneEl, stored) {
   if (phoneEl) phoneEl.value = parts.national;
 }
 
-/** If national starts with +, move the E.164 into the code + national boxes. */
-export function absorbLeadingPlusFromNational(phoneCcEl, phoneEl) {
+/**
+ * If national starts with +, move a complete E.164 into the code + national boxes.
+ * UX F2 / PO L1: while the user is still typing ("+4…"), do not mis-split on an
+ * incomplete prefix — wait until ITU longest-prefix matches.
+ * SA N1 / SSE2 L1: pass { force: true } on submit so autofill without an input
+ * event is absorbed before the +1 gate.
+ * @param {HTMLInputElement | null | undefined} phoneCcEl
+ * @param {HTMLInputElement | null | undefined} phoneEl
+ * @param {{ force?: boolean }} [opts]
+ */
+export function absorbLeadingPlusFromNational(phoneCcEl, phoneEl, opts = {}) {
   if (!phoneEl) return;
   const raw = String(phoneEl.value ?? "").trim();
   if (!raw.startsWith("+")) return;
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return; // lone "+"
+  const code = matchCallingCode(digits);
+  if (!opts.force && !code) return; // incomplete typed prefix like "+4"
   fillPhoneFields(phoneCcEl, phoneEl, raw);
 }
