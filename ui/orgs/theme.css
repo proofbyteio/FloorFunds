@@ -122,6 +122,40 @@ body.notes-hidden .tag, body.notes-hidden .annot { display: none !important; }
 .field__input::placeholder { color: var(--placeholder); }
 .field__input[aria-invalid="true"] { border: 2px solid var(--error); }
 .field__input:disabled { background: var(--input-bg); color: var(--disabled-text); opacity: 1; }
+/* DEC-367/368: editable +1 country-code beside national phone on location sign-in create. */
+.phone {
+  display: flex;
+  align-items: stretch;
+  min-height: var(--control-height-input);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--input-bg);
+  overflow: hidden;
+  min-width: 0;
+}
+.phone .field__input {
+  border: 0;
+  border-radius: 0;
+  min-height: 100%;
+  background: transparent;
+}
+.phone .phone-cc {
+  width: 4.25rem;
+  flex: 0 0 4.25rem;
+  padding-left: .75rem;
+  padding-right: .5rem;
+  font-weight: var(--font-weight-medium);
+  box-shadow: inset -1px 0 0 var(--border-control);
+}
+.phone .field__input:not(.phone-cc) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.field[aria-invalid="true"] .phone,
+.field:has(.field__input[aria-invalid="true"]) .phone {
+  border-color: var(--error);
+  border-width: 2px;
+}
 .field__error { display: flex; gap: .35rem; color: var(--color-danger); font-size: var(--font-size-sm); margin-top: var(--space-1); }
 .field__error::before { content: "⚠"; } /* icon + text, never colour alone */
 .field__hint { color: var(--color-text-muted); font-size: var(--font-size-xs); margin-top: var(--space-1); }

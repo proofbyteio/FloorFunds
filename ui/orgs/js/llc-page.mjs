@@ -448,6 +448,7 @@ async function loadCreateClients() {
 }
 
 function clearCreateContact() {
+  if ($("create-phone-cc")) $("create-phone-cc").value = "+1";
   if ($("create-phone")) $("create-phone").value = "";
   if ($("create-email")) $("create-email").value = "";
   const tz = $("create-tz");
