@@ -26,9 +26,14 @@ export function viewerKind(view, historyStatus) {
   return "unknown";
 }
 
-/** Create layout from the host's session (data-admin-type); anything but "super" gets the partner-create layout
- *  (least privilege; the API enforces the real rule either way). */
-export function createKind(adminType) { return adminType === "super" ? "super" : "partner"; }
+/** Create layout from the host's session (data-admin-type).
+ *  SA I2 / DEC-352: only Super Admin and Partner Admin get the create/Copy layout — not client/location/other. */
+export function createKind(adminType) {
+  const t = String(adminType || "").trim().toLowerCase();
+  if (t === "super") return "super";
+  if (t === "partner") return "partner";
+  return "unknown";
+}
 
 /** DEC-096 / DEC-098 downgrade, spec §4 step 9: mfa true -> false or fallback false -> true; on create vs "none" (A-5). */
 export function isDowngrade(before, after) {
