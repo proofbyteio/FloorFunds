@@ -25,7 +25,7 @@ public static class Dec470CatalogHide
             !Regex.IsMatch(ui, @"catalogHideWrite && col >= 1")
             && ui.Contains("Catalog View only", StringComparison.Ordinal));
         Ok("save-preserves-catalog-2-or-3",
-            Regex.IsMatch(ui, @"screen_key === \"catalog\" && Number\(s\.level\) >= 2")
+            Regex.IsMatch(ui, @"screen_key === ""catalog"" && Number\(s\.level\) >= 2")
             && Regex.IsMatch(ui, @"levels\.catalog = s\.level"));
         Ok("ui-only-no-migration",
             !File.Exists(Path.Combine(RepoRoot(), "src", "Auth.Data", "Migrations", "Dec470CatalogHide.sql")));

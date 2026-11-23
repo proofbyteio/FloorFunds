@@ -38,7 +38,7 @@ public static class Dec469CheckboxColumns
             && css.Contains("width: 44px", StringComparison.Ordinal)
             && ui.Contains("aria-label", StringComparison.Ordinal));
         Ok("no-select-level-control",
-            !Regex.IsMatch(ui, @"h\(\"select\"[\s\S]*?level"));
+            !Regex.IsMatch(ui, @"h\(""select""[\s\S]*?level"));
 
         Console.WriteLine($"dec469-docs: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;

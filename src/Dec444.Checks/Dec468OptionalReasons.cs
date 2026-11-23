@@ -85,9 +85,9 @@ public static class Dec468OptionalReasons
         Ok("create-audit-row", auditCreate > 0, $"count={auditCreate}");
 
         var list = await GetRoles(http, saTok);
-        var created = list.FirstOrDefault(r => r.Id == roleId);
-        Ok("created-role-listed", created is not null, roleId);
-        var ver = created?.Version ?? 1;
+        var createdIdx = list.FindIndex(r => r.Id == roleId);
+        Ok("created-role-listed", createdIdx >= 0, roleId);
+        var ver = createdIdx >= 0 ? list[createdIdx].Version : 1;
 
         var rename = await PostJson(http, saTok, "api/roles/" + Uri.EscapeDataString(roleId) + "/rename",
             new { version = ver, name = createName + " Renamed", reason = "" });
@@ -114,11 +114,11 @@ public static class Dec468OptionalReasons
             new { version = ver, active = true, reason = "DEC-468 activate after empty-reason refuse" });
         Ok("activate-with-reason-ok", actOk.Status == 200, $"status={actOk.Status}");
 
-        var pa = list.FirstOrDefault(r => r.Id == "partner_admin");
-        if (pa is not null)
+        var paIdx = list.FindIndex(r => r.Id == "partner_admin");
+        if (paIdx >= 0)
         {
             var deactHolders = await PostJson(http, saTok, "api/roles/partner_admin/active",
-                new { version = pa.Version, active = false, reason = "" });
+                new { version = list[paIdx].Version, active = false, reason = "" });
             Ok("deactivate-with-holders-has_holders",
                 deactHolders.Status == 403 && deactHolders.Body.Contains("has_holders", StringComparison.Ordinal),
                 $"status={deactHolders.Status} body={deactHolders.Body}");
@@ -126,7 +126,7 @@ public static class Dec468OptionalReasons
         else Ok("deactivate-with-holders-has_holders", false, "partner_admin missing");
 
         var saveLevels = await PostJson(http, saTok, "api/roles/partner_admin/permissions",
-            new { version = pa?.Version ?? 1, reason = "", levels = new { locations = 3 } });
+            new { version = paIdx >= 0 ? list[paIdx].Version : 1, reason = "", levels = new { locations = 3 } });
         Ok("save-levels-empty-reason-refused",
             saveLevels.Status == 422 && saveLevels.Body.Contains("reason_length", StringComparison.Ordinal),
             $"status={saveLevels.Status} body={saveLevels.Body}");
