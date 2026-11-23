@@ -42,6 +42,126 @@ function screenLabel(key) {
 }
 
 /**
+ * DEC-464: r5-style in-page dialog (matrix.html dlg). Keeps name + reason fields
+ * (same payload as the old prompt() flow). Wording PROVISIONAL.
+ * @param {{
+ *   title: string,
+ *   body: string,
+ *   nameLabel: string,
+ *   nameValue?: string,
+ *   confirmLabel: string,
+ *   opener: HTMLElement,
+ *   onConfirm: (name: string, reason: string) => Promise<void> | void,
+ * }} opts
+ */
+function openRoleFormDialog(opts) {
+  document.getElementById("roles-grid-dialog")?.remove();
+  const titleId = "roles-grid-dialog-title";
+  const backdrop = h("div", { id: "roles-grid-dialog", className: "dialog-backdrop", role: "presentation" });
+  const dialog = h("div", {
+    className: "dialog roles-grid-dialog",
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-labelledby": titleId,
+  });
+  const title = h("h2", { id: titleId, text: opts.title });
+  const body = h("p", { text: opts.body });
+  const provisional = h("p", {
+    className: "fhint roles-grid-dialog__provisional",
+    text: "PROVISIONAL wording — owner wording pending.",
+  });
+
+  const nameField = h("div", { className: "field" });
+  const nameId = "roles-grid-dialog-name";
+  const nameLabel = h("label", { className: "fl", htmlFor: nameId, text: opts.nameLabel });
+  const nameInput = h("input", {
+    id: nameId,
+    className: "tx field__input",
+    type: "text",
+    maxlength: "100",
+    "aria-required": "true",
+    value: opts.nameValue || "",
+  });
+  nameInput.value = opts.nameValue || "";
+  nameField.append(nameLabel, nameInput, h("p", {
+    className: "fhint",
+    text: "2–100 characters. Must be different from every other role name, ignoring capitals. (PROVISIONAL)",
+  }));
+
+  const reasonField = h("div", { className: "field" });
+  const reasonId = "roles-grid-dialog-reason";
+  const reasonLabel = h("label", { className: "fl", htmlFor: reasonId, text: "Reason *" });
+  const reasonInput = h("textarea", {
+    id: reasonId,
+    className: "field__input",
+    rows: "3",
+    maxlength: "500",
+    "aria-required": "true",
+  });
+  reasonField.append(reasonLabel, reasonInput, h("p", {
+    className: "fhint",
+    text: "10–500 characters. Saved in the audit log. (PROVISIONAL — reason kept; UX 'no reason' is not approved)",
+  }));
+
+  const err = h("p", { className: "ferr roles-grid-dialog__err", role: "alert" });
+  err.hidden = true;
+
+  const actions = h("div", { className: "dialog-actions dactions" });
+  const cancel = h("button", { type: "button", className: "button button--secondary btn-secondary", text: "Cancel" });
+  const confirm = document.createElement("button");
+  confirm.type = "button";
+  confirm.className = "button button--primary btn-primary";
+  const press = document.createElement("span");
+  press.className = "btn-primary__press";
+  press.textContent = opts.confirmLabel;
+  confirm.append(press);
+  actions.append(cancel, confirm);
+
+  dialog.append(title, body, nameField, reasonField, err, actions, provisional);
+  backdrop.append(dialog);
+  document.body.append(backdrop);
+
+  const previouslyFocused = opts.opener || document.activeElement;
+  const close = () => {
+    backdrop.remove();
+    if (previouslyFocused && typeof previouslyFocused.focus === "function") previouslyFocused.focus();
+  };
+  cancel.addEventListener("click", close);
+  backdrop.addEventListener("click", (ev) => { if (ev.target === backdrop) close(); });
+  backdrop.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") { ev.preventDefault(); close(); }
+  });
+  confirm.addEventListener("click", async () => {
+    const name = (nameInput.value || "").trim();
+    const reason = (reasonInput.value || "").trim();
+    if (name.length < 2 || name.length > 100) {
+      err.hidden = false;
+      err.textContent = "Enter a role name of 2 to 100 characters.";
+      nameInput.focus();
+      return;
+    }
+    if (reason.length < 10 || reason.length > 500) {
+      err.hidden = false;
+      err.textContent = "Enter a reason of 10 to 500 characters.";
+      reasonInput.focus();
+      return;
+    }
+    confirm.disabled = true;
+    cancel.disabled = true;
+    try {
+      await opts.onConfirm(name, reason);
+      close();
+    } catch (e) {
+      err.hidden = false;
+      err.textContent = (e && e.message) || "Request refused.";
+      confirm.disabled = false;
+      cancel.disabled = false;
+    }
+  });
+  queueMicrotask(() => nameInput.focus());
+}
+
+/**
  * @param {{ main: HTMLElement, api: (path: string, init?: RequestInit) => Promise<{status:number, body:any}>, setCrumbs: (parts: any[]) => void, denied: () => void }} opts
  */
 export async function showRolesGrid(opts) {
@@ -225,22 +345,31 @@ export async function showRolesGrid(opts) {
         className: "btn-secondary",
         text: "Rename",
         disabled: heldByMe ? "" : null,
-        onClick: async () => {
-          const next = prompt("New name (2–100 characters)", meta?.name || "");
-          if (next == null) return;
-          const why = prompt("Reason (10–500 characters)");
-          if (why == null) return;
-          const res = await api("/api/roles/" + encodeURIComponent(selected) + "/rename", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ version, name: next, reason: why }),
+        onClick: () => {
+          // DEC-464: in-page dialog (no window.prompt). Same rename payload as before.
+          openRoleFormDialog({
+            title: "Rename " + (meta?.name || "role"), // PROVISIONAL (UX.md §2 item 3)
+            body: "The role keeps its screens and its people.", // PROVISIONAL
+            nameLabel: "Role name *",
+            nameValue: meta?.name || "",
+            confirmLabel: "Save name",
+            opener: rename,
+            onConfirm: async (next, why) => {
+              const res = await api("/api/roles/" + encodeURIComponent(selected) + "/rename", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ version, name: next, reason: why }),
+              });
+              if (res.status === 200) {
+                if (meta) { meta.name = next; meta.version = res.body?.version ?? version + 1; }
+                version = res.body?.version ?? version + 1;
+                paintTabs();
+                setStatus("Renamed.");
+              } else {
+                throw new Error((res.body && res.body.error) || "Rename refused.");
+              }
+            },
           });
-          if (res.status === 200) {
-            if (meta) { meta.name = next; meta.version = res.body?.version ?? version + 1; }
-            version = res.body?.version ?? version + 1;
-            paintTabs();
-            setStatus("Renamed.");
-          } else setStatus((res.body && res.body.error) || "Rename refused.", true);
         },
       });
       const toggle = h("button", {
@@ -272,32 +401,40 @@ export async function showRolesGrid(opts) {
       type: "button",
       className: "btn-secondary",
       text: "New custom role",
-      onClick: async () => {
-        const name = prompt("Role name (2–100 characters)");
-        if (name == null) return;
-        const why = prompt("Reason (10–500 characters)");
-        if (why == null) return;
-        const res = await api("/api/roles", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ name, reason: why }),
+      onClick: () => {
+        // DEC-464: in-page dialog (no window.prompt). Same create payload (name + reason).
+        openRoleFormDialog({
+          title: "New role", // PROVISIONAL (UX.md §2 item 3)
+          body: "A new role starts with no access. You'll choose its screens next.", // PROVISIONAL
+          nameLabel: "Role name *",
+          confirmLabel: "Create role",
+          opener: create,
+          onConfirm: async (name, why) => {
+            const res = await api("/api/roles", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ name, reason: why }),
+            });
+            if (res.status === 201) {
+              roles.push({
+                role_id: res.body.role_id,
+                kind: "custom",
+                name,
+                active: true,
+                version: 1,
+                holder_count: 0,
+                held_by_me: false,
+                fixed: false,
+              });
+              selected = res.body.role_id;
+              paintTabs();
+              await loadRole(selected);
+              setStatus("Created.");
+            } else {
+              throw new Error((res.body && res.body.error) || "Create refused.");
+            }
+          },
         });
-        if (res.status === 201) {
-          roles.push({
-            role_id: res.body.role_id,
-            kind: "custom",
-            name,
-            active: true,
-            version: 1,
-            holder_count: 0,
-            held_by_me: false,
-            fixed: false,
-          });
-          selected = res.body.role_id;
-          paintTabs();
-          await loadRole(selected);
-          setStatus("Created.");
-        } else setStatus((res.body && res.body.error) || "Create refused.", true);
       },
     });
     bar.append(create);

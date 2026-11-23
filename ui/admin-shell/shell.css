@@ -1809,5 +1809,21 @@ tr.no-results td {
   resize: vertical;
 }
 .roles-grid__status--err { color: var(--partner-error, #e44236); }
+/* DEC-464: role create/rename dialog fields (r5 dlg); 44px controls. */
+.roles-grid-dialog .field { margin: 0 0 12px; }
+.roles-grid-dialog .fl { display: block; margin-bottom: 4px; font-weight: 600; }
+.roles-grid-dialog .tx,
+.roles-grid-dialog textarea.field__input,
+.roles-grid-dialog input.field__input {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+}
+.roles-grid-dialog .dialog-actions .btn-secondary,
+.roles-grid-dialog .dialog-actions .btn-primary {
+  min-height: 44px;
+}
+.roles-grid-dialog__err { color: var(--partner-error, #e44236); margin: 0 0 8px; }
+.roles-grid-dialog__provisional { margin-top: 12px; color: var(--text-muted, #9ca3af); font-size: 0.85rem; }
 .release-check__list { padding-left: 1.25rem; }
 .release-check__list a { color: var(--foreground, #f0ede8); }
