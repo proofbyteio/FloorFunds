@@ -578,7 +578,7 @@ export async function showRolesGrid(opts) {
 
     if (!fixed) {
       // DEC-472 / UX-4: themed secondary pills.
-      // DEC-478: labels Rename role / Deactivate role / Activate role (never Reactivate).
+      // DEC-478: labels Rename role / Deactivate role / Activate role (inactive → Activate role).
       const rename = h("button", {
         type: "button",
         className: "button button--secondary btn-secondary",
