@@ -2281,9 +2281,9 @@ try
             && (bool?)Obj(g.Body)["bounds_editor"] == true && !Obj(g.Body).ContainsKey("updated_by") && await PrbSnap(P_C) == "<none>", Tg(g));
         if (g.Status == 200) ForSchema("partner_reason_bounds_view", g);
         g = await Get(Prb(P_C), PA);
-        Ok("Slice A GET other partner (PA of P_A reads P_C): 200 (cross-partner read, TL interim, TO CONFIRM LS-OQ-61)", g.Status == 200 && (string?)Obj(g.Body)["source"] == "default", Tg(g));
-        Ok("GAP1 unset other-partner Partner Admin: bounds_editor false, no updated_by (a missing row is not authority)", g.Status == 200
-            && (bool?)Obj(g.Body)["bounds_editor"] == false && !Obj(g.Body).ContainsKey("updated_by"), Tg(g));
+        Ok("Slice A GET other partner (PA of P_A reads P_C): 404 not_found (DEC-426)", Err(g, 404, "not_found"), Tg(g));
+        Ok("GAP1 unset other-partner Partner Admin: 404 not_found (DEC-426; cross-partner read denied, a missing row is not authority)",
+            Err(g, 404, "not_found"), Tg(g));
         g = await Get(Prb(P_B), PB);
         Ok("GAP1 unset own-partner Partner Admin (PB reads P_B, no row): bounds_editor true, source default, no updated_by, no ETag", g.Status == 200 && g.ETag is null
             && (string?)Obj(g.Body)["source"] == "default" && (string?)Obj(g.Body)["partner_id"] == P_B.ToString("D")

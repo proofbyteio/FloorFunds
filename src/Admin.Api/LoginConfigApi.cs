@@ -460,10 +460,10 @@ public sealed class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource db, Ses
 
     /// <summary>
     /// The ONE read check point for another partner's reason bounds: GET .../reason-bounds and GET /api/orgs/login-config/limits?partner_id=.
-    /// TL interim: Super Admin or ANY Partner Admin, for any partner. **TO CONFIRM LS-OQ-61** (open with Mohanraj): narrowing it (e.g. a
-    /// Partner Admin to their own partner) is a change here only.
+    /// DEC-426: Super Admin any partner, or Partner Admin whose AssignedPartners contains that partner.
     /// </summary>
-    static bool MayReadPartnerBounds(Caller who, Guid partner) => who.IsAdmin;
+    static bool MayReadPartnerBounds(Caller who, Guid partner) =>
+        who.IsSuper || (who.IsPartnerAdmin && who.Grant.AssignedPartners.Contains(partner));
 
     /// <summary>org:partner_reason_bounds:write [LD 12b1d9cd]: built-in Super Admin or ANY Partner Admin, any partner [Confirmed DEC-111].</summary>
     static bool MayWritePartnerBounds(Caller who) => who.IsAdmin && who.Grant.PartnerReasonBoundsWrite;
