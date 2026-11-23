@@ -2,6 +2,7 @@
 import {
   FIELD_LIMITS,
   PHONE_HINT,
+  bindTrimBeforeMaxlength,
   loadCountries,
   loadPostalRule,
   loadRegions,
@@ -413,6 +414,11 @@ export async function appendLocationFields(form, address, apiGet, opts) {
   const countries = await loadCountries(apiGet);
   fillSelect(country, countries, "Select a country");
   await applyCountry();
+
+  // SSE2 L4: trim/collapse paste before maxlength truncates.
+  for (const node of [nameInput, line1, line2, city, postal, phoneCc, phone, email]) {
+    bindTrimBeforeMaxlength(node);
+  }
 }
 
 /** Map API / client field keys onto Location form control ids. */
