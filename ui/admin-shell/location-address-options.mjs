@@ -22,11 +22,77 @@ export const FIELD_LIMITS = {
   postal_code_ca: 7,
   // Typing buffer for punctuation; stored E.164 is ≤ 16 including '+'.
   phone: 32,
+  // Editable calling-code box (DEC-367); stored phone remains one E.164 string.
+  phone_cc: 5,
   email: 100,
 };
 
-/** On-screen phone hint (DEC-346 r2): loose pre-check; server decides validity. */
-export const PHONE_HINT = "10-digit number, like 415 555 0198";
+/** On-screen phone hint (DEC-359 two-box UI): country code + national; server decides validity. */
+export const PHONE_HINT = "Country code and 10-digit number, like +1 and 415 555 0198.";
+
+/**
+ * Split a stored phone (E.164 or national) into country-code and national boxes.
+ * DEC-359 / DEC-367: UI-only; API still stores one string.
+ * @param {string} stored
+ * @returns {{ cc: string, national: string }}
+ */
+export function splitPhoneParts(stored) {
+  const raw = String(stored ?? "").trim();
+  if (!raw) return { cc: "+1", national: "" };
+  const digits = raw.replace(/\D/g, "");
+  if (raw.startsWith("+")) {
+    if (digits.startsWith("1")) {
+      return { cc: "+1", national: digits.slice(1) };
+    }
+    // Non-+1 E.164: keep a short leading code and the trailing national digits.
+    const ccLen = Math.max(1, Math.min(3, digits.length - 10));
+    return { cc: `+${digits.slice(0, ccLen)}`, national: digits.slice(ccLen) };
+  }
+  if (digits.length === 11 && digits.startsWith("1")) {
+    return { cc: "+1", national: digits.slice(1) };
+  }
+  if (digits.length === 10) {
+    return { cc: "+1", national: digits };
+  }
+  return { cc: "+1", national: raw };
+}
+
+/**
+ * Join country-code + national boxes into one phone string for the API (E.164-shaped).
+ * DEC-359: no server/DB change; the API still receives a single `phone` value.
+ * @param {string} cc
+ * @param {string} national
+ */
+export function joinPhoneParts(cc, national) {
+  const natRaw = String(national ?? "").trim();
+  if (!natRaw) return "";
+  if (natRaw.startsWith("+")) return natRaw.replace(/\s+/g, "");
+  let ccNorm = String(cc ?? "").trim() || "+1";
+  ccNorm = ccNorm.replace(/\s+/g, "");
+  if (!ccNorm.startsWith("+")) ccNorm = `+${ccNorm.replace(/^\++/, "")}`;
+  let natDigits = "";
+  for (const ch of natRaw) {
+    if (/\s/.test(ch) || ch === "-" || ch === "." || ch === "(" || ch === ")") continue;
+    natDigits += ch;
+  }
+  if (!natDigits) return "";
+  if (ccNorm === "+1" && natDigits.length === 11 && natDigits.startsWith("1")) {
+    natDigits = natDigits.slice(1);
+  }
+  return `${ccNorm}${natDigits}`;
+}
+
+/**
+ * Fill the two phone boxes from a stored value (load / edit / Copy from client).
+ * @param {HTMLInputElement | null | undefined} phoneCcEl
+ * @param {HTMLInputElement | null | undefined} phoneEl
+ * @param {string} stored
+ */
+export function fillPhoneFields(phoneCcEl, phoneEl, stored) {
+  const parts = splitPhoneParts(stored);
+  if (phoneCcEl) phoneCcEl.value = parts.cc;
+  if (phoneEl) phoneEl.value = parts.national;
+}
 
 /**
  * UX-R7: API lookup labels append " (CODE)". Pack shows names without codes.
