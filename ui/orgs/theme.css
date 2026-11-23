@@ -127,7 +127,9 @@ body.notes-hidden .tag, body.notes-hidden .annot { display: none !important; }
 .field__input::placeholder { color: var(--placeholder); }
 .field__input[aria-invalid="true"] { border: 2px solid var(--error); }
 .field__input:disabled { background: var(--input-bg); color: var(--disabled-text); opacity: 1; }
-/* DEC-367/368: editable +1 country-code beside national phone on location sign-in create. */
+/* DEC-367/368: editable +1 country-code beside national phone on location sign-in create.
+   UX F7: measure the two boxes themselves (≥44 px). With border-box, a 44 px wrapper
+   plus 1 px borders shrinks children to 42 px when they use height/min-height: 100%. */
 .phone {
   display: flex;
   align-items: stretch;
@@ -141,7 +143,8 @@ body.notes-hidden .tag, body.notes-hidden .annot { display: none !important; }
 .phone .field__input {
   border: 0;
   border-radius: 0;
-  min-height: 100%;
+  min-height: var(--control-height-input);
+  height: auto;
   background: transparent;
 }
 .phone .phone-cc {
