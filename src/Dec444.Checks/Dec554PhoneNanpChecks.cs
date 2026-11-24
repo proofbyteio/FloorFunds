@@ -50,6 +50,15 @@ public static class Dec554PhoneNanpChecks
     public static async Task<int> RunSqlAsync()
     {
         var docs = RunDocs();
+        // DEC-583: live SQL skips cleanly when SUPERUSER_CONNECTION_STRING is unset
+        // (same pattern as phone-parity-live-dec531.test.mjs:14-16,70 — live gate → skip, 0 fails).
+        var superCs = Environment.GetEnvironmentVariable("SUPERUSER_CONNECTION_STRING") ?? "";
+        if (string.IsNullOrWhiteSpace(superCs))
+        {
+            Console.WriteLine("SKIP dec554-sql: set SUPERUSER_CONNECTION_STRING");
+            return docs;
+        }
+
         var ownerCs = Environment.GetEnvironmentVariable("CONNECTION_STRING") ?? "";
         var db = Environment.GetEnvironmentVariable("AUTH_CHECKS_DB") ?? "";
         if (ownerCs.Length == 0 || db.Length == 0)

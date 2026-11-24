@@ -57,26 +57,22 @@ public static class Dec579PhoneNanpSurvival
     public static async Task<int> RunSqlAsync()
     {
         var docs = RunDocs();
+        // DEC-583: live SQL skips cleanly when SUPERUSER_CONNECTION_STRING is unset
+        // (same pattern as phone-parity-live-dec531.test.mjs:14-16,70 — live gate → skip, 0 fails).
+        // Do not invent a postgres CS fallback — that crashed / mis-ran offline kits.
+        var ddlCs = Environment.GetEnvironmentVariable("SUPERUSER_CONNECTION_STRING") ?? "";
+        if (string.IsNullOrWhiteSpace(ddlCs))
+        {
+            Console.WriteLine("SKIP dec579-sql: set SUPERUSER_CONNECTION_STRING");
+            return docs;
+        }
+
         var ownerCs = Environment.GetEnvironmentVariable("CONNECTION_STRING") ?? "";
         var db = Environment.GetEnvironmentVariable("AUTH_CHECKS_DB") ?? "";
         if (ownerCs.Length == 0 || db.Length == 0)
         {
-            Console.Error.WriteLine("refuse: set AUTH_CHECKS_DB and CONNECTION_STRING for dec579-sql");
-            return 2;
-        }
-
-        // Plant/DROP/ADD need a role that owns auth.location (often *_auth_owner) and bypasses RLS.
-        // Throwaway suites use SUPERUSER_CONNECTION_STRING or postgres trust on the kit host/port.
-        var ddlCs = Environment.GetEnvironmentVariable("SUPERUSER_CONNECTION_STRING");
-        if (string.IsNullOrWhiteSpace(ddlCs))
-        {
-            var b = new NpgsqlConnectionStringBuilder(ownerCs)
-            {
-                Username = "postgres",
-                Password = "",
-                Database = db,
-            };
-            ddlCs = b.ConnectionString;
+            Console.WriteLine("SKIP dec579-sql: set AUTH_CHECKS_DB and CONNECTION_STRING");
+            return docs;
         }
 
         var pass = 0;
