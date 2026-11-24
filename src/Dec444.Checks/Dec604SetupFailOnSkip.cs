@@ -46,10 +46,12 @@ public static class Dec604SetupFailOnSkip
             !clean.Log.Contains("DEC-517 SKIP", StringComparison.Ordinal),
             "unexpected SKIP on fresh install");
 
-        // (1) Real setup.sh run that emits DEC-517 SKIP: first install, then --force re-migrate
-        // after definer-owner moved login_cutoff off the migrator (not in reclaim list).
+        // (1) Real setup.sh run that emits DEC-517 SKIP:
+        // Fresh tip install → definer-owner moves login_cutoff off the migrator → delete Dec517
+        // from history so its body re-runs on --force → ownership gate RAISE WARNING → DEC-604 refuses.
         var first = await RunSetup(root, dbSkip, host, port, pw, drop: false);
         Ok("skip-path-first-install-rc0", first.Rc == 0, $"rc={first.Rc} tail={Tail(first.Log, 200)}");
+        await ReplayDec517ForSkipAsync(dbSkip, port);
         var second = await RunSetup(root, dbSkip, host, port, pw, drop: false, forceOnly: true);
         Ok("skip-path-reforce-nonzero",
             second.Rc != 0,
@@ -59,7 +61,7 @@ public static class Dec604SetupFailOnSkip
             && second.Log.Contains("DEC-517 SKIP", StringComparison.Ordinal),
             Tail(second.Log, 400));
 
-        // Mutant: remove DEC-604 check from setup.sh → reforce must no longer be caught by our assert.
+        // Mutant: remove DEC-604 check from setup.sh → same SKIP path must exit 0.
         var orig = await File.ReadAllTextAsync(setupPath);
         try
         {
@@ -73,13 +75,11 @@ public static class Dec604SetupFailOnSkip
                 mutant = orig;
             Ok("mutant-dec604-applied", mutant != orig && !mutant.Contains("DEC-604: refusing setup", StringComparison.Ordinal));
             await File.WriteAllTextAsync(setupPath, mutant);
-            // Use a fresh DB so first install succeeds, then reforce; without DEC-604 the second may complete rc 0
-            // even while WARNING lines appear.
             var dbMut = "ff_kit_d604_mut";
             var m1 = await RunSetup(root, dbMut, host, port, pw, drop: false);
             Ok("mutant-first-rc0", m1.Rc == 0, $"rc={m1.Rc}");
+            await ReplayDec517ForSkipAsync(dbMut, port);
             var m2 = await RunSetup(root, dbMut, host, port, pw, drop: false, forceOnly: true);
-            // With check removed: if SKIP appears, setup must NOT refuse via DEC-604 (rc may still be 0).
             var skipSeen = m2.Log.Contains("DEC-517 SKIP", StringComparison.Ordinal);
             Ok("mutant-skip-seen-on-reforce", skipSeen, Tail(m2.Log, 300));
             Ok("mutant-dec604-killed",
@@ -147,6 +147,29 @@ public static class Dec604SetupFailOnSkip
         };
         using var proc = Process.Start(psi)!;
         await proc.WaitForExitAsync();
+    }
+
+    /// <summary>
+    /// After a tip install, login_cutoff is owned by &lt;db&gt;_auth_owner. Deleting the Dec517
+    /// history row (only) makes the next migrate re-enter the ownership-gated ALTER, which
+    /// RAISE WARNING 'DEC-517 SKIP …' without failing the SQL transaction.
+    /// </summary>
+    static async Task ReplayDec517ForSkipAsync(string db, string port)
+    {
+        var sql = """
+            DELETE FROM public."__EFMigrationsHistory"
+             WHERE "MigrationId" = '20261124100000_Dec517SignoutConstraints';
+            """;
+        var psi = new ProcessStartInfo("sudo", ["-u", "postgres", "psql", "-p", port, "-d", db, "-v", "ON_ERROR_STOP=1", "-c", sql])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        using var proc = Process.Start(psi)!;
+        await proc.WaitForExitAsync();
+        if (proc.ExitCode != 0)
+            throw new InvalidOperationException("failed to delete Dec517 history row for SKIP replay");
     }
 
     static string Tail(string s, int n) => s.Length <= n ? s : s[^n..];
