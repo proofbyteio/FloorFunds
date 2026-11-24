@@ -787,8 +787,10 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         var loc = ParseId(id);
         // Step 2, decided before the body is read [TLD 2026-11-04 9:04, OQ-P3-8]; the body is read afterwards only to name the attempted fields.
         // DEC-461 / DEC-489: sign_in_config Edit via LoginMethodWrite (SA bypasses).
+        // DEC-562: also write level_denied (keep change_denied).
         if (!who.IsAdmin || !who.Grant.LoginMethodWrite)
         {
+            await WriteLevelDeniedAsync(who, ScreenLevels.SignInConfig, "edit", ScreenLevels.Edit);
             if (loc is { } l0 && await LocationPartnerAsync(l0) is { } p0)
                 await DenyAsync(who, "not_admin", p0, l0, LoginConfigValidator.AttemptedFields(ParseObject(await TryReadBodyAsync(ctx))));
             throw Err(403, "forbidden");
@@ -1714,8 +1716,10 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         // DEC-335: Location Admin gets no Create option (explicit before IsAdmin).
         // DEC-461 / DEC-489: grid locations level < 2 clears OrgCreateEdit → 403 (same as non-admin).
         // login_config on create still needs LoginMethodWrite (checked below).
+        // DEC-562: also write level_denied (keep change_denied).
         if (who.IsLocationAdmin || !who.IsAdmin || !who.Grant.OrgCreateEdit)
         {
+            await WriteLevelDeniedAsync(who, ScreenLevels.Locations, "edit", ScreenLevels.Edit);
             var b0 = ParseObject(await TryReadBodyAsync(ctx));
             var lc0 = b0 is { } o0 && o0.TryGetProperty("login_config", out var l0) ? l0 : (JsonElement?)null;
             await DenyAsync(who, "not_admin", b0 is { } ob ? LoginConfigValidator.BodyPartner(ob) : null, null, LoginConfigValidator.AttemptedFields(lc0));
@@ -1737,8 +1741,10 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         if (o.TryGetProperty("login_config", out var lcEl))
         {
             // login_config on create is a LoginMethodWrite surface (SA/PA), not Client Admin.
+            // DEC-562: also write level_denied (keep change_denied).
             if (!who.Grant.LoginMethodWrite)
             {
+                await WriteLevelDeniedAsync(who, ScreenLevels.SignInConfig, "edit", ScreenLevels.Edit);
                 await DenyAsync(who, "not_admin", parsed.PartnerId, null, ["login_config"]);
                 throw Err(403, "forbidden");
             }
