@@ -136,12 +136,14 @@ function rightsFor(kind, role) {
 }
 
 /**
- * DEC-547 / DEC-550: View only chrome on location detail (CA + Supervisor) and
- * CA my-client only. Role badge stays roleBadgeLabel(navRole); this is a separate chip.
+ * DEC-547 / DEC-550 / DEC-567: View only chrome on location detail and CA client pages.
+ * Location detail gates on Locations Edit wire (create_location ↔ Grant.Meets), never role alone.
+ * Role badge stays roleBadgeLabel(navRole); this is a separate chip.
  */
-function isViewOnlyDetail(kind, role, navSelf) {
+function isViewOnlyDetail(kind, role, navSelf, grant = []) {
   if (kind === "location") {
-    return role === "Client Admin" || role === "Location Admin";
+    // DEC-567: hide chip+banner when wire/Grant allows edit; show both when view-only level.
+    return !grant.includes("create_location");
   }
   if (kind === "client" && navSelf && role === "Client Admin") return true;
   return false;
@@ -218,11 +220,13 @@ function blockedNote(ancestor) {
  *   clearFlash?: () => void,
  *   setCrumbs?: (parts: {label:string, href?: string}[]) => void,
  *   navSelf?: boolean,
+ *   grant?: string[],
  *   setViewOnlyChrome?: (on: boolean) => void,
  * }} ctx
  */
 export async function showOrgDetail(ctx) {
   const { main, api, role, kind, id, denied, setCrumbs, navSelf } = ctx;
+  const grant = Array.isArray(ctx.grant) ? ctx.grant : [];
   const path =
     kind === "partner"
       ? "/api/orgs/partners/" + encodeURIComponent(id)
@@ -240,7 +244,7 @@ export async function showOrgDetail(ctx) {
   const name = row.name || "";
   const status = row.status === "inactive" ? "inactive" : "active";
   const rights = rightsFor(kind, role);
-  const viewOnly = isViewOnlyDetail(kind, role, navSelf);
+  const viewOnly = isViewOnlyDetail(kind, role, navSelf, grant);
   ctx.setViewOnlyChrome?.(viewOnly);
   const labels = await resolveAddressLabels(api, row.address);
   let ancestor = null;
