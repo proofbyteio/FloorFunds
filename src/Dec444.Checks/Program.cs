@@ -20,6 +20,7 @@
 //   --dec552-docs | --dec552   DEC-552 NANP phone shape (PhoneNumber / ParseAddress)
 //   --dec553-docs | --dec553   DEC-553 phone_country must match address country
 //   --dec551-docs | --dec551   DEC-551 Supervisor MayReadLocations on lookup GETs
+//   --dec555-docs | --dec555   DEC-555 revoke role_level/role_stronger_than from admin_api
 //
 using Dec444.Checks;
 
@@ -89,6 +90,12 @@ if (args is ["--dec553-docs"] or ["--dec553"])
 if (args is ["--dec551-docs"] or ["--dec551"])
     return await Dec551SupervisorLookups.RunAsync();
 
+if (args is ["--dec555-docs"])
+    return Dec555RevokeRoleLevel.RunDocs();
+
+if (args is ["--dec555"])
+    return await Dec555RevokeRoleLevel.RunSqlAsync();
+
 if (args is ["--ca-location-403-docs"] or [])
     return CaLocationWrites403.RunSourceGates();
 
@@ -96,5 +103,5 @@ if (args is ["--ca-location-403"])
     return await CaLocationWrites403.RunHttpAsync();
 
 Console.Error.WriteLine(
-    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs | --dec470-docs | --dec471-docs | --dec472-docs | --dec476-docs | --dec479-docs | --dec480-docs | --dec480 | --dec481-docs | --dec482-docs | --dec516-docs | --dec516 | --dec539-docs | --dec552-docs | --dec552 | --dec553-docs | --dec553 | --dec551-docs | --dec551");
+    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs | --dec470-docs | --dec471-docs | --dec472-docs | --dec476-docs | --dec479-docs | --dec480-docs | --dec480 | --dec481-docs | --dec482-docs | --dec516-docs | --dec516 | --dec539-docs | --dec552-docs | --dec552 | --dec553-docs | --dec553 | --dec551-docs | --dec551 | --dec555-docs | --dec555");
 return 2;
