@@ -478,10 +478,14 @@ export async function showOrgList(ctx) {
   }
 
   function renderFrame() {
-    if (main.querySelector("#org-list-root")) return;
-    main.replaceChildren();
+    const prior = main.querySelector("#org-list-root");
+    if (prior && prior.dataset.kind === kind) return;
+    if (prior) prior.remove();
+    else main.replaceChildren();
+
     const root = h("div");
     root.id = "org-list-root";
+    root.dataset.kind = kind;
 
     if (viewOnly) root.append(viewOnlyInfoBanner());
 
