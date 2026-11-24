@@ -50,12 +50,13 @@ public static class Dec554PhoneNanpChecks
     public static async Task<int> RunSqlAsync()
     {
         var docs = RunDocs();
-        // DEC-585: live SQL skips when owner CONNECTION_STRING is unset (the CS OpenAsync uses).
-        // Do not gate on SUPERUSER_CONNECTION_STRING — Dec554 SQL never uses it.
+        // Live SQL skip: PM DIRECTION Q2 (plan 2026-11-24 08:14) — run when CONNECTION_STRING and
+        // AUTH_CHECKS_DB are set (throwaway kit only). Dec554 SQL never uses SUPERUSER_CONNECTION_STRING.
         var ownerCs = Environment.GetEnvironmentVariable("CONNECTION_STRING") ?? "";
-        if (string.IsNullOrWhiteSpace(ownerCs))
+        var db = Environment.GetEnvironmentVariable("AUTH_CHECKS_DB") ?? "";
+        if (string.IsNullOrWhiteSpace(ownerCs) || string.IsNullOrWhiteSpace(db))
         {
-            Console.WriteLine("SKIP dec554-sql: set CONNECTION_STRING");
+            Console.WriteLine("SKIP dec554-sql: set AUTH_CHECKS_DB and CONNECTION_STRING");
             return docs;
         }
 
