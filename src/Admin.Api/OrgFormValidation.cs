@@ -292,6 +292,16 @@ public static class OrgFormValidation
                 errors.Add(new("phone", "Enter a valid phone number for the selected country."));
                 return null;
             }
+            // DEC-552: same NANP E.164 shape as UI nanpPhoneShapeError (DEC-474 messages).
+            if (region is "US" or "CA")
+            {
+                var nanpMsg = NanpPhoneShapeError(e164);
+                if (nanpMsg is not null)
+                {
+                    errors.Add(new("phone", nanpMsg));
+                    return null;
+                }
+            }
             return e164;
         }
         catch (NumberParseException)
@@ -299,6 +309,24 @@ public static class OrgFormValidation
             errors.Add(new("phone", "Enter a valid phone number for the selected country."));
             return null;
         }
+    }
+
+    /// <summary>
+    /// DEC-552 / DEC-474: mirror ui/admin-shell/org-form-rules.mjs nanpPhoneShapeError.
+    /// Returns null when the E.164 passes; otherwise one of the two DEC-474 sentences.
+    /// </summary>
+    static string? NanpPhoneShapeError(string e164)
+    {
+        if (Regex.IsMatch(e164, @"^\+1[2-9][0-9]{2}[2-9][0-9]{6}$", RegexOptions.CultureInvariant))
+            return null;
+        if (!e164.StartsWith("+1", StringComparison.Ordinal))
+            return "Enter all 10 digits of the phone number, like 415 555 0198.";
+        var nat = e164[2..];
+        if (!Regex.IsMatch(nat, @"^\d+$", RegexOptions.CultureInvariant) || nat.Length != 10)
+            return "Enter all 10 digits of the phone number, like 415 555 0198.";
+        if (nat[0] is '0' or '1' || nat[3] is '0' or '1')
+            return "Check the area code and number. US and Canada numbers can't start with 0 or 1 in either part.";
+        return "Enter all 10 digits of the phone number, like 415 555 0198.";
     }
 
     public static string FormatNational(string e164, string region)
