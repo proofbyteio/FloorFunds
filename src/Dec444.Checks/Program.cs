@@ -17,6 +17,7 @@
 //   --dec482-docs              DEC-482 nothing-saved only after failed save
 //   --dec516-docs | --dec516   DEC-516 whitespace-collapsed role name uniqueness
 //   --dec539-docs              DEC-539 hold-check screen_level_for_wire (no SA shortcut)
+//   --dec552-docs | --dec552   DEC-552 NANP phone shape (PhoneNumber / ParseAddress)
 //
 using Dec444.Checks;
 
@@ -77,6 +78,9 @@ if (args is ["--dec516"])
 if (args is ["--dec539-docs"])
     return Dec539HoldCheck.RunDocs();
 
+if (args is ["--dec552-docs"] or ["--dec552"])
+    return await Dec552NanpPhoneShape.RunAsync();
+
 if (args is ["--ca-location-403-docs"] or [])
     return CaLocationWrites403.RunSourceGates();
 
@@ -84,5 +88,5 @@ if (args is ["--ca-location-403"])
     return await CaLocationWrites403.RunHttpAsync();
 
 Console.Error.WriteLine(
-    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs | --dec470-docs | --dec471-docs | --dec472-docs | --dec476-docs | --dec479-docs | --dec480-docs | --dec480 | --dec481-docs | --dec482-docs | --dec516-docs | --dec516 | --dec539-docs");
+    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs | --dec470-docs | --dec471-docs | --dec472-docs | --dec476-docs | --dec479-docs | --dec480-docs | --dec480 | --dec481-docs | --dec482-docs | --dec516-docs | --dec516 | --dec539-docs | --dec552-docs | --dec552");
 return 2;
