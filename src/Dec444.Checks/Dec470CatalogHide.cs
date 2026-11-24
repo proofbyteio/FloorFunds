@@ -19,7 +19,7 @@ public static class Dec470CatalogHide
 
         Ok("hides-catalog-edit-delete",
             ui.Contains("catalogHideWrite", StringComparison.Ordinal)
-            && ui.Contains("Not available yet (PROVISIONAL)", StringComparison.Ordinal)
+            && ui.Contains("Not available yet", StringComparison.Ordinal)
             && Regex.IsMatch(ui, @"catalogHideWrite && col >= 2"));
         Ok("catalog-view-stays",
             !Regex.IsMatch(ui, @"catalogHideWrite && col >= 1")

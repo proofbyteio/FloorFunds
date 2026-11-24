@@ -42,7 +42,7 @@ public static class Dec472ThemeRestyle
         Ok("keeps-dec462-press-and-dec463-primary",
             css.Contains("DEC-462", StringComparison.Ordinal)
             && ui.Contains("btn-primary__press", StringComparison.Ordinal)
-            && ui.Contains("Save levels", StringComparison.Ordinal));
+            && ui.Contains("Save changes", StringComparison.Ordinal));
         Ok("min-height-44",
             Regex.IsMatch(css, @"\.roles-grid\s*\{[\s\S]*?--control-height-button:\s*44px")
             && css.Contains("min-height: 44px", StringComparison.Ordinal));
