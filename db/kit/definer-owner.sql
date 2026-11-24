@@ -359,7 +359,9 @@ DECLARE
     'auth.rename_role(text, text, integer, text)',
     'auth.set_role_active(text, boolean, integer, text)',
     'auth.release_check_findings()',
-    'auth.screen_level_for_wire(text, text)'
+    'auth.screen_level_for_wire(text, text)',
+    -- B1 / DEC-444 fix1: DEC-529 trigger body must be owned by definer (not migrator).
+    'auth.admin_assignment_refuse_inactive_role()'
   ];
 BEGIN
   SELECT pg_get_userbyid(datdba)::text INTO owner_name

@@ -202,18 +202,19 @@ owner_psql() { # as the owner over TCP; the password goes in the child's env, ne
 # migrate failure). Migrations run all-or-nothing via psql -1 (single transaction).
 MIGRATE_RC=0
 if [[ "$MIGRATE" -eq 1 ]]; then
-  echo "DEC-504/517 reclaim: superuser takes back exactly save_role_levels, location, screen_level_for_wire, create_custom_role, rename_role for owner migrate..."
+  echo "DEC-504/517 reclaim: save_role_levels, location, screen_level_for_wire, create_custom_role, rename_role, plus B1 refuse_inactive_role for owner migrate..."
   { printf '\\c %s\n' "$DB"; cat <<'RECLAIM'
 DO $reclaim$
 DECLARE
   owner_name text;
   fn text;
-  -- DEC-517 reclaim list is EXACTLY these five (nothing else).
+  -- DEC-517 five + B1 (DEC-444 fix1): refuse_inactive_role so Dec517 can REPLACE it.
   names text[] := ARRAY[
     'auth.save_role_levels(text, integer, jsonb, text)',
     'auth.screen_level_for_wire(text, text)',
     'auth.create_custom_role(text, text)',
-    'auth.rename_role(text, text, integer, text)'
+    'auth.rename_role(text, text, integer, text)',
+    'auth.admin_assignment_refuse_inactive_role()'
   ];
 BEGIN
   SELECT pg_get_userbyid(datdba)::text INTO owner_name
@@ -223,7 +224,7 @@ BEGIN
       EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, owner_name);
     END IF;
   END LOOP;
-  -- 5th reclaim item: auth.location for country/region FKs (DEC-519/522).
+  -- auth.location for country/region FKs (DEC-519/522).
   IF to_regclass('auth.location') IS NOT NULL THEN
     EXECUTE format('ALTER TABLE auth.location OWNER TO %I', owner_name);
   END IF;
