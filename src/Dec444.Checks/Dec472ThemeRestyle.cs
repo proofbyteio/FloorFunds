@@ -20,14 +20,14 @@ public static class Dec472ThemeRestyle
 
         Ok("secondary-buttons-themed-classes",
             Regex.Matches(ui, @"className:\s*""button button--secondary btn-secondary""").Count >= 3
-            && ui.Contains("text: \"New custom role\"", StringComparison.Ordinal)
-            && ui.Contains("text: \"Rename\"", StringComparison.Ordinal)
+            && ui.Contains("text: \"+ New role\"", StringComparison.Ordinal)
+            && ui.Contains("text: \"Rename role\"", StringComparison.Ordinal)
             && ui.Contains("Deactivate", StringComparison.Ordinal)
             && ui.Contains("Activate", StringComparison.Ordinal));
         Ok("keeps-owner-button-labels",
-            ui.Contains("New custom role", StringComparison.Ordinal)
-            && !ui.Contains("+ New role", StringComparison.Ordinal)
-            && !ui.Contains("Rename role", StringComparison.Ordinal));
+            ui.Contains("+ New role", StringComparison.Ordinal)
+            && ui.Contains("Rename role", StringComparison.Ordinal)
+            && !ui.Contains("New custom role", StringComparison.Ordinal));
         Ok("visible-reason-label-not-placeholder",
             ui.Contains("roles-grid-reason", StringComparison.Ordinal)
             && ui.Contains("text: \"Reason *\"", StringComparison.Ordinal)

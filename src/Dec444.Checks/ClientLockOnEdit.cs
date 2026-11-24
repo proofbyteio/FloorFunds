@@ -9,7 +9,7 @@ namespace Dec444.Checks;
 public static class ClientLockOnEdit
 {
     public const string Field = "client_id";
-    public const string Code = "A location never moves to another client.";
+    public const string Code = "A location's client can't be changed. Reload the page to see its current details.";
     public const string Error = "validation_failed";
 
     public static string ContractSummary() =>
