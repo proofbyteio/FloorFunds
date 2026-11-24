@@ -717,8 +717,7 @@ async function fillCreateTimeZones(country, selected) {
 async function onCreateClientChange() {
   // DEC-511: changing the selected client keeps whatever the user typed and never
   // auto-replaces any field. Copy from client (DEC-352) still copies on demand.
-  // Before (tip lines 717–740): clearCreateContact(); fillCreateAddressFromClient;
-  // fillCreateTimeZones; setCopyClientStatus("Address filled… cleared.").
+  // Before (tip lines 717–740): cleared contact, filled address/time zone, status line.
   // After: load client detail into st.createClient only; no clear, no fill, no status.
   setCopyClientStatus("");
   const clientId = ($("client-id")?.value || "").trim();

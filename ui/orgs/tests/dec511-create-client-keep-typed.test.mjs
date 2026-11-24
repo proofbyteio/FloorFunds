@@ -16,7 +16,9 @@ function onCreateClientChangeBody() {
 }
 
 test("dec511-no-auto-replace-on-client-change", () => {
-  const body = onCreateClientChangeBody();
+  const body = onCreateClientChangeBody()
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:])\/\/.*$/gm, "$1");
   assert.equal(body.includes("clearCreateContact("), false);
   assert.equal(body.includes("fillCreateAddressFromClient("), false);
   assert.equal(body.includes("fillCreateTimeZones("), false);
