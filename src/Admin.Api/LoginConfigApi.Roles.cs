@@ -28,18 +28,33 @@ public sealed partial class LoginConfigApi
         }
         if (ex.SqlState == "P0002") throw Err(404, "not_found");
         if (ex.SqlState == "40001") throw Err(409, "version_conflict");
-        // DEC-480: name_taken carries the EXISTING role's stored name in DETAIL.
-        if (ex.SqlState == "22023" && ex.MessageText == "name_taken")
-        {
-            var existing = ex.Detail ?? "";
-            throw Err(422, "name_taken", b =>
-            {
-                b["existing_name"] = existing;
-                b["message"] = RoleNameTakenCopy.Format(existing);
-            });
-        }
+        // DEC-480 / H-1 (DEC-483): name_taken is handled by ThrowNameTakenAsync (lookup),
+        // not ex.Detail — Npgsql redacts DETAIL when Include Error Detail is off.
         if (ex.SqlState is "22023" or "22P02" or "23514" or "23503")
             throw Err(422, ex.MessageText is { Length: > 0 and < 64 } m ? m : "invalid");
+    }
+
+    /// <summary>
+    /// H-1 / DEC-483: after name_taken, read the existing stored name (case-insensitive,
+    /// built-ins included) and build the refusal. Do not use ex.Detail; do not enable
+    /// Include Error Detail. Uses a fresh connection because the request TX is aborted.
+    /// </summary>
+    async Task ThrowNameTakenAsync(string attemptedName)
+    {
+        var existing = attemptedName ?? "";
+        await using (var c2 = await db.OpenConnectionAsync())
+        await using (var cmd = new NpgsqlCommand(
+            "SELECT name FROM auth.role WHERE lower(name) = lower($1) LIMIT 1", c2))
+        {
+            cmd.Parameters.Add(new() { Value = attemptedName ?? "" });
+            if (await cmd.ExecuteScalarAsync() is string stored && stored.Length > 0)
+                existing = stored;
+        }
+        throw Err(422, "name_taken", b =>
+        {
+            b["existing_name"] = existing;
+            b["message"] = RoleNameTakenCopy.Format(existing);
+        });
     }
 
     public Task<IResult> ListRolesAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
@@ -165,6 +180,11 @@ public sealed partial class LoginConfigApi
             await tx.CommitAsync();
             return Json(201, new JsonObject { ["role_id"] = id, ["name"] = name });
         }
+        catch (PostgresException ex) when (ex.SqlState == "22023" && ex.MessageText == "name_taken")
+        {
+            await ThrowNameTakenAsync(name);
+            throw;
+        }
         catch (PostgresException ex) { MapRoleEx(ex); throw; }
     });
 
@@ -192,6 +212,11 @@ public sealed partial class LoginConfigApi
             var next = Convert.ToInt32(await cmd.ExecuteScalarAsync());
             await tx.CommitAsync();
             return Json(200, new JsonObject { ["role_id"] = roleId, ["version"] = next, ["name"] = name });
+        }
+        catch (PostgresException ex) when (ex.SqlState == "22023" && ex.MessageText == "name_taken")
+        {
+            await ThrowNameTakenAsync(name);
+            throw;
         }
         catch (PostgresException ex) { MapRoleEx(ex); throw; }
     });
