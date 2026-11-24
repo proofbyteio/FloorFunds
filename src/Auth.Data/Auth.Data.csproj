@@ -57,5 +57,6 @@
     <EmbeddedResource Include="Migrations\Dec461ScreenLevelForWire.sql" />
     <EmbeddedResource Include="Migrations\Dec468OptionalReasons.sql" />
     <EmbeddedResource Include="Migrations\Dec480RoleNameUnique.sql" />
+    <EmbeddedResource Include="Migrations\Dec517SignoutConstraints.sql" />
   </ItemGroup>
 </Project>

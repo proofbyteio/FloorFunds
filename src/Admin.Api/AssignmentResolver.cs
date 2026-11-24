@@ -57,6 +57,7 @@ public sealed class DbAdminDirectory : IAdminDirectory
                 ClientIds: new HashSet<Guid>(clients), ScreenLevels: levels);
         }
 
+        // DEC-539: LoadLevels → screen_level_for_wire hold-checks the actor (no SA any-role shortcut).
         if (roleWire == "supervisor" && locations.Length > 0)
         {
             var levels = await LoadLevelsAsync(connection, transaction, roleWire, ct);

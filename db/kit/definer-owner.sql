@@ -354,6 +354,7 @@ DECLARE
     'auth.role_holders(text)',
     'auth.get_role_permissions(text)',
     'auth.save_role_levels(text, integer, jsonb, text)',
+    'auth._signout_role_holders(text)',
     'auth.create_custom_role(text, text)',
     'auth.rename_role(text, text, integer, text)',
     'auth.set_role_active(text, boolean, integer, text)',
