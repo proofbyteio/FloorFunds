@@ -3,9 +3,10 @@
 -- User ids 5f0c3e1a-0068-… are outside Auth.Data.Checks fixture equality.
 -- Stand-in usernames (review-fixtures.json): local_sa, local_pa, local_ca, local_la, local_la_one.
 -- CA/LA use admin_type=partner in the stand-in so /admin + Issuer accept them; role_wire comes from DB.
--- Must be applied as a Postgres superuser with row_security off (FORCE RLS on org tables).
+-- Must be applied as a Postgres superuser. DEC-588 (PM DEFAULT): keep row_security on so
+-- SECURITY DEFINER triggers (refuse_inactive_role) do not error; superuser still bypasses RLS.
 
-SET row_security = off;
+SET row_security = on;
 BEGIN;
 
 -- Partners
@@ -77,12 +78,9 @@ ON CONFLICT (user_id) DO UPDATE SET issuer = EXCLUDED.issuer;
 
 -- Assignments (granted_by = SA). Disable session-revoke / last-SA triggers: they
 -- UPDATE request_session under FORCE RLS and refuse the superuser seed path.
--- Also disable refuse_inactive_role (DEC-588): with SET row_security=off the
--- SECURITY DEFINER body errors ("query would be affected by row-level security
--- policy for table role") when it EXISTS-checks auth.role. Seed roles are active.
+-- DEC-588: refuse_inactive_role stays ENABLED (row_security=on above).
 ALTER TABLE auth.admin_assignment DISABLE TRIGGER admin_assignment_revoke_sessions;
 ALTER TABLE auth.admin_assignment DISABLE TRIGGER admin_assignment_last_sa;
-ALTER TABLE auth.admin_assignment DISABLE TRIGGER admin_assignment_refuse_inactive_role;
 INSERT INTO auth.admin_assignment (
   assignment_id, user_id, role_id, scope_kind, partner_id, client_id, location_id, status, version, granted_by, granted_at)
 VALUES
@@ -99,7 +97,6 @@ VALUES
   ('dddddddd-0068-4000-8000-0000000000b6', '5f0c3e1a-0068-4000-8000-0000000000a5', 'supervisor', 'location',
    NULL, NULL, 'cccccccc-0068-4000-8000-000000000003', 'active', 1, '5f0c3e1a-0068-4000-8000-0000000000a1', now())
 ON CONFLICT (assignment_id) DO NOTHING;
-ALTER TABLE auth.admin_assignment ENABLE TRIGGER admin_assignment_refuse_inactive_role;
 ALTER TABLE auth.admin_assignment ENABLE TRIGGER admin_assignment_last_sa;
 ALTER TABLE auth.admin_assignment ENABLE TRIGGER admin_assignment_revoke_sessions;
 
