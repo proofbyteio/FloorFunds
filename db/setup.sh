@@ -302,8 +302,13 @@ else:
     sys.exit(3)
 t.join(timeout=5)
 text = "".join(lines)
-skip = "DEC-517 SKIP" in text
-err = "ERROR:" in text
+# Match live WARNING lines only — ERROR context can reprint migration source
+# containing the RAISE WARNING 'DEC-517 SKIP …' string without a real SKIP.
+skip = any(
+    ("WARNING:" in ln) and ("DEC-517 SKIP" in ln)
+    for ln in lines
+)
+err = any(ln.startswith("ERROR:") or "ERROR:" in ln for ln in lines)
 alive = p.poll() is None
 if roll_skip and skip:
     # Prefer an explicit ROLLBACK while connected; disconnect also rolls back.

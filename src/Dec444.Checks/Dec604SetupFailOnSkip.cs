@@ -88,7 +88,10 @@ public static class Dec604SetupFailOnSkip
                 mutant = orig[..i] + "  # MUTANT: DEC-604 check removed\n" + orig[(j + blockEnd.Length)..];
             else
                 mutant = orig;
-            Ok("mutant-dec604-applied", mutant != orig && !mutant.Contains("DEC-604: refusing setup", StringComparison.Ordinal));
+            Ok("mutant-dec604-applied",
+                mutant != orig
+                && !mutant.Contains("dec604_rollback_on_skip=1", StringComparison.Ordinal),
+                "mutant must clear dec604_rollback_on_skip=1");
             await File.WriteAllTextAsync(setupPath, mutant);
             var dbMut = "ff_kit_d604_mut";
             var m1 = await RunSetup(root, dbMut, host, port, pw, drop: false);
@@ -97,9 +100,13 @@ public static class Dec604SetupFailOnSkip
             var m2 = await RunSetup(root, dbMut, host, port, pw, drop: false, forceOnly: true);
             var skipSeen = m2.Log.Contains("DEC-517 SKIP", StringComparison.Ordinal);
             Ok("mutant-skip-seen-on-reforce", skipSeen, Tail(m2.Log, 300));
+            // With M2 (no migrator EXECUTE on role_level), in-place Dec517 hits
+            // "permission denied for function role_level" after SKIP WARNINGs, so migrate
+            // cannot exit 0 even when DEC-604 rollback-on-skip is removed.
+            var permDenied = m2.Log.Contains("permission denied for function role_level", StringComparison.Ordinal);
             Ok("mutant-dec604-killed",
                 skipSeen && m2.Rc == 0 && !m2.Log.Contains("DEC-604: refusing setup", StringComparison.Ordinal),
-                $"rc={m2.Rc} (mutant must let SKIP through with rc 0)");
+                $"rc={m2.Rc} perm_denied={permDenied} (mutant must let SKIP through with rc 0; M2 may block)");
         }
         finally
         {
