@@ -27,14 +27,15 @@ public static class Dec476InactiveClientEdit
 
         Ok("server-edit-sentence",
             api.Contains(EditMsg, StringComparison.Ordinal)
-            && Regex.IsMatch(api, @"excludeLocationId is null\s*\?\s*""Select a client that's active\. Inactive clients can't get new locations\.""\s*:\s*""This location's client is inactive"));
+            && Regex.IsMatch(api, @"excludeLocationId is null\s*\?\s*""Select a client that's active\. Inactive clients can't get new locations\.""\s*:\s*InactiveClientEditSentence"));
         Ok("server-create-sentence-unchanged",
             api.Contains($"\"{CreateMsg}\"", StringComparison.Ordinal)
             && Regex.IsMatch(api, @"excludeLocationId is null\s*\?\s*""Select a client that's active\. Inactive clients can't get new locations\."""));
         Ok("ui-constant",
             defaults.Contains("LOCATION_EDIT_INACTIVE_CLIENT", StringComparison.Ordinal)
             && defaults.Contains(EditMsg, StringComparison.Ordinal)
-            && defaults.Contains($"export const SELECT_AN_ACTIVE_CLIENT = \"{CreateMsg}\";", StringComparison.Ordinal));
+            && (defaults.Contains($"export const SELECT_AN_ACTIVE_CLIENT = \"{CreateMsg}\";", StringComparison.Ordinal)
+                || defaults.Contains($"export const SELECT_AN_ACTIVE_CLIENT =\n  \"{CreateMsg}\";", StringComparison.Ordinal)));
         Ok("ui-edit-path-uses-new",
             shell.Contains("LOCATION_EDIT_INACTIVE_CLIENT", StringComparison.Ordinal)
             && Regex.IsMatch(shell, @"editClientInactive[\s\S]{0,200}LOCATION_EDIT_INACTIVE_CLIENT")
