@@ -80,6 +80,16 @@ export function locationNameClientError(value) {
   return entityNameError("location", value);
 }
 
+/**
+ * DEC-536: display-only map for header / role badge (#signed-in).
+ * Internal navRole and all navRole === "Location Admin" comparisons stay on the API string.
+ * Do not use this for logic gates.
+ */
+function roleBadgeLabel(role) {
+  if (role === "Location Admin") return "Supervisor";
+  return role || "";
+}
+
 /** DEC-520: role badge is #signed-in (UX-R11). Hide on every 401 / Access denied state. */
 function hideRoleBadge() {
   const el = document.querySelector("#signed-in");
@@ -1286,8 +1296,9 @@ async function draw() {
   if (signedIn) {
     // UX-R11 ASSUMPTION: show role only (pack match). Drop "Signed in as UUID · Role:".
     // DEC-520: restore visibility on a normal draw; Access denied / 401 paths hide it again.
+    // DEC-536: badge shows "Supervisor"; navRole stays "Location Admin" for logic.
     signedIn.hidden = false;
-    signedIn.textContent = navRole || "";
+    signedIn.textContent = roleBadgeLabel(navRole);
   }
   grant = me.status === 200 ? (me.body.screens ?? []) : [];
   const deep = orgsRoute();
