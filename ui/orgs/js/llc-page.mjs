@@ -715,11 +715,17 @@ async function fillCreateTimeZones(country, selected) {
 }
 
 async function onCreateClientChange() {
-  clearCreateContact();
-  // PO N-01: dropping the previous Copy line — client change is not a Copy.
+  // DEC-511: changing the selected client keeps whatever the user typed and never
+  // auto-replaces any field. Copy from client (DEC-352) still copies on demand.
+  // Before (tip lines 717–740): clearCreateContact(); fillCreateAddressFromClient;
+  // fillCreateTimeZones; setCopyClientStatus("Address filled… cleared.").
+  // After: load client detail into st.createClient only; no clear, no fill, no status.
   setCopyClientStatus("");
   const clientId = ($("client-id")?.value || "").trim();
-  if (!clientId) return;
+  if (!clientId) {
+    st.createClient = null;
+    return;
+  }
   const clientRes = await api("GET", `/orgs/clients/${encodeURIComponent(clientId)}`, { timeoutMs: getTimeout() });
   if (clientRes.status !== 200 || !clientRes.body?.address) {
     const c = FETCH_COPY.client_detail_unavailable;
@@ -729,15 +735,6 @@ async function onCreateClientChange() {
     return;
   }
   st.createClient = clientRes.body;
-  // DEC-361: prefill editable address boxes from the selected client (DEC-360: contact still cleared).
-  // R3-6 held: address replace behaviour unchanged.
-  await fillCreateAddressFromClient(clientRes.body.address);
-  await fillCreateTimeZones(clientRes.body.address.country || "", "");
-  // PO N-01: say exactly what this client change did (address filled; contact not copied).
-  // PO N-01 / r4c-fix: R3-6 clears contact on client change (held behaviour) — say so.
-  setCopyClientStatus(
-    "Address filled from the selected client. Phone, email, and time zone were cleared.",
-  );
 }
 
 async function copyContactFromClient() {
