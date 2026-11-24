@@ -417,12 +417,20 @@ $("form").addEventListener("submit", async (e) => {
         return;
       }
       // DEC-369: join cc + national into one E.164 string; no API/DB change for DEC-359.
-      // DEC-425 / DEC-445: NANP shape on the joined value before POST (same rule as shell phoneError).
+      // DEC-425 / DEC-445 / R2-15: same letter + NANP checks as shell phoneError (DEC-563 general msg).
       const phoneJoined = joinPhoneParts($("create-phone-cc")?.value || "+1", $("create-phone")?.value || "");
       if (!String(phoneJoined).trim()) {
         clearFieldError("create-phone-cc");
         clearFieldError("create-phone");
         setFieldError("create-phone", "Enter a phone number.");
+        showError("validation_failed", null, "validation_failed");
+        return;
+      }
+      // Letters / ext → DEC-563 general sentence (shell org-form-rules.phoneError); not DEC-474 length text.
+      if (/[A-Za-z]/.test(phoneJoined) || /ext/i.test(phoneJoined)) {
+        clearFieldError("create-phone-cc");
+        clearFieldError("create-phone");
+        setFieldError("create-phone", "Enter a valid phone number for the selected country.");
         showError("validation_failed", null, "validation_failed");
         return;
       }
