@@ -197,11 +197,53 @@ upsert_role "$ISSUER_ROLE" "$ISSUER_PASSWORD"
 owner_psql() { # as the owner over TCP; the password goes in the child's env, never argv
   PGPASSWORD="$PASSWORD" psql -X -q -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" -U "$ROLE" -d "$DB" "$@"
 }
+# DEC-504 / SA option 2: before owner migrate, superuser reclaims role writers so the
+# owner can CREATE OR REPLACE them. Definer-owner always re-runs afterwards (even on
+# migrate failure). Migrations run all-or-nothing via psql -1 (single transaction).
+MIGRATE_RC=0
 if [[ "$MIGRATE" -eq 1 ]]; then
-  echo "Migrations: applying $(basename "$MIGRATIONS") as $ROLE (idempotent)..."
-  # client_min_messages=warning hides the expected "__EFMigrationsHistory already exists" NOTICE on re-runs.
-  PGOPTIONS='-c client_min_messages=warning' owner_psql -f "$MIGRATIONS" || { echo "Migrations failed (see the psql error above)" >&2; exit 4; }
-  echo "Applied migrations: $(owner_psql -tA -c 'SELECT string_agg("MigrationId", '"', '"' ORDER BY "MigrationId") FROM public."__EFMigrationsHistory"')"
+  echo "DEC-504 reclaim: superuser takes back create_custom_role/rename_role/set_role_active for owner migrate..."
+  { printf '\\c %s\n' "$DB"; cat <<'RECLAIM'
+DO $reclaim$
+DECLARE
+  owner_name text;
+  fn text;
+  names text[] := ARRAY[
+    'auth.create_custom_role(text, text)',
+    'auth.rename_role(text, text, integer, text)',
+    'auth.set_role_active(text, boolean, integer, text)'
+  ];
+BEGIN
+  SELECT pg_get_userbyid(datdba)::text INTO owner_name
+    FROM pg_database WHERE datname = current_database();
+  FOREACH fn IN ARRAY names LOOP
+    IF to_regprocedure(fn) IS NOT NULL THEN
+      EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, owner_name);
+    END IF;
+  END LOOP;
+END
+$reclaim$;
+RECLAIM
+  } | run_psql -f - \
+    || { echo "DEC-504 reclaim failed (see the psql error above)" >&2; exit 4; }
+
+  echo "Migrations: applying $(basename "$MIGRATIONS") as $ROLE in one transaction (DEC-504 atomic)..."
+  # Strip top-level START TRANSACTION / COMMIT so psql -1 owns the only TX.
+  # DO-block BEGIN/END lines are left alone. client_min_messages=warning hides the
+  # expected "__EFMigrationsHistory already exists" NOTICE on re-runs.
+  atomic_mig="$(mktemp "${TMPDIR:-/tmp}/ff-mig-XXXXXX.sql")"
+  grep -v -E '^(START TRANSACTION|COMMIT);[[:space:]]*$' "$MIGRATIONS" > "$atomic_mig" \
+    || { rm -f "$atomic_mig"; echo "Failed to prepare atomic migrations script" >&2; exit 4; }
+  set +e
+  PGOPTIONS='-c client_min_messages=warning' owner_psql -1 -f "$atomic_mig"
+  MIGRATE_RC=$?
+  set -e
+  rm -f "$atomic_mig"
+  if [[ "$MIGRATE_RC" -eq 0 ]]; then
+    echo "Applied migrations: $(owner_psql -tA -c 'SELECT string_agg("MigrationId", '"', '"' ORDER BY "MigrationId") FROM public."__EFMigrationsHistory"')"
+  else
+    echo "Migrations failed (rolled back; see the psql error above). Continuing to definer-owner re-run (DEC-504)..." >&2
+  fi
 fi
 have_history=0
 if owner_psql -tA -c "SELECT to_regclass('public.\"__EFMigrationsHistory\"') IS NOT NULL" 2>/dev/null | grep -q t; then
@@ -210,6 +252,7 @@ fi
 # Kit SQL transfers ownership of functions the migrator has already installed.
 # A history stub, or a main schema from before those functions, is kept by
 # database.sql and is not a failure here. The migrator runs, then kit SQL.
+# DEC-504: always attempt definer-owner when auth is present, including after a failed migrate.
 auth_ready=0
 catalog_ready=0
 if [[ "$have_history" -eq 1 ]]; then
@@ -223,7 +266,7 @@ if [[ "$have_history" -eq 1 ]]; then
   fi
 fi
 if [[ "$auth_ready" -eq 1 ]]; then
-  echo "Definer owner: NOLOGIN role (superuser step)..."
+  echo "Definer owner: NOLOGIN role (superuser step; always after migrate attempt, DEC-504)..."
   { printf '\\c %s\n' "$DB"; cat "$KIT/definer-owner.sql"; } | run_psql -f - \
     || { echo "Definer owner step failed (see the psql error above)" >&2; exit 4; }
 else
@@ -235,6 +278,10 @@ if [[ "$catalog_ready" -eq 1 ]]; then
     || { echo "Catalog definer owner step failed (see the psql error above)" >&2; exit 4; }
 else
   echo "Catalog definer owner: skipped, schema catalog is not installed yet."
+fi
+if [[ "$MIGRATE" -eq 1 && "$MIGRATE_RC" -ne 0 ]]; then
+  echo "Migrations failed after definer-owner re-run (DEC-504). Exit 4." >&2
+  exit 4
 fi
 if [[ "$SEED" -eq 1 ]]; then
   # TEST-ONLY role. The password stays in a mode-0600 file and is not printed.
