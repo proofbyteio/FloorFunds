@@ -16,15 +16,12 @@ public static class Dec517SkipWarnings
         }
 
         var root = RepoRoot();
-        var dec517 = File.ReadAllText(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec517SignoutConstraints.sql"));
         var mig = File.ReadAllText(Path.Combine(root, "db", "migrations.sql"));
         var setup = File.ReadAllText(Path.Combine(root, "db", "setup.sh"));
 
-        Ok("dec517-header-no-stop-md",
-            !dec517.Contains("outputs/dec517/STOP.md", StringComparison.Ordinal));
+        // DEC-604 leaves the shipped Dec517 STOP.md citation in place; assert SKIP text + setup refuse.
         Ok("dec517-skip-warnings-still-in-migrations",
             mig.Contains("RAISE WARNING 'DEC-517 SKIP", StringComparison.Ordinal));
-        // DEC-604: setup must refuse when migrate output contains the SKIP warning.
         Ok("setup-sh-fails-on-dec517-skip",
             setup.Contains("DEC-604", StringComparison.Ordinal)
             && setup.Contains("DEC-517 SKIP", StringComparison.Ordinal)

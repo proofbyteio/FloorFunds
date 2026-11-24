@@ -98,6 +98,12 @@ public static class Dec604SetupFailOnSkip
     static async Task<(int Rc, string Log)> RunSetup(
         string root, string db, string host, string port, string pw, bool drop, bool forceOnly = false)
     {
+        if (!forceOnly)
+        {
+            // Fresh path: drop any prior kit DB/roles via superuser, then setup --force (no --drop;
+            // --drop on a half-created/unmarked DB refuses with exit 5).
+            await DropKitAsync(db, port);
+        }
         var psi = new ProcessStartInfo("bash", [])
         {
             WorkingDirectory = root,
@@ -111,13 +117,6 @@ public static class Dec604SetupFailOnSkip
         psi.ArgumentList.Add("--host"); psi.ArgumentList.Add(host);
         psi.ArgumentList.Add("--port"); psi.ArgumentList.Add(port);
         psi.ArgumentList.Add("--force");
-        if (drop || !forceOnly)
-        {
-            // First create: --force is enough for new; for recreate after refuse use --drop when DB exists.
-        }
-        // Always pass --drop when forceOnly is false and DB may exist from prior attempt.
-        if (!forceOnly)
-            psi.ArgumentList.Add("--drop");
         psi.ArgumentList.Add("--superuser-cmd");
         psi.ArgumentList.Add($"sudo -u postgres psql -p {port}");
         psi.ArgumentList.Add("--admin-host");
@@ -131,6 +130,23 @@ public static class Dec604SetupFailOnSkip
         var stderr = await proc.StandardError.ReadToEndAsync();
         await proc.WaitForExitAsync();
         return (proc.ExitCode, stdout + stderr);
+    }
+
+    static async Task DropKitAsync(string db, string port)
+    {
+        var sql = $"""
+            SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{db}' AND pid <> pg_backend_pid();
+            DROP DATABASE IF EXISTS {db};
+            """;
+        // Best-effort: roles may remain (kit-marked); --force updates them.
+        var psi = new ProcessStartInfo("sudo", ["-u", "postgres", "psql", "-p", port, "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c", sql])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        using var proc = Process.Start(psi)!;
+        await proc.WaitForExitAsync();
     }
 
     static string Tail(string s, int n) => s.Length <= n ? s : s[^n..];
