@@ -751,6 +751,20 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         // admin_api has no UPDATE, so this read cannot FOR UPDATE. The version predicate inside
         // auth.save_location_login_config is the write lock; a lost race returns 0 and becomes 409.
         var row = await LoadAsync(c, tx, location, real, false) ?? throw Err(404, "not_found");
+        // DEC-509 (extends DEC-418 / DEC-476): refuse location login-config writes when the
+        // location's client is inactive. Same 422 + client_id sentence as PutOrgLocationAsync.
+        // Super Admin is not exempt (DEC-418 edit check does not exempt SA).
+        {
+            var orgLoc = await LoadOrgLocationAsync(c, tx, location) ?? throw Err(404, "not_found");
+            if (orgLoc.ClientId is { } cid)
+            {
+                var client = await LoadClientAsync(c, tx, cid);
+                if (client is not null
+                    && !string.Equals(client.Value.Status, "active", StringComparison.Ordinal))
+                    throw Validation([new("client_id",
+                        "This location's client is inactive, so the location can't be edited. Activate the client first.")]);
+            }
+        }
         // Step 6.
         if (row.RowVersion != expected) throw Err(409, "concurrency_conflict", b => b["current_row_version"] = row.RowVersion);
         // Step 7. Oversize = 413, nothing written (rolled back) [TLD 2026-11-04 9:28, P3-2]; steps 3-6 still answer first (P3-3: no change).
@@ -1797,7 +1811,7 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         // DEC-370 / DEC-418: refuse create and edit when the client is inactive.
         // Field error on client_id so the form can show it (not 409 ancestor_inactive).
         // DEC-418: also runs when excludeLocationId is set (PutOrgLocationAsync).
-        // Put login-config does not change org parent — leave it; DEC-418 is location org edit.
+        // DEC-509: Put login-config (sign-in settings) is gated separately in PutAsync with the same sentence.
         // DEC-476: edit path uses a distinct sentence.
         // DEC-479: create under inactive client uses the owner create sentence (supersedes DEC-476 "create unchanged").
         if (client is not null
