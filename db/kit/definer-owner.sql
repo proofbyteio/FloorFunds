@@ -46,10 +46,6 @@ BEGIN
   FOREACH fn IN ARRAY names LOOP
     EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, r);
   END LOOP;
-  -- DEC-525: reclaim issuer login_cutoff_reason when present (tip migration and later).
-  IF to_regprocedure('auth.login_cutoff_reason(uuid, timestamptz)') IS NOT NULL THEN
-    EXECUTE format('ALTER FUNCTION auth.login_cutoff_reason(uuid, timestamptz) OWNER TO %I', r);
-  END IF;
   -- ALTER OWNER drops the migration user's implicit execute right. open_session stays
   -- with the issuer role only. The owner keeps the read and revoke functions.
   SELECT pg_get_userbyid(datdba)::text INTO owner_name
@@ -62,9 +58,6 @@ BEGIN
   EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE auth.login_cutoff FROM %I', owner_name);
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_database() || '_issuer') THEN
     EXECUTE format('GRANT EXECUTE ON FUNCTION auth.session_still_open(text, timestamptz) TO %I', current_database() || '_issuer');
-    IF to_regprocedure('auth.login_cutoff_reason(uuid, timestamptz)') IS NOT NULL THEN
-      EXECUTE format('GRANT EXECUTE ON FUNCTION auth.login_cutoff_reason(uuid, timestamptz) TO %I', current_database() || '_issuer');
-    END IF;
   END IF;
   -- The last-SA triggers stay on app_user and admin_assignment. The migrator
   -- does not keep TRUNCATE on those tables (A2 / no-TRUNCATE override). EXECUTE
@@ -86,6 +79,14 @@ BEGIN
     owner_name);
   -- catalog._actor calls resolve_grant while the registry trigger runs as the owner.
   EXECUTE format('GRANT EXECUTE ON FUNCTION auth.resolve_grant(text, uuid) TO %I', owner_name);
+  -- DEC-525 (after cite lines :54/:58/:78/:81): reclaim login_cutoff_reason + issuer EXECUTE.
+  IF to_regprocedure('auth.login_cutoff_reason(uuid, timestamptz)') IS NOT NULL THEN
+    EXECUTE format('ALTER FUNCTION auth.login_cutoff_reason(uuid, timestamptz) OWNER TO %I', r);
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_database() || '_issuer')
+     AND to_regprocedure('auth.login_cutoff_reason(uuid, timestamptz)') IS NOT NULL THEN
+    EXECUTE format('GRANT EXECUTE ON FUNCTION auth.login_cutoff_reason(uuid, timestamptz) TO %I', current_database() || '_issuer');
+  END IF;
   -- The login-config UPDATE reads the kept columns. The definer needs SELECT as well as UPDATE.
   -- RLS also needs a SELECT policy: an UPDATE policy alone matches zero rows.
   EXECUTE format('GRANT SELECT, UPDATE ON auth.location_login_config TO %I', r);
