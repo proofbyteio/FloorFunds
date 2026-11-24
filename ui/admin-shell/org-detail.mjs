@@ -138,14 +138,16 @@ function rightsFor(kind, role) {
 /**
  * DEC-547 / DEC-550 / DEC-567: View only chrome on location detail and CA client pages.
  * Location detail gates on Locations Edit wire (create_location ↔ Grant.Meets), never role alone.
- * Role badge stays roleBadgeLabel(navRole); this is a separate chip.
+ * CA client detail (my-client or #/clients/<id>) when CA cannot edit. Role badge stays
+ * roleBadgeLabel(navRole); this is a separate chip.
  */
 function isViewOnlyDetail(kind, role, navSelf, grant = []) {
   if (kind === "location") {
     // DEC-567: hide chip+banner when wire/Grant allows edit; show both when view-only level.
     return !grant.includes("create_location");
   }
-  if (kind === "client" && navSelf && role === "Client Admin") return true;
+  // DEC-547 L2: CA own client at #/clients/<id> (navSelf false) as well as #/my-client.
+  if (kind === "client" && role === "Client Admin") return true;
   return false;
 }
 

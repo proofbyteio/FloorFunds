@@ -93,9 +93,10 @@ function roleBadgeLabel(role) {
 /**
  * DEC-547 / DEC-550 / DEC-567: separate "View only" chip next to #signed-in.
  * On: location detail when Locations Edit wire is absent (no create_location),
- * locations list (CA + Supervisor), and CA my-client. Chip+banner share the
- * same on/off; mobile still hides the chip via CSS (DEC-568). Never overwrite
- * #signed-in (stays roleBadgeLabel). Cleared on 401 / Access denied.
+ * locations list (CA + Supervisor), and CA client detail (my-client or
+ * #/clients/<id>). Chip+banner share the same on/off; mobile still hides the
+ * chip via CSS (DEC-568). Never overwrite #signed-in (stays roleBadgeLabel).
+ * Cleared on 401 / Access denied.
  */
 function setViewOnlyChrome(on) {
   const chip = document.querySelector("#view-only-chip");
