@@ -99,7 +99,8 @@ export function roleRefusalMessage(code, ctx = {}) {
     case "built_in_fixed":
       return "Built-in roles can't be renamed or deactivated.";
     case "has_holders":
-      return `${role} can't be deactivated yet. ${n} people still have this role. Move them to another role first, then deactivate it.`;
+      // DEC-507: "1 person" when n===1; "N people" when n>1. Zero case is unused here (has_holders).
+      return `${role} can't be deactivated yet. ${n === 1 ? "1 person" : `${n} people`} still have this role. Move them to another role first, then deactivate it.`;
     case "role_inactive":
       return `${role} is deactivated. Activate it before changing its access.`;
     case "level_above_max":
@@ -256,9 +257,11 @@ function openHasHoldersBlockedDialog(opts) {
     "aria-labelledby": titleId,
   });
   // PROVISIONAL wording (UX.md §1e has_holders / r5 deact-blocked).
+  // DEC-507: "1 person" / "N people" (n>1). Zero holders do not open this dialog; panel 0-case stays "No one holds this role."
   const title = h("h2", { id: titleId, text: role + " can't be deactivated yet" });
+  const countPhrase = n === 1 ? "1 person" : n + " people";
   const body = h("p", {
-    text: n + " people still have this role. Move them to another role first, then deactivate it.",
+    text: countPhrase + " still have this role. Move them to another role first, then deactivate it.",
   });
   const listLabel = h("p", {
     id: listId,
