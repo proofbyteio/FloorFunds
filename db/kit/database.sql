@@ -2,8 +2,10 @@
 -- Intermediate REQ-064 databases are recreated. The list is the thirteen REQ-064 ids
 -- present at 9ebb0eb (the last tip before 20261111180000_Req064SessionClose) and absent
 -- from main 18372896. Those files are still applied at the tip, ahead of SessionClose;
--- a database that recorded one of them under runs 7-10 is not migrated in place.
--- 20261111180000_Req064SessionClose is the tip migration and is not on the list.
+-- a database that recorded one of them under runs 7-10 and has not yet recorded
+-- SessionClose is not migrated in place (stuck intermediate). A tip database that
+-- already has SessionClose keeps those ids in history and is migrated in place so
+-- ownership-gated DEC-517 SKIP warnings remain visible to setup (DEC-604).
 -- An id that is not on the list, including a future main id, does not by itself drop
 -- the database. A history that is a subset of main's four ids, or a database with no
 -- history table, is migrated in place.
@@ -31,28 +33,38 @@ SELECT EXISTS (
 ) AS kit_hist \gset
 \if :kit_hist
 -- req064-intermediate-id-list: run 7-10 ids at 9ebb0eb that main 18372896 does not have.
-SELECT EXISTS (
-  SELECT 1 FROM public."__EFMigrationsHistory"
-   WHERE "MigrationId" IN (
-     '20261110160000_Req064AssignmentResolver',
-     '20261110200000_Req064RoleScope',
-     '20261110210000_Req064HistoryPartner',
-     '20261110220000_Req064Issuer',
-     '20261110230000_Req064Principal',
-     '20261110240000_Req064ReasonRead',
-     '20261110250000_Req064Definer',
-     '20261110260000_Req064RlsPrincipal',
-     '20261110270000_Req064LocationSave',
-     '20261110280000_Req064RevokeTemp',
-     '20261110290000_Req064Session',
-     '20261110300000_Req064RevokeLogin',
-     '20261110310000_Req064Actor')
+-- Recreate only when stuck on those intermediates (SessionClose not yet recorded).
+-- A tip database that already applied SessionClose (and later) keeps the intermediate
+-- ids in history forever; recreating it would wipe definer-owner and hide DEC-517 SKIP
+-- on in-place re-migrate (DEC-604). Stuck run 7-10 DBs lack SessionClose and still drop.
+SELECT (
+  EXISTS (
+    SELECT 1 FROM public."__EFMigrationsHistory"
+     WHERE "MigrationId" IN (
+       '20261110160000_Req064AssignmentResolver',
+       '20261110200000_Req064RoleScope',
+       '20261110210000_Req064HistoryPartner',
+       '20261110220000_Req064Issuer',
+       '20261110230000_Req064Principal',
+       '20261110240000_Req064ReasonRead',
+       '20261110250000_Req064Definer',
+       '20261110260000_Req064RlsPrincipal',
+       '20261110270000_Req064LocationSave',
+       '20261110280000_Req064RevokeTemp',
+       '20261110290000_Req064Session',
+       '20261110300000_Req064RevokeLogin',
+       '20261110310000_Req064Actor')
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM public."__EFMigrationsHistory"
+     WHERE "MigrationId" = '20261111180000_Req064SessionClose'
+  )
 ) AS kit_intermediate \gset
 -- end-req064-intermediate-id-list
 \endif
 \c postgres
 \if :kit_intermediate
-\echo Recreating :db : migration history contains a listed intermediate REQ-064 id. In-place migration is not supported.
+\echo Recreating :db : stuck on a listed intermediate REQ-064 id (SessionClose not recorded). In-place migration is not supported.
 -- intermediate-req064-recreate
 \set drop 1
 \endif

@@ -225,6 +225,14 @@ BEGIN
       EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, owner_name);
     END IF;
   END LOOP;
+  -- screen_level_for_wire body calls role_level; DEC-555 may have revoked EXECUTE from
+  -- the migrator after a prior tip install. Grant so CREATE OR REPLACE can validate.
+  IF to_regprocedure('auth.role_level(text, text)') IS NOT NULL THEN
+    EXECUTE format('GRANT EXECUTE ON FUNCTION auth.role_level(text, text) TO %I', owner_name);
+  END IF;
+  IF to_regprocedure('auth.role_stronger_than(text, text)') IS NOT NULL THEN
+    EXECUTE format('GRANT EXECUTE ON FUNCTION auth.role_stronger_than(text, text) TO %I', owner_name);
+  END IF;
   -- location: FKs (DEC-519/522). partner+client: DEC-554 NANP CHECKs on upgrade.
   FOREACH t IN ARRAY ARRAY['auth.location', 'auth.partner', 'auth.client'] LOOP
     IF to_regclass(t) IS NOT NULL THEN
