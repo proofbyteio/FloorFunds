@@ -103,6 +103,35 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         throw Err(403, "forbidden");
     }
 
+    /// <summary>DEC-476 / DEC-418: location edit (and DEC-509 sign-in write) when client is inactive.</summary>
+    const string InactiveClientEditSentence =
+        "This location's client is inactive, so the location can't be edited. Activate the client first.";
+
+    /// <summary>DEC-512 / DEC-510: location edit and sign-in write when partner is inactive.</summary>
+    const string InactivePartnerEditSentence =
+        "This location's partner is inactive, so the location can't be edited. Activate the partner first.";
+
+    /// <summary>
+    /// DEC-509 / DEC-510 / DEC-512 / DEC-513: for location edit and location sign-in settings writes,
+    /// refuse when client or partner is inactive. Client check first (both inactive → client sentence).
+    /// Super Admin is not exempt (matches DEC-418).
+    /// </summary>
+    async Task EnsureLocationEditAncestorsActiveAsync(
+        NpgsqlConnection c, NpgsqlTransaction tx, Guid? clientId, Guid partnerId)
+    {
+        if (clientId is { } cid)
+        {
+            var client = await LoadClientAsync(c, tx, cid);
+            if (client is not null
+                && !string.Equals(client.Value.Status, "active", StringComparison.Ordinal))
+                throw Validation([new("client_id", InactiveClientEditSentence)]);
+        }
+        var partner = await LoadPartnerAsync(c, tx, partnerId);
+        if (partner is not null
+            && !string.Equals(partner.Value.Status, "active", StringComparison.Ordinal))
+            throw Validation([new("partner_id", InactivePartnerEditSentence)]);
+    }
+
     static IResult Json(int status, JsonNode body) => Results.Text(body.ToJsonString(), "application/json; charset=utf-8", null, status);
 
     /// <summary>
@@ -751,19 +780,12 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         // admin_api has no UPDATE, so this read cannot FOR UPDATE. The version predicate inside
         // auth.save_location_login_config is the write lock; a lost race returns 0 and becomes 409.
         var row = await LoadAsync(c, tx, location, real, false) ?? throw Err(404, "not_found");
-        // DEC-509 (extends DEC-418 / DEC-476): refuse location login-config writes when the
-        // location's client is inactive. Same 422 + client_id sentence as PutOrgLocationAsync.
-        // Super Admin is not exempt (DEC-418 edit check does not exempt SA).
+        // DEC-509 / DEC-510 / DEC-512 / DEC-513: refuse location login-config writes when the
+        // location's client or partner is inactive. Same 422 shape as PutOrgLocationAsync.
+        // Client check first (DEC-513); SA not exempt (matches DEC-418).
         {
             var orgLoc = await LoadOrgLocationAsync(c, tx, location) ?? throw Err(404, "not_found");
-            if (orgLoc.ClientId is { } cid)
-            {
-                var client = await LoadClientAsync(c, tx, cid);
-                if (client is not null
-                    && !string.Equals(client.Value.Status, "active", StringComparison.Ordinal))
-                    throw Validation([new("client_id",
-                        "This location's client is inactive, so the location can't be edited. Activate the client first.")]);
-            }
+            await EnsureLocationEditAncestorsActiveAsync(c, tx, orgLoc.ClientId, orgLoc.PartnerId);
         }
         // Step 6.
         if (row.RowVersion != expected) throw Err(409, "concurrency_conflict", b => b["current_row_version"] = row.RowVersion);
@@ -1814,21 +1836,30 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         // DEC-509: Put login-config (sign-in settings) is gated separately in PutAsync with the same sentence.
         // DEC-476: edit path uses a distinct sentence.
         // DEC-479: create under inactive client uses the owner create sentence (supersedes DEC-476 "create unchanged").
-        if (client is not null
-            && !string.Equals(client.Value.Status, "active", StringComparison.Ordinal))
+        var clientInactive = client is not null
+            && !string.Equals(client.Value.Status, "active", StringComparison.Ordinal);
+        if (clientInactive)
             errs.Add(new("client_id", excludeLocationId is null
                 ? "Select a client that's active. Inactive clients can't get new locations."
-                : "This location's client is inactive, so the location can't be edited. Activate the client first."));
+                : InactiveClientEditSentence));
 
         // DEC-422 / DEC-479: refuse creating a location under an inactive partner.
         // Field: partner_id (create form partner picker). Create only (excludeLocationId null).
-        if (excludeLocationId is null && client is not null)
+        // DEC-510 / DEC-512 / DEC-513: on EDIT, also refuse when partner is inactive — but only when
+        // the client is active (when both are inactive, client sentence wins).
+        if (client is not null)
         {
             var partner = await LoadPartnerAsync(c, tx, client.Value.PartnerId);
-            if (partner is not null
-                && !string.Equals(partner.Value.Status, "active", StringComparison.Ordinal))
-                errs.Add(new("partner_id",
-                    "Select a partner that's active. Inactive partners can't get new locations."));
+            var partnerInactive = partner is not null
+                && !string.Equals(partner.Value.Status, "active", StringComparison.Ordinal);
+            if (partnerInactive)
+            {
+                if (excludeLocationId is null)
+                    errs.Add(new("partner_id",
+                        "Select a partner that's active. Inactive partners can't get new locations."));
+                else if (!clientInactive)
+                    errs.Add(new("partner_id", InactivePartnerEditSentence));
+            }
         }
 
         string? nameRaw = null;
