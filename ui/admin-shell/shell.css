@@ -1935,9 +1935,17 @@ tr.no-results td {
   background: var(--color-surface, #141414);
   border: 1px solid var(--color-border, #3a3832);
 }
-/* DEC-462 / DEC-437 / DEC-408: subtle #27241d pressed tint on save-bar secondaries; no glow. */
+/* DEC-462 / DEC-437 / DEC-408 / DEC-537: subtle #27241d pressed tint on save-bar
+   secondaries; no glow. Specificity must beat DEC-472
+   `.roles-grid .button.button--secondary.btn-secondary` (background: secondary-bg)
+   or :active never paints on the real grid (fixture-only savebar looked fine). */
+.roles-grid .roles-grid__savebar .button.button--secondary.btn-secondary:active,
+.roles-grid .roles-grid__savebar .button.button--secondary.btn-discard:active,
 .roles-grid__savebar .btn-secondary:active,
-.roles-grid__savebar .btn-discard:active { background: var(--hover-bg, #27241d); box-shadow: none; }
+.roles-grid__savebar .btn-discard:active {
+  background: var(--hover-bg, #27241d);
+  box-shadow: none;
+}
 .roles-grid__savebar .btn-discard:active { transform: none; }
 .roles-grid__savebar .btn-discard,
 .roles-grid__savebar .btn-secondary {
