@@ -8,6 +8,8 @@ namespace Admin.Api;
 /// <summary>DEC-390 / DEC-417: Super Admin Roles &amp; permissions grid. Non-SA → 403 on every read and write.</summary>
 public sealed partial class LoginConfigApi
 {
+    const string RolesScreen = "roles";
+
     static void MapRoleEx(PostgresException ex)
     {
         if (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
@@ -30,8 +32,45 @@ public sealed partial class LoginConfigApi
         if (ex.SqlState == "40001") throw Err(409, "version_conflict");
         // DEC-480 / H-1 (DEC-483): name_taken is handled by ThrowNameTakenAsync (lookup),
         // not ex.Detail — Npgsql redacts DETAIL when Include Error Detail is off.
-        if (ex.SqlState is "22023" or "22P02" or "23514" or "23503")
-            throw Err(422, ex.MessageText is { Length: > 0 and < 64 } m ? m : "invalid");
+        if (ex.SqlState == "22P02")
+            throw Err(400, "bad_levels");
+        if (ex.SqlState is "22023" or "23514" or "23503")
+        {
+            var m = ex.MessageText;
+            throw Err(422, m is { Length: > 0 and < 64 } && m == "name_taken" ? m : "invalid");
+        }
+    }
+
+    /// <summary>DEC-503: non–Super Admin role-grid attempts write level_denied then 403.</summary>
+    async Task EnsureSuperAdmin(Caller who)
+    {
+        if (who.IsSuper) return;
+        await WriteLevelDeniedAsync(who, RolesScreen, "view", ScreenLevels.View);
+        throw Err(403, "forbidden");
+    }
+
+    static string NormalizeRoleReason(JsonElement el, bool required)
+    {
+        if (el.ValueKind != JsonValueKind.String) return required ? throw Err(422, "reason_required") : "";
+        var t = (el.GetString() ?? "").Trim();
+        if (t.Length == 0 && required) throw Err(422, "reason_required");
+        return t;
+    }
+
+    static JsonObject ParseRoleLevels(JsonElement levelsEl)
+    {
+        if (levelsEl.ValueKind != JsonValueKind.Object)
+            throw Err(422, "levels_required");
+        var levels = new JsonObject();
+        foreach (var p in levelsEl.EnumerateObject())
+        {
+            if (p.Value.ValueKind == JsonValueKind.Null)
+                throw Err(400, "bad_levels");
+            if (!p.Value.TryGetInt32(out var n))
+                throw Err(400, "bad_levels");
+            levels[p.Name] = n;
+        }
+        return levels;
     }
 
     /// <summary>
@@ -59,7 +98,7 @@ public sealed partial class LoginConfigApi
 
     public Task<IResult> ListRolesAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        if (!who.IsSuper) throw Err(403, "forbidden");
+        await EnsureSuperAdmin(who);
         await using var cmd = new NpgsqlCommand(
             "SELECT role_id, kind, name, active, version, holder_count, held_by_me, fixed FROM auth.list_roles()", c, tx);
         await using var r = await cmd.ExecuteReaderAsync();
@@ -83,7 +122,7 @@ public sealed partial class LoginConfigApi
 
     public Task<IResult> GetRolePermissionsAsync(HttpContext ctx, string roleId) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        if (!who.IsSuper) throw Err(403, "forbidden");
+        await EnsureSuperAdmin(who);
         if (string.IsNullOrWhiteSpace(roleId) || roleId.Length > 64) throw Err(404, "not_found");
         var screens = new JsonArray();
         try
@@ -128,7 +167,7 @@ public sealed partial class LoginConfigApi
 
     public Task<IResult> PutRolePermissionsAsync(HttpContext ctx, string roleId) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        if (!who.IsSuper) throw Err(403, "forbidden");
+        await EnsureSuperAdmin(who);
         if (string.IsNullOrWhiteSpace(roleId) || roleId.Length > 64) throw Err(404, "not_found");
         var read = await ReadBodyAsync(ctx);
         if (read.TooLarge) throw Err(413, "body_too_large");
@@ -138,13 +177,12 @@ public sealed partial class LoginConfigApi
         var root = doc.RootElement;
         if (!root.TryGetProperty("version", out var verEl) || !verEl.TryGetInt32(out var version))
             throw Err(422, "version_required");
-        if (!root.TryGetProperty("reason", out var reasonEl) || reasonEl.ValueKind != JsonValueKind.String)
+        if (!root.TryGetProperty("reason", out var reasonEl))
             throw Err(422, "reason_required");
-        var reason = reasonEl.GetString() ?? "";
-        if (!root.TryGetProperty("levels", out var levelsEl) || levelsEl.ValueKind != JsonValueKind.Object)
+        var reason = NormalizeRoleReason(reasonEl, required: true);
+        if (!root.TryGetProperty("levels", out var levelsEl))
             throw Err(422, "levels_required");
-        var levels = JsonNode.Parse(levelsEl.GetRawText()) as JsonObject
-            ?? throw Err(422, "levels_required");
+        var levels = ParseRoleLevels(levelsEl);
         try
         {
             await using var cmd = new NpgsqlCommand(
@@ -162,7 +200,7 @@ public sealed partial class LoginConfigApi
 
     public Task<IResult> CreateRoleAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        if (!who.IsSuper) throw Err(403, "forbidden");
+        await EnsureSuperAdmin(who);
         var read = await ReadBodyAsync(ctx);
         if (read.TooLarge) throw Err(413, "body_too_large");
         if (read.Bytes is null) throw Err(422, "invalid_json");
@@ -170,12 +208,12 @@ public sealed partial class LoginConfigApi
         if (doc.RootElement.ValueKind != JsonValueKind.Object) throw Err(422, "invalid_json");
         var root = doc.RootElement;
         var name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
-        var reason = root.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() ?? "" : "";
+        var reason = root.TryGetProperty("reason", out var r) ? NormalizeRoleReason(r, required: false) : "";
         try
         {
             await using var cmd = new NpgsqlCommand("SELECT auth.create_custom_role($1, $2)", c, tx);
             cmd.Parameters.Add(new() { Value = name });
-            cmd.Parameters.Add(new() { Value = reason });
+            cmd.Parameters.Add(new() { Value = string.IsNullOrEmpty(reason) ? DBNull.Value : reason });
             var id = (string)(await cmd.ExecuteScalarAsync() ?? "");
             await tx.CommitAsync();
             return Json(201, new JsonObject { ["role_id"] = id, ["name"] = name });
@@ -190,7 +228,7 @@ public sealed partial class LoginConfigApi
 
     public Task<IResult> RenameRoleAsync(HttpContext ctx, string roleId) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        if (!who.IsSuper) throw Err(403, "forbidden");
+        await EnsureSuperAdmin(who);
         if (string.IsNullOrWhiteSpace(roleId) || roleId.Length > 64) throw Err(404, "not_found");
         var read = await ReadBodyAsync(ctx);
         if (read.TooLarge) throw Err(413, "body_too_large");
@@ -201,14 +239,14 @@ public sealed partial class LoginConfigApi
         if (!root.TryGetProperty("version", out var verEl) || !verEl.TryGetInt32(out var version))
             throw Err(422, "version_required");
         var name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
-        var reason = root.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() ?? "" : "";
+        var reason = root.TryGetProperty("reason", out var r) ? NormalizeRoleReason(r, required: false) : "";
         try
         {
             await using var cmd = new NpgsqlCommand("SELECT auth.rename_role($1, $2, $3, $4)", c, tx);
             cmd.Parameters.Add(new() { Value = roleId });
             cmd.Parameters.Add(new() { Value = name });
             cmd.Parameters.Add(new() { Value = version });
-            cmd.Parameters.Add(new() { Value = reason });
+            cmd.Parameters.Add(new() { Value = string.IsNullOrEmpty(reason) ? DBNull.Value : reason });
             var next = Convert.ToInt32(await cmd.ExecuteScalarAsync());
             await tx.CommitAsync();
             return Json(200, new JsonObject { ["role_id"] = roleId, ["version"] = next, ["name"] = name });
@@ -223,7 +261,7 @@ public sealed partial class LoginConfigApi
 
     public Task<IResult> SetRoleActiveAsync(HttpContext ctx, string roleId) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        if (!who.IsSuper) throw Err(403, "forbidden");
+        await EnsureSuperAdmin(who);
         if (string.IsNullOrWhiteSpace(roleId) || roleId.Length > 64) throw Err(404, "not_found");
         var read = await ReadBodyAsync(ctx);
         if (read.TooLarge) throw Err(413, "body_too_large");
@@ -236,7 +274,9 @@ public sealed partial class LoginConfigApi
         if (!root.TryGetProperty("active", out var actEl) || (actEl.ValueKind is not JsonValueKind.True and not JsonValueKind.False))
             throw Err(422, "active_required");
         var active = actEl.GetBoolean();
-        var reason = root.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() ?? "" : "";
+        var reason = root.TryGetProperty("reason", out var r)
+            ? NormalizeRoleReason(r, required: active)
+            : (active ? throw Err(422, "reason_required") : "");
         try
         {
             await using var cmd = new NpgsqlCommand("SELECT auth.set_role_active($1, $2, $3, $4)", c, tx);
@@ -253,7 +293,7 @@ public sealed partial class LoginConfigApi
 
     public Task<IResult> ReleaseCheckAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        if (!who.IsSuper) throw Err(403, "forbidden");
+        await EnsureSuperAdmin(who);
         try
         {
             await using var cmd = new NpgsqlCommand(
