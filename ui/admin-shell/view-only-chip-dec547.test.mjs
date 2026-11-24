@@ -1,5 +1,5 @@
-// DEC-547 / DEC-550: "View only" chip + info banner on three read-only screens.
-// New file only — do not edit role-badge-hide, supervisor-badge, llc e2e, or other tests.
+// DEC-547 / DEC-550 / DEC-567: "View only" chip + info banner on read-only screens.
+// Round-added file (e48bcb1) — extend here for DEC-567 / L2 pins. Do not edit older tests.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -65,13 +65,26 @@ test("dec547-banner-exact-copy", () => {
   assert.match(listCode, /id = "banner-view-only"/);
 });
 
-test("dec547-present-on-location-detail-for-ca-and-supervisor", () => {
-  assert.match(
-    detailCode,
-    /function isViewOnlyDetail\(kind, role, navSelf\) \{[\s\S]*?kind === "location"[\s\S]*?role === "Client Admin" \|\| role === "Location Admin"/,
+test("dec547-present-on-location-detail-level-gated", () => {
+  // DEC-567: location detail uses Locations Edit wire (create_location), never role alone.
+  const detailFn =
+    detailCode.match(/function isViewOnlyDetail\(kind, role, navSelf, grant = \[\]\) \{[\s\S]*?\n\}/)?.[0] ||
+    detailCode.match(/function isViewOnlyDetail\([\s\S]*?\n\}/)?.[0] ||
+    "";
+  assert.ok(detailFn, "isViewOnlyDetail missing");
+  assert.match(detailFn, /kind === "location"/);
+  assert.match(detailFn, /!grant\.includes\("create_location"\)/);
+  assert.ok(
+    !/kind === "location"[\s\S]*?role === "Client Admin" \|\| role === "Location Admin"/.test(detailFn),
+    "location detail must not gate View only on CA/LA role alone",
   );
   assert.match(detailCode, /ctx\.setViewOnlyChrome\?\.\(viewOnly\)/);
   assert.match(detailCode, /if \(viewOnly\) main\.append\(viewOnlyInfoBanner\(\)\)/);
+  assert.match(detailCode, /isViewOnlyDetail\(kind, role, navSelf, grant\)/);
+  assert.match(
+    shellCode,
+    /showOrgDetail\(\{[\s\S]*?grant,[\s\S]*?setViewOnlyChrome/,
+  );
 });
 
 test("dec547-present-on-locations-list-for-ca-and-supervisor", () => {
@@ -83,22 +96,24 @@ test("dec547-present-on-locations-list-for-ca-and-supervisor", () => {
   assert.match(listCode, /if \(viewOnly\) root\.append\(viewOnlyInfoBanner\(\)\)/);
 });
 
-test("dec547-present-on-ca-my-client-only", () => {
-  assert.match(
-    detailCode,
-    /kind === "client" && navSelf && role === "Client Admin"/,
+test("dec547-present-on-ca-client-detail-including-clients-id", () => {
+  // DEC-547 L2: CA #/clients/<id> (navSelf false) as well as #/my-client.
+  const detailFn =
+    detailCode.match(/function isViewOnlyDetail\([\s\S]*?\n\}/)?.[0] || "";
+  assert.match(detailFn, /kind === "client" && role === "Client Admin"/);
+  assert.ok(
+    !/kind === "client" && navSelf && role === "Client Admin"/.test(detailFn),
+    "must not require navSelf for CA client View only",
   );
   // Supervisor / Location Admin must not get View only on client pages.
   assert.ok(
-    !/kind === "client"[\s\S]*?Location Admin/.test(
-      detailCode.match(/function isViewOnlyDetail[\s\S]*?\n\}/)?.[0] || "",
-    ),
+    !/kind === "client"[\s\S]*?Location Admin/.test(detailFn),
   );
 });
 
 test("dec547-absent-for-sa-pa", () => {
-  // Gates are CA / Location Admin only — Super Admin / Partner Admin never match.
-  const detailFn = detailCode.match(/function isViewOnlyDetail\(kind, role, navSelf\) \{[\s\S]*?\n\}/)?.[0] || "";
+  // List stays CA / Location Admin only. Location detail is level/wire (create_location), not role.
+  const detailFn = detailCode.match(/function isViewOnlyDetail\([\s\S]*?\n\}/)?.[0] || "";
   const listFn = listCode.match(/function isViewOnlyList\(kind, role\) \{[\s\S]*?\n\}/)?.[0] || "";
   assert.ok(detailFn, "isViewOnlyDetail missing");
   assert.ok(listFn, "isViewOnlyList missing");
@@ -106,6 +121,23 @@ test("dec547-absent-for-sa-pa", () => {
   assert.ok(!detailFn.includes("Partner Admin"), "PA must not be in view-only detail gate");
   assert.ok(!listFn.includes("Super Admin"), "SA must not be in view-only list gate");
   assert.ok(!listFn.includes("Partner Admin"), "PA must not be in view-only list gate");
+});
+
+test("dec567-location-edit-wire-hides-chip-and-banner-together", () => {
+  // Chip and banner share viewOnly; both off when create_location present, both on when absent.
+  const detailFn = detailCode.match(/function isViewOnlyDetail\([\s\S]*?\n\}/)?.[0] || "";
+  assert.match(detailFn, /return !grant\.includes\("create_location"\)/);
+  assert.match(detailCode, /const viewOnly = isViewOnlyDetail\(kind, role, navSelf, grant\)/);
+  assert.match(detailCode, /ctx\.setViewOnlyChrome\?\.\(viewOnly\)/);
+  assert.match(detailCode, /if \(viewOnly\) main\.append\(viewOnlyInfoBanner\(\)\)/);
+});
+
+test("dec568-mobile-still-hides-view-only-chip", () => {
+  // DEC-568: chip stays hidden on mobile (CSS); do not change that.
+  assert.match(
+    shellCss,
+    /\.shell__signed-in \{ display: none; \}[\s\S]*?\.shell__view-only \{ display: none; \}/,
+  );
 });
 
 test("dec547-absent-on-401-403-access-denied", () => {
