@@ -229,6 +229,112 @@ function openRoleFormDialog(opts) {
 }
 
 /**
+ * DEC-508: in-page confirm for role Activate / Deactivate (same markup, styles,
+ * focus and keyboard behaviour). Replaces browser prompt() on Activate.
+ * Activate still collects a 10–500 reason (DEC-407) and POSTs it; Deactivate
+ * still POSTs reason "" (DEC-468 / DEC-378) — optional reason field only when
+ * askReason is true.
+ * @param {{
+ *   title: string,
+ *   body: string,
+ *   confirmLabel: string,
+ *   askReason?: boolean,
+ *   opener: HTMLElement,
+ *   onConfirm: (reason: string) => Promise<void> | void,
+ * }} opts
+ */
+function openRoleActiveConfirmDialog(opts) {
+  document.getElementById("roles-grid-dialog")?.remove();
+  const titleId = "roles-grid-dialog-title";
+  const backdrop = h("div", { id: "roles-grid-dialog", className: "dialog-backdrop", role: "presentation" });
+  const dialog = h("div", {
+    className: "dialog roles-grid-dialog",
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-labelledby": titleId,
+  });
+  const title = h("h2", { id: titleId, text: opts.title });
+  const body = h("p", { text: opts.body });
+
+  let reasonInput = null;
+  let reasonField = null;
+  if (opts.askReason) {
+    reasonField = h("div", { className: "field" });
+    const reasonId = "roles-grid-dialog-reason";
+    const reasonLabel = h("label", { className: "fl", htmlFor: reasonId, text: "Reason *" });
+    reasonInput = h("textarea", {
+      id: reasonId,
+      className: "tx field__input roles-grid__reason",
+      rows: "2",
+      maxlength: "500",
+      "aria-required": "true",
+    });
+    reasonField.append(
+      reasonLabel,
+      reasonInput,
+      h("p", { className: "fhint", text: "10–500 characters. Saved in the audit log." }),
+    );
+  }
+
+  const err = h("p", { className: "ferr roles-grid-dialog__err", role: "alert" });
+  err.hidden = true;
+
+  const actions = h("div", { className: "dialog-actions dactions" });
+  const cancel = h("button", { type: "button", className: "button button--secondary btn-secondary", text: "Cancel" });
+  const confirm = document.createElement("button");
+  confirm.type = "button";
+  confirm.className = "button button--primary btn-primary";
+  const press = document.createElement("span");
+  press.className = "btn-primary__press";
+  press.textContent = opts.confirmLabel;
+  confirm.append(press);
+  actions.append(cancel, confirm);
+
+  if (reasonField) dialog.append(title, body, reasonField, err, actions);
+  else dialog.append(title, body, err, actions);
+  backdrop.append(dialog);
+  document.body.append(backdrop);
+
+  const previouslyFocused = opts.opener || document.activeElement;
+  const close = () => {
+    backdrop.remove();
+    if (previouslyFocused && typeof previouslyFocused.focus === "function") previouslyFocused.focus();
+  };
+  cancel.addEventListener("click", close);
+  backdrop.addEventListener("click", (ev) => { if (ev.target === backdrop) close(); });
+  backdrop.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") { ev.preventDefault(); close(); }
+  });
+  confirm.addEventListener("click", async () => {
+    let why = "";
+    if (opts.askReason) {
+      why = (reasonInput.value || "").trim();
+      if (why.length < 10 || why.length > 500) {
+        err.hidden = false;
+        err.textContent = "Enter a reason of at least 10 characters.";
+        reasonInput.focus();
+        return;
+      }
+    }
+    confirm.disabled = true;
+    cancel.disabled = true;
+    try {
+      await opts.onConfirm(why);
+      close();
+    } catch (e) {
+      err.hidden = false;
+      err.textContent = (e && e.message) || "Request refused.";
+      confirm.disabled = false;
+      cancel.disabled = false;
+    }
+  });
+  queueMicrotask(() => {
+    if (reasonInput) reasonInput.focus();
+    else confirm.focus();
+  });
+}
+
+/**
  * DEC-466 / DEC-374/405/434: r5 blocked dialog when deactivate returns has_holders.
  * Read-only holder list (name + places combined, sorted by name, scrolls after ~5).
  * No user-management link (DEC-374). Identifier = whatever role_holders returns today.
@@ -636,37 +742,45 @@ export async function showRolesGrid(opts) {
         className: "button button--secondary btn-secondary",
         text: active ? "Deactivate role" : "Activate role",
         disabled: heldByMe ? "" : null,
-        onClick: async () => {
-          let why = "";
-          if (!active) {
-            // Activate still requires 10–500 (DEC-407).
-            const typed = prompt("Reason (10–500 characters)");
-            if (typed == null) return;
-            why = typed;
-          }
-          // DEC-468 / DEC-378: deactivate-empty asks no reason.
-          const res = await api("/api/roles/" + encodeURIComponent(selected) + "/active", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ version, active: !active, reason: why }),
+        onClick: () => {
+          const turningOn = !active;
+          // DEC-508: same in-page dialog for Activate and Deactivate (no prompt/confirm/alert).
+          // Before: Activate sent reason from prompt(); Deactivate sent reason "".
+          // After: Activate sends reason from the dialog; Deactivate still sends "".
+          openRoleActiveConfirmDialog({
+            title: turningOn ? "Activate role" : "Deactivate role",
+            body: turningOn
+              ? "This role will be available to assign again."
+              : "People keep the role until you move them. The role stays in the list as inactive.",
+            confirmLabel: turningOn ? "Activate role" : "Deactivate role",
+            askReason: turningOn, // DEC-407 Activate reason; DEC-468 Deactivate asks none
+            opener: toggle,
+            onConfirm: async (why) => {
+              const res = await api("/api/roles/" + encodeURIComponent(selected) + "/active", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ version, active: turningOn, reason: why }),
+              });
+              if (res.status === 200) {
+                if (meta) { meta.active = turningOn; meta.version = res.body?.version ?? version + 1; }
+                active = turningOn;
+                version = res.body?.version ?? version + 1;
+                paintPanel();
+                setStatus(active ? "Activated." : "Deactivated.");
+                return;
+              }
+              if (res.body && res.body.error === "has_holders") {
+                // Confirm dialog closes on resolve; show holders dialog after.
+                queueMicrotask(() => openHasHoldersBlockedDialog({
+                  roleName: meta?.name || selected,
+                  holders,
+                  opener: toggle,
+                }));
+                return;
+              }
+              throw new Error(refusalFor(res));
+            },
           });
-          if (res.status === 200) {
-            if (meta) { meta.active = !active; meta.version = res.body?.version ?? version + 1; }
-            active = !active;
-            version = res.body?.version ?? version + 1;
-            paintPanel();
-            setStatus(active ? "Activated." : "Deactivated.");
-          } else if (res.body && res.body.error === "has_holders") {
-            // DEC-466: blocked dialog replaces DEC-465 plain has_holders text.
-            // Server: only set_role_active on deactivate (Dec449RolePermission.sql:534-541).
-            openHasHoldersBlockedDialog({
-              roleName: meta?.name || selected,
-              holders,
-              opener: toggle,
-            });
-          } else {
-            setStatus(refusalFor(res), true);
-          }
         },
       });
       bar.append(rename, toggle);
