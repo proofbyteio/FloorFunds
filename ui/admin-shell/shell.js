@@ -314,6 +314,26 @@ function denied() {
   main.replaceChildren(h("h1", "Access denied"), alert, back);
 }
 
+/**
+ * DEC-534 / DEC-535: Client Admin view-only Access denied on location edit / create.
+ * Exact message + button targets; role badge stays hidden (DEC-520). Other roles use denied().
+ * Server still 403s and audits write attempts (DEC-503); this only changes the shell page.
+ * @param {{ mode: "edit" | "create", locationId?: string }} opts
+ */
+function deniedClientAdminLocation(opts) {
+  if (leaving) return;
+  hideRoleBadge();
+  const msg = h("p", "You can view locations but not add or change them.");
+  msg.className = "page-lead";
+  const btn = primaryControl("a", opts.mode === "edit" ? "View location" : "Back to Locations");
+  if (opts.mode === "edit" && opts.locationId) {
+    btn.href = "#/locations/" + encodeURIComponent(opts.locationId);
+  } else {
+    btn.href = "#/locations";
+  }
+  main.replaceChildren(h("h1", "Access denied"), msg, btn);
+}
+
 function noAssignment() {
   if (leaving) return;
   // DEC-520: 403 with no grant — same Access denied family; hide the role badge.
@@ -447,14 +467,23 @@ export async function showCreate(state, editId) {
   const editing = Boolean(editId);
   // Create requires create_location; edit requires list/create AND SA/PA (SSE2 F2 / DEC-335).
   // PutOrgLocation already 403s non-IsAdmin; shell must not paint the form for CA/LA (DEC-452).
+  // DEC-534/535: Client Admin gets the view-only Access denied variant (not generic text).
   if (editing) {
     if (!(grant.includes("create_location") || grant.includes("list_locations"))) return denied();
-    if (navRole !== "Super Admin" && navRole !== "Partner Admin") return denied();
+    if (navRole !== "Super Admin" && navRole !== "Partner Admin") {
+      if (navRole === "Client Admin") {
+        return deniedClientAdminLocation({ mode: "edit", locationId: editId });
+      }
+      return denied();
+    }
   } else if (
     !grant.includes("create_location") ||
     navRole === "Location Admin" ||
     navRole === "Client Admin"
   ) {
+    if (navRole === "Client Admin") {
+      return deniedClientAdminLocation({ mode: "create" });
+    }
     return denied();
   }
   const role = navRole;
