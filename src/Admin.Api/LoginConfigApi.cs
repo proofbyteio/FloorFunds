@@ -1741,9 +1741,8 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         if (o.TryGetProperty("login_config", out var lcEl))
         {
             // login_config on create is a LoginMethodWrite surface (SA/PA), not Client Admin.
-            // DEC-562 / DEC-576: level_denied + change_denied each on their own short TX (like :790 / :1717),
-            // then 403. attempted_fields must be login_config_field names (not the key "login_config")
-            // or audit-events.schema.json rejects the envelope and the request becomes a 500.
+            // DEC-562: also write level_denied (keep change_denied).
+            // DEC-576: attempted_fields = login_config_field names (not "login_config") or schema → 500.
             if (!who.Grant.LoginMethodWrite)
             {
                 await WriteLevelDeniedAsync(who, ScreenLevels.SignInConfig, "edit", ScreenLevels.Edit);
