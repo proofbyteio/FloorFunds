@@ -202,13 +202,13 @@ owner_psql() { # as the owner over TCP; the password goes in the child's env, ne
 # migrate failure). Migrations run all-or-nothing via psql -1 (single transaction).
 MIGRATE_RC=0
 if [[ "$MIGRATE" -eq 1 ]]; then
-  echo "DEC-504/517 reclaim: save_role_levels, location, screen_level_for_wire, create_custom_role, rename_role, plus B1 refuse_inactive_role for owner migrate..."
+  echo "DEC-504/517 reclaim: role writers + B1 refuse_inactive_role; location/partner/client for FKs and DEC-554 NANP CHECKs..."
   { printf '\\c %s\n' "$DB"; cat <<'RECLAIM'
 DO $reclaim$
 DECLARE
   owner_name text;
   fn text;
-  -- DEC-517 five + B1 (DEC-444 fix1): refuse_inactive_role so Dec517 can REPLACE it.
+  -- DEC-517 writers + B1 refuse_inactive_role so Dec517 can REPLACE.
   names text[] := ARRAY[
     'auth.save_role_levels(text, integer, jsonb, text)',
     'auth.screen_level_for_wire(text, text)',
@@ -216,6 +216,7 @@ DECLARE
     'auth.rename_role(text, text, integer, text)',
     'auth.admin_assignment_refuse_inactive_role()'
   ];
+  t text;
 BEGIN
   SELECT pg_get_userbyid(datdba)::text INTO owner_name
     FROM pg_database WHERE datname = current_database();
@@ -224,10 +225,12 @@ BEGIN
       EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, owner_name);
     END IF;
   END LOOP;
-  -- auth.location for country/region FKs (DEC-519/522).
-  IF to_regclass('auth.location') IS NOT NULL THEN
-    EXECUTE format('ALTER TABLE auth.location OWNER TO %I', owner_name);
-  END IF;
+  -- location: FKs (DEC-519/522). partner+client: DEC-554 NANP CHECKs on upgrade.
+  FOREACH t IN ARRAY ARRAY['auth.location', 'auth.partner', 'auth.client'] LOOP
+    IF to_regclass(t) IS NOT NULL THEN
+      EXECUTE format('ALTER TABLE %s OWNER TO %I', t, owner_name);
+    END IF;
+  END LOOP;
 END
 $reclaim$;
 RECLAIM
