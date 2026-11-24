@@ -988,7 +988,8 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     /// <summary>FFP shared lookups (DEC-258/260): active countries for address dropdowns.</summary>
     public Task<IResult> LookupCountriesAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        if (!who.MayManageLocations) throw Err(403, "forbidden");
+        // DEC-551 / DEC-556 / DEC-557: Supervisor (Location Admin) may read lookups.
+        if (!who.MayReadLocations) throw Err(403, "forbidden");
         await using var cmd = new NpgsqlCommand(
             "SELECT iso_code, name FROM auth.countries WHERE active ORDER BY name", c, tx);
         var rows = new JsonArray();
@@ -1004,7 +1005,7 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     /// <summary>Regions for a country ISO code (?country=US|CA).</summary>
     public Task<IResult> LookupRegionsAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        if (!who.MayManageLocations) throw Err(403, "forbidden");
+        if (!who.MayReadLocations) throw Err(403, "forbidden");
         var country = (ctx.Request.Query["country"].ToString() ?? "").Trim().ToUpperInvariant();
         if (country.Length != 2) throw Validation([new("country", "required")]);
         await using var cmd = new NpgsqlCommand(
@@ -1020,7 +1021,7 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     /// <summary>IANA time zones for a country (?country=US|CA).</summary>
     public Task<IResult> LookupTimeZonesAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        if (!who.MayManageLocations) throw Err(403, "forbidden");
+        if (!who.MayReadLocations) throw Err(403, "forbidden");
         var country = (ctx.Request.Query["country"].ToString() ?? "").Trim().ToUpperInvariant();
         if (country.Length != 2) throw Validation([new("country", "required")]);
         await using var cmd = new NpgsqlCommand(
@@ -1036,7 +1037,7 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     /// <summary>Postal-rule metadata for a country (?country=US|CA).</summary>
     public Task<IResult> LookupPostalRuleAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        if (!who.MayManageLocations) throw Err(403, "forbidden");
+        if (!who.MayReadLocations) throw Err(403, "forbidden");
         var country = (ctx.Request.Query["country"].ToString() ?? "").Trim().ToUpperInvariant();
         if (country.Length != 2) throw Validation([new("country", "required")]);
         await using var cmd = new NpgsqlCommand(
