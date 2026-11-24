@@ -96,7 +96,8 @@ var caSeesOther = true;
 if (caList.Status == 200)
 {
     using var doc = JsonDocument.Parse(caList.Body);
-    var rows = doc.RootElement.TryGetProperty("rows", out var r) && r.ValueKind == JsonValueKind.Array ? r : default;
+    // ListOrgClientsAsync returns { items: [...] } (not rows).
+    var rows = doc.RootElement.TryGetProperty("items", out var r) && r.ValueKind == JsonValueKind.Array ? r : default;
     var ids = new List<string>();
     if (rows.ValueKind == JsonValueKind.Array)
     {

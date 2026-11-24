@@ -46,6 +46,10 @@ BEGIN
   FOREACH fn IN ARRAY names LOOP
     EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, r);
   END LOOP;
+  -- DEC-525: reclaim issuer login_cutoff_reason when present (tip migration and later).
+  IF to_regprocedure('auth.login_cutoff_reason(uuid, timestamptz)') IS NOT NULL THEN
+    EXECUTE format('ALTER FUNCTION auth.login_cutoff_reason(uuid, timestamptz) OWNER TO %I', r);
+  END IF;
   -- ALTER OWNER drops the migration user's implicit execute right. open_session stays
   -- with the issuer role only. The owner keeps the read and revoke functions.
   SELECT pg_get_userbyid(datdba)::text INTO owner_name
@@ -58,6 +62,9 @@ BEGIN
   EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE auth.login_cutoff FROM %I', owner_name);
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_database() || '_issuer') THEN
     EXECUTE format('GRANT EXECUTE ON FUNCTION auth.session_still_open(text, timestamptz) TO %I', current_database() || '_issuer');
+    IF to_regprocedure('auth.login_cutoff_reason(uuid, timestamptz)') IS NOT NULL THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION auth.login_cutoff_reason(uuid, timestamptz) TO %I', current_database() || '_issuer');
+    END IF;
   END IF;
   -- The last-SA triggers stay on app_user and admin_assignment. The migrator
   -- does not keep TRUNCATE on those tables (A2 / no-TRUNCATE override). EXECUTE

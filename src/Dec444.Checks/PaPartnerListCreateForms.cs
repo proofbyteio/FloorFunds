@@ -60,7 +60,8 @@ public static class PaPartnerListCreateForms
         if (res.IsSuccessStatusCode)
         {
             using var doc = JsonDocument.Parse(body);
-            if (doc.RootElement.TryGetProperty("rows", out var rows) && rows.ValueKind == JsonValueKind.Array)
+            // ListOrgPartnersAsync returns { items: [...] } (not rows).
+            if (doc.RootElement.TryGetProperty("items", out var rows) && rows.ValueKind == JsonValueKind.Array)
             {
                 count = rows.GetArrayLength();
                 if (count == 1 && rows[0].TryGetProperty("partner_id", out var pid))
