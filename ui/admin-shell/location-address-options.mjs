@@ -288,6 +288,9 @@ export function bindTrimBeforeMaxlength(el, mode = "collapse") {
     if (next !== el.value) el.value = next;
     syncLimitStatus(el, max);
   });
+  // UX-R2-14: create limit-status sibling so aria-describedby never points at a missing id.
+  const max = maxScalars();
+  if (Number.isFinite(max) && max > 0) ensureLimitStatus(el);
 }
 
 /** Truncate to at most `max` Unicode scalars (matches server Runes); never mid-surrogate. */
