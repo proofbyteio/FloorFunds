@@ -242,13 +242,25 @@ RECLAIM
   # DO-block BEGIN/END lines are left alone. client_min_messages=warning hides the
   # expected "__EFMigrationsHistory already exists" NOTICE on re-runs.
   atomic_mig="$(mktemp "${TMPDIR:-/tmp}/ff-mig-XXXXXX.sql")"
+  migrate_log="$(mktemp "${TMPDIR:-/tmp}/ff-mig-log-XXXXXX.txt")"
   grep -v -E '^(START TRANSACTION|COMMIT);[[:space:]]*$' "$MIGRATIONS" > "$atomic_mig" \
-    || { rm -f "$atomic_mig"; echo "Failed to prepare atomic migrations script" >&2; exit 4; }
+    || { rm -f "$atomic_mig" "$migrate_log"; echo "Failed to prepare atomic migrations script" >&2; exit 4; }
   set +e
-  PGOPTIONS='-c client_min_messages=warning' owner_psql -1 -f "$atomic_mig"
+  # Capture stdout+stderr (PG WARNING/NOTICE) so DEC-604 can refuse DEC-517 SKIP.
+  PGOPTIONS='-c client_min_messages=warning' owner_psql -1 -f "$atomic_mig" >"$migrate_log" 2>&1
   MIGRATE_RC=$?
   set -e
-  rm -f "$atomic_mig"
+  # Always surface migrate output to the operator.
+  cat "$migrate_log" || true
+  # DEC-604: any DEC-517 SKIP warning means setup must fail (ownership-gated reclaim gap).
+  # Keep the original migrate exit code when migrate already failed.
+  if grep -F -q 'DEC-517 SKIP' "$migrate_log"; then
+    echo "DEC-604: refusing setup — migrate output contains DEC-517 SKIP warning (ownership-gated Dec517 piece was skipped; see WARNING lines above)." >&2
+    if [[ "$MIGRATE_RC" -eq 0 ]]; then
+      MIGRATE_RC=4
+    fi
+  fi
+  rm -f "$atomic_mig" "$migrate_log"
   if [[ "$MIGRATE_RC" -eq 0 ]]; then
     echo "Applied migrations: $(owner_psql -tA -c 'SELECT string_agg("MigrationId", '"', '"' ORDER BY "MigrationId") FROM public."__EFMigrationsHistory"')"
   else
