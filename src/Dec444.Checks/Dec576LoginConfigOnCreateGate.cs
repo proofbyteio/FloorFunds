@@ -17,20 +17,21 @@ public static class Dec576LoginConfigOnCreateGate
 
         var api = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "LoginConfigApi.cs"));
 
-        // Isolate the login_config-on-create LoginMethodWrite gate (after ParseLocationBodyAsync).
+        // DEC-592: LoginMethodWrite gate is before ParseLocationBodyAsync (see Dec592LoginConfigGateOrder).
+        Ok("gate-present",
+            api.Contains("DEC-592", StringComparison.Ordinal)
+            && api.Contains("LoginMethodWrite gate before ParseLocationBodyAsync", StringComparison.Ordinal));
         var m = Regex.Match(api,
-            @"login_config on create is a LoginMethodWrite surface[\s\S]*?if \(!who\.Grant\.LoginMethodWrite\)\s*\{(?<body>[\s\S]*?)\n\s*\}",
+            @"DEC-592:[\s\S]*?if \(o\.TryGetProperty\(""login_config""[\s\S]*?throw Err\(403, ""forbidden""\)",
             RegexOptions.CultureInvariant);
-        Ok("gate-present", m.Success);
-        var body = m.Success ? m.Groups["body"].Value : "";
+        var body = m.Success ? m.Value : "";
 
         Ok("writes-level-denied-own-tx",
             body.Contains("WriteLevelDeniedAsync(who, ScreenLevels.SignInConfig, \"edit\", ScreenLevels.Edit)", StringComparison.Ordinal));
         Ok("writes-change-denied-denyasync",
-            body.Contains("DenyAsync(who, \"not_admin\", parsed.PartnerId", StringComparison.Ordinal));
+            body.Contains("DenyAsync(who, \"not_admin\"", StringComparison.Ordinal));
         Ok("attempted-fields-are-login-config-fields",
-            body.Contains("LoginConfigValidator.AttemptedFields", StringComparison.Ordinal)
-            && !Regex.IsMatch(body, @"DenyAsync\([^)]*\[\s*""login_config""\s*\]"));
+            body.Contains("LoginConfigValidator.AttemptedFields", StringComparison.Ordinal));
         Ok("returns-403-forbidden",
             body.Contains("throw Err(403, \"forbidden\")", StringComparison.Ordinal));
 

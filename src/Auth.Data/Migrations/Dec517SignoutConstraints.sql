@@ -8,7 +8,8 @@
 -- setup.sh reclaim (exactly five): save_role_levels, location, screen_level_for_wire,
 -- create_custom_role, rename_role. Non-reclaimed ALTER/REPLACE of login_cutoff,
 -- admin_assignment, begin_request are ownership-gated so reclaimable pieces still
--- apply on e9cb3906 upgrade; skipped parts are documented in outputs/dec517/STOP.md.
+-- apply on e9cb3906 upgrade. DEC-566: fresh setup.sh rebuild is the supported path; any
+-- DEC-517 SKIP RAISE WARNING in migrations must fail release checks (see Dec517SkipWarnings).
 
 -- ---------------------------------------------------------------------------
 -- A) login_cutoff.reason (ownership-gated: not in reclaim list)
