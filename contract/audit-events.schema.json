@@ -29,7 +29,8 @@
     { "$ref": "#/$defs/auth.client.deactivated" },
     { "$ref": "#/$defs/auth.client.activated" },
     { "$ref": "#/$defs/auth.location.deactivated" },
-    { "$ref": "#/$defs/auth.location.activated" }
+    { "$ref": "#/$defs/auth.location.activated" },
+    { "$ref": "#/$defs/auth.admin.level_denied" }
   ],
   "$defs": {
     "id": { "type": "string", "format": "uuid", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" },
@@ -119,13 +120,14 @@
       },
       "allOf": [
         {
-          "description": "Without admin_type: scope.location_ids required, ≥1 item [TL Decision 2026-11-02 8:29 PM; TL Decision 2026-11-02 8:31 PM]. Single exemption [TLD 2026-11-04 9:04, OQ-P3-2]: a refused location create (auth.config.change_denied, setting location_login_config, operation create, details.location_id null), which has no location yet; its branch then requires scope.location_ids [].",
+          "description": "Without admin_type: scope.location_ids required, ≥1 item [TL Decision 2026-11-02 8:29 PM; TL Decision 2026-11-02 8:31 PM]. Exemptions: (1) refused location create [TLD 2026-11-04 9:04, OQ-P3-2] (auth.config.change_denied, setting location_login_config, operation create, details.location_id null) — that branch then requires scope.location_ids []; (2) auth.admin.level_denied [DEC-548] — scope optional, may carry partner_id when known, location_ids not required.",
           "if": { "not": { "anyOf": [
             { "required": ["admin_type"]},
             { "required": ["event_type", "details"], "properties": {
                 "event_type": { "const": "auth.config.change_denied" },
                 "details": { "required": ["setting", "operation", "location_id"], "properties": {
-                  "setting": { "const": "location_login_config" }, "operation": { "const": "create" }, "location_id": { "const": null } } } } }
+                  "setting": { "const": "location_login_config" }, "operation": { "const": "create" }, "location_id": { "const": null } } } } },
+            { "required": ["event_type"], "properties": { "event_type": { "const": "auth.admin.level_denied" } } }
           ]}},
           "then": { "required": ["scope"], "properties": { "scope": { "required": ["location_ids"], "properties": { "location_ids": { "minItems": 1}}}}}
         }
@@ -992,6 +994,38 @@
             }
           },
           "additionalProperties": true
+        }
+      }
+    },
+    "auth.admin.level_denied": {
+      "description": "DEC-546 / DEC-548 / DEC-549: one row per admin screen-level refusal (EnsureLevel / EnsureLevelAndLocationsDelete → 403). No admin_type (admin_type enum unchanged). scope optional; partner_id when known; location_ids not required (envelope exemption).",
+      "required": ["actor", "target", "action", "details"],
+      "properties": {
+        "event_type": { "const": "auth.admin.level_denied" },
+        "outcome": { "const": "denied" },
+        "actor": {
+          "required": ["user_id", "roles"],
+          "properties": {
+            "user_id": { "$ref": "#/$defs/id" },
+            "roles": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+          }
+        },
+        "target": {
+          "required": ["type", "id"],
+          "properties": {
+            "type": { "const": "screen" },
+            "id": { "enum": ["home", "partners", "my_partner", "clients", "my_client", "locations", "catalog", "sign_in_config"] }
+          }
+        },
+        "action": { "enum": ["view", "create", "edit", "delete"] },
+        "details": {
+          "required": ["screen", "action", "need_level"],
+          "additionalProperties": false,
+          "properties": {
+            "screen": { "enum": ["home", "partners", "my_partner", "clients", "my_client", "locations", "catalog", "sign_in_config"] },
+            "action": { "enum": ["view", "create", "edit", "delete"] },
+            "need_level": { "description": "View=1 Edit=2 Delete=3 (ScreenLevels). Bounds via minimum + not minimum (JsonSchemaLite has no maximum).", "type": "integer", "minimum": 1, "not": { "minimum": 4 } }
+          }
         }
       }
     }

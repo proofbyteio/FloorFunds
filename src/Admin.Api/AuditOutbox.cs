@@ -92,6 +92,45 @@ public sealed class AuditOutbox(JsonSchemaLite schema)
             : Envelope(eventId, "auth.config.change_denied", "denied", at, actor, requestId, isAdmin, "partner", targetPartner, "create", targetPartner, [], d);
     }
 
+    /// <summary>
+    /// DEC-546 / DEC-548 / DEC-549: auth.admin.level_denied. No admin_type. scope optional (partner_id when known).
+    /// roles = caller role_wire string(s), minItems 1. details closed: screen / action / need_level.
+    /// </summary>
+    public static JsonObject LevelDenied(Guid eventId, DateTimeOffset at, AdminIdentity actor, string requestId,
+        IEnumerable<string> roles, string screen, string action, int needLevel, Guid? partnerId)
+    {
+        var e = new JsonObject
+        {
+            ["event_id"] = eventId.ToString("D"),
+            ["schema"] = "cachd.log",
+            ["schema_version"] = SchemaVersion,
+            ["category"] = "event",
+            ["event_type"] = "auth.admin.level_denied",
+            ["occurred_at"] = Ts(at),
+            ["outcome"] = "denied",
+            ["is_audit"] = true,
+            ["ingest_path"] = "outbox",
+            ["correlation_id"] = requestId,
+            ["actor"] = new JsonObject
+            {
+                ["user_id"] = actor.UserId.ToString("D"),
+                ["roles"] = Arr(roles),
+            },
+            ["source"] = new JsonObject { ["service"] = "backoffice-api" },
+            ["target"] = new JsonObject { ["type"] = "screen", ["id"] = screen },
+            ["action"] = action,
+            ["details"] = new JsonObject
+            {
+                ["screen"] = screen,
+                ["action"] = action,
+                ["need_level"] = needLevel,
+            },
+        };
+        if (partnerId is { } p)
+            e["scope"] = new JsonObject { ["partner_id"] = p.ToString("D") };
+        return e;
+    }
+
     /// <summary>Validates, then inserts in the caller's transaction. Invalid envelope = exception (the caller returns 500, fail closed).</summary>
     public async Task InsertAsync(NpgsqlConnection c, NpgsqlTransaction tx, JsonObject envelope, CancellationToken ct)
     {
