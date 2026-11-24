@@ -54,14 +54,25 @@ public static class PaPartnerListCreateForms
         using var res = await http.SendAsync(req);
         var body = await res.Content.ReadAsStringAsync();
         Ok("pa-partners-list-200", res.StatusCode == System.Net.HttpStatusCode.OK, $"status={(int)res.StatusCode}");
+        var expectedPartner = Environment.GetEnvironmentVariable("PA_PARTNER_ID") ?? "";
         var count = 0;
+        string? onlyId = null;
         if (res.IsSuccessStatusCode)
         {
             using var doc = JsonDocument.Parse(body);
             if (doc.RootElement.TryGetProperty("rows", out var rows) && rows.ValueKind == JsonValueKind.Array)
+            {
                 count = rows.GetArrayLength();
+                if (count == 1 && rows[0].TryGetProperty("partner_id", out var pid))
+                    onlyId = pid.GetString();
+            }
         }
-        Ok("pa-partners-list-scoped", count >= 1 && count <= 5, $"rows={count}");
+        // UX-R2-2: exactly the PA's own partner (not <= 5, which a full seed list would also pass).
+        Ok("pa-partners-list-scoped",
+            count == 1
+            && expectedPartner.Length > 0
+            && string.Equals(onlyId, expectedPartner, StringComparison.Ordinal),
+            $"rows={count} id={onlyId} expected={expectedPartner}");
 
         Console.WriteLine($"pa-partner-list-http: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;

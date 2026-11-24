@@ -46,6 +46,8 @@ var lite = JsonSchemaLite.Load(await File.ReadAllTextAsync(schemaPath));
 
 var partnerId = Guid.Parse("5f0c3e1a-0546-4000-8000-000000000011");
 var clientId = Guid.Parse("5f0c3e1a-0546-4000-8000-000000000012");
+// UX-R2-1: sibling client under same partner — CA must NOT see it on the clients list.
+var otherClientId = Guid.Parse("5f0c3e1a-0546-4000-8000-000000000022");
 var locationId = Guid.Parse("5f0c3e1a-0546-4000-8000-000000000013");
 var caUser = Guid.Parse("5f0c3e1a-0546-4000-8000-0000000000c1");
 var suUser = Guid.Parse("5f0c3e1a-0546-4000-8000-0000000000c2");
@@ -85,10 +87,39 @@ using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port
 
 var before = await CountLevelDenied(owner);
 
-// --- Client Admin: refused GET page view (clients list needs clients ≥ View; CA has my_client only) ---
-// Issuer accepts admin_type super|partner only; grant comes from resolve_grant (not the claim).
+// --- UX-R2-1: CA lists ONLY its own client via my_client (another client must NOT appear) ---
 var caTok = Mint(sign, caUser, "super", null);
-var caRes = await Send(http, HttpMethod.Get, "/api/orgs/clients", caTok);
+var caList = await Send(http, HttpMethod.Get, "/api/orgs/clients?status=active&page=1", caTok);
+Ok("ca-get-clients-200", caList.Status == 200, $"{caList.Status} {caList.Body[..Math.Min(120, caList.Body.Length)]}");
+var caOwnOnly = false;
+var caSeesOther = true;
+if (caList.Status == 200)
+{
+    using var doc = JsonDocument.Parse(caList.Body);
+    var rows = doc.RootElement.TryGetProperty("rows", out var r) && r.ValueKind == JsonValueKind.Array ? r : default;
+    var ids = new List<string>();
+    if (rows.ValueKind == JsonValueKind.Array)
+    {
+        foreach (var row in rows.EnumerateArray())
+            if (row.TryGetProperty("client_id", out var cid)) ids.Add(cid.GetString() ?? "");
+    }
+    caOwnOnly = ids.Count == 1 && ids[0] == clientId.ToString("D");
+    caSeesOther = ids.Contains(otherClientId.ToString("D"));
+}
+Ok("ca-lists-only-own-client", caOwnOnly, caList.Body[..Math.Min(180, caList.Body.Length)]);
+Ok("ca-does-not-list-other-client", !caSeesOther);
+
+// --- Client Admin: SA lowers my_client+clients→0, then GET clients → 403 + level_denied ---
+var saTok = Mint(sign, saUser, "super", null);
+var (caVer, caLevels) = await GetPerms(http, saTok, "client_admin");
+Ok("sa-read-client-admin-perms", caVer > 0, $"version={caVer}");
+caLevels["my_client"] = 0;
+caLevels["clients"] = 0;
+var caSave = await PutPerms(http, saTok, "client_admin", caVer, caLevels, "DEC-546 lower client_admin my_client/clients to 0");
+Ok("sa-lower-client-admin-clients-0", caSave.Status == 200, $"status={caSave.Status} body={caSave.Body}");
+await Task.Delay(1100);
+var caTok2 = Mint(sign, caUser, "super", null);
+var caRes = await Send(http, HttpMethod.Get, "/api/orgs/clients", caTok2);
 Ok("ca-get-clients-403", caRes.Status == 403 && caRes.Body.Contains("forbidden", StringComparison.Ordinal),
     $"{caRes.Status} {caRes.Body}");
 var afterCa = await CountLevelDenied(owner);
@@ -104,10 +135,9 @@ Ok("ca-details-closed-screen-clients-view",
     && (int?)caEv?["details"]?["need_level"] == 1
     && caEv?["details"] is JsonObject dCa && dCa.Count == 3);
 Ok("ca-no-admin_type", caEv is not null && !caEv.ContainsKey("admin_type"));
-Ok("ca-refused-get", true); // documented: GET /api/orgs/clients
+Ok("ca-refused-get", true); // documented: GET /api/orgs/clients after my_client/clients lowered
 
 // --- Supervisor: SA lowers locations→0 via grid, then GET locations hits EnsureLevel ---
-var saTok = Mint(sign, saUser, "super", null);
 var (ver, levels) = await GetPerms(http, saTok, "supervisor");
 Ok("sa-read-supervisor-perms", ver > 0, $"version={ver}");
 levels["locations"] = 0;
@@ -285,6 +315,11 @@ async Task SeedAsync(NpgsqlDataSource seedDs, NpgsqlDataSource ownerDs)
             VALUES ($1, $2, 'DEC546 Client', '103 Fake Street', 'Sampletown', 'US', 'NV', '89101', '+17025551046', 'America/Los_Angeles', 'active')
             ON CONFLICT (client_id) DO NOTHING
             """, clientId, partnerId);
+        await Exec(owner, """
+            INSERT INTO auth.client (client_id, partner_id, name, address_line_1, city, country, region, postal_code, phone, time_zone, status)
+            VALUES ($1, $2, 'DEC546 Other Client', '104 Fake Street', 'Sampletown', 'US', 'NV', '89101', '+17025551047', 'America/Los_Angeles', 'active')
+            ON CONFLICT (client_id) DO NOTHING
+            """, otherClientId, partnerId);
     }
     await using var seed = await seedDs.OpenConnectionAsync();
     await Exec(seed, """

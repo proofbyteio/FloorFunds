@@ -20,6 +20,8 @@ public static class Dec524AccessChanged
         var auth = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "AdminAuth.cs"));
         var shell = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "shell.js"));
         var handoff = File.ReadAllText(Path.Combine(root, "src", "Login.StandIn", "Handoff.cs"));
+        var server = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "server.mjs"));
+        var issuer = File.ReadAllText(Path.Combine(root, "src", "Auth.Issuer", "Program.cs"));
 
         Ok("is-access-changed-helper",
             api.Contains("IsAccessChanged", StringComparison.Ordinal)
@@ -28,11 +30,11 @@ public static class Dec524AccessChanged
             api.Contains("AccessChangedBody", StringComparison.Ordinal)
             && api.Contains("access_changed", StringComparison.Ordinal)
             && api.Contains("AccessChanged(ctx)", StringComparison.Ordinal));
-        var runBegin = api.IndexOf("await BeginRequestAsync(c, tx, issued.SessionToken)", StringComparison.Ordinal);
-        var acCatch = api.IndexOf("IsAccessChanged(ex)", runBegin, StringComparison.Ordinal);
-        var closedCatch = api.IndexOf("IsClosedSession(ex)", acCatch, StringComparison.Ordinal);
+        // Must be the catch immediately after BeginRequestAsync — not a distant IsAccessChanged helper.
         Ok("begin-request-catch-before-closed-session",
-            runBegin >= 0 && acCatch > runBegin && closedCatch > acCatch, $"run={runBegin} ac={acCatch} closed={closedCatch}");
+            Regex.IsMatch(api,
+                @"await BeginRequestAsync\(c, tx, issued\.SessionToken\);\s*\}\s*catch \(PostgresException ex\) when \(IsAccessChanged\(ex\)\)",
+                RegexOptions.CultureInvariant));
         Ok("admin-auth-issuer-access-changed",
             auth.Contains("AccessChangedException", StringComparison.Ordinal)
             && auth.Contains("access_changed", StringComparison.Ordinal));
@@ -42,6 +44,16 @@ public static class Dec524AccessChanged
         Ok("handoff-access-changed-sentence",
             handoff.Contains("Your access has changed. Sign in again to continue.", StringComparison.Ordinal)
             && handoff.Contains("access_changed", StringComparison.Ordinal));
+        Ok("server-mjs-passes-access-changed",
+            Regex.IsMatch(server,
+                @"reason\s*===\s*""access_changed""\s*\?\s*""access_changed""",
+                RegexOptions.CultureInvariant)
+            && server.Contains("ff_reason", StringComparison.Ordinal)
+            && server.Contains("access_changed", StringComparison.Ordinal));
+        Ok("issuer-writes-access-changed",
+            issuer.Contains("access_changed", StringComparison.Ordinal)
+            && (issuer.Contains("login_cutoff_reason", StringComparison.Ordinal)
+                || issuer.Contains("WriteClosed", StringComparison.Ordinal)));
 
         Console.WriteLine($"dec524-docs: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;

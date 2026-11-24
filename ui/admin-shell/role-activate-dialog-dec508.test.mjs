@@ -12,7 +12,8 @@ test("dec508-shared-active-confirm-dialog", () => {
   assert.match(ui, /function openRoleActiveConfirmDialog\(/);
   assert.match(ui, /openRoleActiveConfirmDialog\(\{/);
   assert.match(ui, /askReason: turningOn/);
-  assert.match(ui, /title: turningOn \? "Activate role" : "Deactivate role"/);
+  // UX-R2-3 / DEC-378: title includes the role name (Activate {Role}? / Deactivate {Role}?).
+  assert.match(ui, /title: turningOn \? `Activate \$\{rName\}\?` : `Deactivate \$\{rName\}\?`/);
   assert.match(ui, /confirmLabel: turningOn \? "Activate role" : "Deactivate role"/);
   assert.equal(/\bReactivate\b/.test(ui), false);
 });

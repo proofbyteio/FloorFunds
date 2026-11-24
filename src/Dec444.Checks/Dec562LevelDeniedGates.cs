@@ -29,10 +29,10 @@ public static class Dec562LevelDeniedGates
             Regex.IsMatch(api,
                 @"OrgCreateEdit[\s\S]{0,200}?WriteLevelDeniedAsync\(\s*who,\s*ScreenLevels\.Locations,\s*""edit"",\s*ScreenLevels\.Edit\)[\s\S]{0,200}?DenyAsync"));
 
-        // login_config on create LoginMethodWrite gate.
+        // DEC-592: login_config on create LoginMethodWrite gate (before ParseLocationBodyAsync).
         Ok("post-location-login-config-writes-level-denied",
             Regex.IsMatch(api,
-                @"login_config on create[\s\S]{0,300}?WriteLevelDeniedAsync\(\s*who,\s*ScreenLevels\.SignInConfig,\s*""edit"",\s*ScreenLevels\.Edit\)[\s\S]{0,120}?DenyAsync"));
+                @"DEC-592:[\s\S]{0,400}?WriteLevelDeniedAsync\(\s*who,\s*ScreenLevels\.SignInConfig,\s*""edit"",\s*ScreenLevels\.Edit\)[\s\S]{0,200}?DenyAsync"));
 
         // Still keeps DenyAsync / change_denied path.
         Ok("keeps-change-denied-denyasync",
