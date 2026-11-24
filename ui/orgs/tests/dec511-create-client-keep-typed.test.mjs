@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const page = readFileSync(join(root, "js", "llc-page.mjs"), "utf8");
 
 /** Extract the onCreateClientChange function body for assertions. */
