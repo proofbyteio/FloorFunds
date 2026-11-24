@@ -11,7 +11,7 @@ const ui = readFileSync(join(root, "roles-grid.mjs"), "utf8");
 
 test("dec507-refusal-one-person", () => {
   const msg = roleRefusalMessage("has_holders", { roleName: "Auditor", holderCount: 1 });
-  assert.match(msg, /1 person still have this role/);
+  assert.match(msg, /1 person still has this role/);
   assert.equal(msg.includes("1 people"), false);
 });
 

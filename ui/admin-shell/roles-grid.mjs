@@ -100,7 +100,7 @@ export function roleRefusalMessage(code, ctx = {}) {
       return "Built-in roles can't be renamed or deactivated.";
     case "has_holders":
       // DEC-507: "1 person" when n===1; "N people" when n>1. Zero case is unused here (has_holders).
-      return `${role} can't be deactivated yet. ${n === 1 ? "1 person" : `${n} people`} still have this role. Move them to another role first, then deactivate it.`;
+      return `${role} can't be deactivated yet. ${n === 1 ? "1 person" : `${n} people`} still ${n === 1 ? "has" : "have"} this role. Move them to another role first, then deactivate it.`;
     case "role_inactive":
       return `${role} is deactivated. Activate it before changing its access.`;
     case "level_above_max":
@@ -239,6 +239,7 @@ function openRoleFormDialog(opts) {
  *   body: string,
  *   confirmLabel: string,
  *   askReason?: boolean,
+ *   confirmDanger?: boolean,
  *   opener: HTMLElement,
  *   onConfirm: (reason: string) => Promise<void> | void,
  * }} opts
@@ -277,17 +278,23 @@ function openRoleActiveConfirmDialog(opts) {
   }
 
   const err = h("p", { className: "ferr roles-grid-dialog__err", role: "alert" });
+  err.id = "roles-grid-dialog-reason-err";
   err.hidden = true;
 
   const actions = h("div", { className: "dialog-actions dactions" });
   const cancel = h("button", { type: "button", className: "button button--secondary btn-secondary", text: "Cancel" });
   const confirm = document.createElement("button");
   confirm.type = "button";
-  confirm.className = "button button--primary btn-primary";
-  const press = document.createElement("span");
-  press.className = "btn-primary__press";
-  press.textContent = opts.confirmLabel;
-  confirm.append(press);
+  if (opts.confirmDanger) {
+    confirm.className = "btn-danger";
+    confirm.textContent = opts.confirmLabel;
+  } else {
+    confirm.className = "button button--primary btn-primary";
+    const press = document.createElement("span");
+    press.className = "btn-primary__press";
+    press.textContent = opts.confirmLabel;
+    confirm.append(press);
+  }
   actions.append(cancel, confirm);
 
   if (reasonField) dialog.append(title, body, reasonField, err, actions);
@@ -312,9 +319,15 @@ function openRoleActiveConfirmDialog(opts) {
       if (why.length < 10 || why.length > 500) {
         err.hidden = false;
         err.textContent = "Enter a reason of at least 10 characters.";
+        reasonInput.setAttribute("aria-invalid", "true");
+        const described = (reasonInput.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean);
+        if (!described.includes(err.id)) {
+          reasonInput.setAttribute("aria-describedby", [...described, err.id].join(" "));
+        }
         reasonInput.focus();
         return;
       }
+      reasonInput.removeAttribute("aria-invalid");
     }
     confirm.disabled = true;
     cancel.disabled = true;
@@ -366,8 +379,9 @@ function openHasHoldersBlockedDialog(opts) {
   // DEC-507: "1 person" / "N people" (n>1). Zero holders do not open this dialog; panel 0-case stays "No one holds this role."
   const title = h("h2", { id: titleId, text: role + " can't be deactivated yet" });
   const countPhrase = n === 1 ? "1 person" : n + " people";
+  const verb = n === 1 ? "has" : "have";
   const body = h("p", {
-    text: countPhrase + " still have this role. Move them to another role first, then deactivate it.",
+    text: countPhrase + ` still ${verb} this role. Move them to another role first, then deactivate it.`,
   });
   const listLabel = h("p", {
     id: listId,
@@ -384,12 +398,7 @@ function openHasHoldersBlockedDialog(opts) {
     const label = (person.name || "") + (person.places ? " — " + person.places : "");
     ul.append(h("li", { text: label }));
   }
-  const hint = h("p", {
-    className: "fhint",
-    // DEC-488: removed (DEC-374), (DEC-405/434), and PROVISIONAL from user-visible hint.
-    text: "Read-only list. A link to user management is added later; none exists yet. Name and place only, sorted by name, scrolls after about 5.",
-  });
-  // DEC-488: removed user-visible PROVISIONAL notice paragraph.
+  // DEC-488: no design-note hint in the blocked dialog.
   const actions = h("div", { className: "dialog-actions dactions" });
   const closeBtn = document.createElement("button");
   closeBtn.type = "button";
@@ -400,7 +409,7 @@ function openHasHoldersBlockedDialog(opts) {
   closeBtn.append(press);
   actions.append(closeBtn);
 
-  dialog.append(title, body, listLabel, ul, hint, actions);
+  dialog.append(title, body, listLabel, ul, actions);
   backdrop.append(dialog);
   document.body.append(backdrop);
 
@@ -428,7 +437,17 @@ export async function showRolesGrid(opts) {
   const list = await api("/api/roles");
   if (list.status === 403) return denied();
   if (list.status !== 200) {
-    main.replaceChildren(h("h1", { text: "Roles & permissions" }), h("p", { className: "error-banner", text: "Could not load roles." }));
+    const retry = h("button", {
+      type: "button",
+      className: "button button--secondary btn-secondary roles-grid__retry",
+      text: "Try again",
+      onClick: () => { void showRolesGrid(opts); },
+    });
+    main.replaceChildren(
+      h("h1", { text: "Roles & permissions" }),
+      h("p", { className: "error-banner", text: "Couldn't load roles." }),
+      retry,
+    );
     return;
   }
 
@@ -470,7 +489,19 @@ export async function showRolesGrid(opts) {
     const got = await api("/api/roles/" + encodeURIComponent(id) + "/permissions");
     if (got.status === 403) return denied();
     if (got.status !== 200) {
-      setStatus("Could not load role.", true);
+      setStatus("");
+      const metaFail = roles.find((r) => r.role_id === id);
+      const roleLabel = metaFail?.name || id || "this role";
+      const retry = h("button", {
+        type: "button",
+        className: "button button--secondary btn-secondary roles-grid__retry",
+        text: "Try again",
+        onClick: () => { void loadRole(id); },
+      });
+      panel.replaceChildren(
+        h("p", { className: "error-banner", text: `Couldn't load ${roleLabel}.` }),
+        retry,
+      );
       return;
     }
     screens = Array.isArray(got.body?.screens) ? got.body.screens : [];
@@ -507,10 +538,23 @@ export async function showRolesGrid(opts) {
   function paintPanel() {
     panel.replaceChildren();
     const meta = roles.find((r) => r.role_id === selected);
+    const roleName = meta?.name || selected || "this role";
     const notes = h("div", { className: "roles-grid__notes" });
-    if (fixed) notes.append(h("p", { text: "Built-in role — name and active state are fixed." }));
-    if (heldByMe) notes.append(h("p", { text: "You hold this role, so you can't edit its levels, rename, or deactivate it. Ask another Super Admin." }));
-    if (!active) notes.append(h("p", { text: "This role is deactivated. The grid is read-only until activated." }));
+    if (fixed) {
+      notes.append(h("p", {
+        text: `${roleName} is a built-in role: you can set its access here, but it can't be renamed or deactivated.`,
+      }));
+    }
+    if (heldByMe) {
+      notes.append(h("p", {
+        text: `You hold ${roleName}, so you can't change its access, rename it or deactivate it. Ask another Super Admin to remove it from you first.`,
+      }));
+    }
+    if (!active) {
+      notes.append(h("p", {
+        text: `${roleName} is deactivated. It can't be given to anyone, and its screens below are read-only. Select Activate role to use it again; a reason is needed.`,
+      }));
+    }
     panel.append(notes);
 
     // DEC-469: r5 View / Edit / Delete columns; payload still { screen: level 0..3 }.
@@ -623,21 +667,27 @@ export async function showRolesGrid(opts) {
       htmlFor: reasonId,
       text: "Reason *",
     });
+    const reasonErrId = "roles-grid-reason-err";
+    const reasonErr = h("p", {
+      id: reasonErrId,
+      className: "ferr roles-grid__reason-err",
+      role: "alert",
+      hidden: true,
+    });
     const reason = h("textarea", {
       id: reasonId,
       className: "roles-grid__reason field__input",
       rows: "2",
       maxlength: "500",
+      "aria-describedby": `${reasonErrId} roles-grid-reason-hint`,
       disabled: readOnly ? "" : null,
     });
-    reasonField.append(
-      reasonLabel,
-      reason,
-      h("p", {
-        className: "fhint",
-        text: "10–500 characters. Saved in the audit log.",
-      }),
-    );
+    const reasonHint = h("p", {
+      id: "roles-grid-reason-hint",
+      className: "fhint",
+      text: "10–500 characters. Saved in the audit log.",
+    });
+    reasonField.append(reasonLabel, reason, reasonHint, reasonErr);
     // DEC-462: Discard reverts unsaved level edits to last loaded values; sends nothing.
     const discard = h("button", {
       type: "button",
@@ -663,10 +713,17 @@ export async function showRolesGrid(opts) {
     save.addEventListener("click", async () => {
       const why = (reason.value || "").trim();
       if (why.length < 10 || why.length > 500) {
-        setStatus("Enter a reason of at least 10 characters.", true);
+        const msg = "Enter a reason of at least 10 characters.";
+        setStatus(msg, true);
+        reasonErr.hidden = false;
+        reasonErr.textContent = msg;
+        reason.setAttribute("aria-invalid", "true");
         reason.focus();
         return;
       }
+      reasonErr.hidden = true;
+      reasonErr.textContent = "";
+      reason.removeAttribute("aria-invalid");
       const levels = {};
       for (const s of screens) {
         // DEC-470: never side-effect Catalog 2/3 when Edit/Delete are hidden.
@@ -747,12 +804,14 @@ export async function showRolesGrid(opts) {
           // DEC-508: same in-page dialog for Activate and Deactivate (no prompt/confirm/alert).
           // Before: Activate sent reason from prompt(); Deactivate sent reason "".
           // After: Activate sends reason from the dialog; Deactivate still sends "".
+          const rName = meta?.name || selected || "this role";
           openRoleActiveConfirmDialog({
-            title: turningOn ? "Activate role" : "Deactivate role",
+            title: turningOn ? `Activate ${rName}?` : `Deactivate ${rName}?`,
             body: turningOn
-              ? "This role will be available to assign again."
-              : "People keep the role until you move them. The role stays in the list as inactive.",
+              ? `${rName} can be given to people again. It comes back with the screens it had before it was deactivated.`
+              : `No one has this role. After you deactivate it, it can't be given to anyone. It is kept in the audit history and is never deleted. You can bring it back later with Show deactivated roles.`,
             confirmLabel: turningOn ? "Activate role" : "Deactivate role",
+            confirmDanger: !turningOn,
             askReason: turningOn, // DEC-407 Activate reason; DEC-468 Deactivate asks none
             opener: toggle,
             onConfirm: async (why) => {
@@ -860,7 +919,7 @@ export async function showReleaseCheck(opts) {
     );
     const retry = h("button", {
       type: "button",
-      className: "button button--secondary btn-secondary",
+      className: "button button--secondary btn-secondary roles-grid__retry",
       text: "Retry",
       onClick: () => { void load(); },
     });
