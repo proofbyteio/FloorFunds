@@ -16,6 +16,7 @@ public enum BuiltInRole { None, SuperAdmin, PartnerAdmin, ClientAdmin, LocationA
 /// What the caller holds after the assignment lookup. PartnerIds, LocationIds, and ClientIds are the union of active
 /// assignments (DEC-199 / DEC-275). OrgViewLocations is the injected org:V reader set used by the existing checks.
 /// PartnerReasonBoundsWrite is org:partner_reason_bounds:write: Super Admin and ANY Partner Admin, for ANY partner.
+/// ScreenLevels (DEC-489) are per-screen View/Edit/Delete integers for PA/CA/supervisor; Super Admin bypasses them.
 /// </summary>
 public sealed record AdminGrant(
     BuiltInRole Role,
@@ -26,13 +27,23 @@ public sealed record AdminGrant(
     IReadOnlySet<Guid>? PartnerIds = null,
     IReadOnlySet<Guid>? LocationIds = null,
     long PermVersion = 0,
-    IReadOnlySet<Guid>? ClientIds = null)
+    IReadOnlySet<Guid>? ClientIds = null,
+    IReadOnlyDictionary<string, int>? ScreenLevels = null)
 {
     public static readonly AdminGrant Nothing = new(BuiltInRole.None, false, false, new HashSet<Guid>());
     public IReadOnlySet<Guid> AssignedPartners => PartnerIds ?? Empty;
     public IReadOnlySet<Guid> AssignedLocations => LocationIds ?? Empty;
     public IReadOnlySet<Guid> AssignedClients => ClientIds ?? Empty;
+    public IReadOnlyDictionary<string, int> Levels => ScreenLevels ?? NoLevels;
     static readonly HashSet<Guid> Empty = [];
+    static readonly Dictionary<string, int> NoLevels = new();
+
+    /// <summary>DEC-489: stored level for a screen (0 if absent). Super Admin is not read here — use <see cref="Meets"/>.</summary>
+    public int LevelOf(string screen) => Levels.TryGetValue(screen, out var n) ? n : 0;
+
+    /// <summary>DEC-496: Super Admin always meets. Others need stored level ≥ need.</summary>
+    public bool Meets(string screen, int need) =>
+        Role == BuiltInRole.SuperAdmin || LevelOf(screen) >= need;
 }
 
 /// <summary>

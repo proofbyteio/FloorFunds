@@ -6,7 +6,8 @@ namespace Admin.Api;
 /// <summary>
 /// Reads auth.resolve_grant inside the caller's transaction. The function is SECURITY DEFINER.
 /// admin_api is not granted SELECT on auth.app_user. Any error denies. There is no cache.
-/// DEC-461: grid levels from auth.role_permission gate OrgCreateEdit / LoginMethodWrite.
+/// DEC-461 / DEC-489: grid levels from auth.role_permission gate OrgCreateEdit / LoginMethodWrite
+/// and every screen action for Partner Admin, Client Admin, and Supervisor.
 /// </summary>
 public sealed class DbAdminDirectory : IAdminDirectory
 {
@@ -28,37 +29,62 @@ public sealed class DbAdminDirectory : IAdminDirectory
         var clients = reader.IsDBNull(6) ? Array.Empty<Guid>() : reader.GetFieldValue<Guid[]>(6);
         await reader.CloseAsync();
 
-        // DEC-396: read ≥1, create/edit ≥2, deactivate/activate ≥3.
-        // Default DEC-371 seeds keep main's access (PA locations=3, sign_in_config=2).
-        var locLevel = await ScreenLevelAsync(connection, transaction, roleWire, "locations", ct);
-        var signInLevel = await ScreenLevelAsync(connection, transaction, roleWire, "sign_in_config", ct);
-        var orgCreateEdit = locLevel >= 2;
-        var loginMethodWrite = signInLevel >= 2;
-
+        // DEC-501: custom roles and Accounting/Auditor/Cashier/Support stay Nothing (no access).
         if (global && roleWire == "super_admin")
+        {
+            // DEC-496: SA hard bypass — levels unused; keep OrgCreateEdit/LoginMethodWrite true.
             return new AdminGrant(BuiltInRole.SuperAdmin, true, true, new HashSet<Guid>(), true,
                 new HashSet<Guid>(partners), new HashSet<Guid>(locations), version);
+        }
+
         if (roleWire == "partner_admin" && partners.Length > 0)
+        {
+            var levels = await LoadLevelsAsync(connection, transaction, roleWire, ct);
+            var orgCreateEdit = Level(levels, ScreenLevels.Locations) >= ScreenLevels.Edit;
+            var loginMethodWrite = Level(levels, ScreenLevels.SignInConfig) >= ScreenLevels.Edit;
             return new AdminGrant(BuiltInRole.PartnerAdmin, loginMethodWrite, orgCreateEdit, new HashSet<Guid>(), true,
-                new HashSet<Guid>(partners), new HashSet<Guid>(locations), version);
-        // DEC-286 / REQ-068: Client Admin — read locations under AssignedClients; no OrgCreateEdit
-        // (location POST/PUT are IsAdmin-only). LoginMethodWrite stays closed.
+                new HashSet<Guid>(partners), new HashSet<Guid>(locations), version, ScreenLevels: levels);
+        }
+
+        // DEC-492: CA and supervisor levels replace fixed false flags (DEC-452/455 still applied in handlers).
         if (roleWire == "client_admin" && clients.Length > 0)
-            return new AdminGrant(BuiltInRole.ClientAdmin, false, false, new HashSet<Guid>(), false,
+        {
+            var levels = await LoadLevelsAsync(connection, transaction, roleWire, ct);
+            var orgCreateEdit = Level(levels, ScreenLevels.Locations) >= ScreenLevels.Edit;
+            var loginMethodWrite = Level(levels, ScreenLevels.SignInConfig) >= ScreenLevels.Edit;
+            return new AdminGrant(BuiltInRole.ClientAdmin, loginMethodWrite, orgCreateEdit, new HashSet<Guid>(), false,
                 PartnerIds: null, LocationIds: new HashSet<Guid>(locations), PermVersion: version,
-                ClientIds: new HashSet<Guid>(clients));
-        // DEC-303: location-scoped supervisor → LocationAdmin (list/get own locations only).
+                ClientIds: new HashSet<Guid>(clients), ScreenLevels: levels);
+        }
+
         if (roleWire == "supervisor" && locations.Length > 0)
-            return new AdminGrant(BuiltInRole.LocationAdmin, false, false, new HashSet<Guid>(), false,
+        {
+            var levels = await LoadLevelsAsync(connection, transaction, roleWire, ct);
+            var orgCreateEdit = Level(levels, ScreenLevels.Locations) >= ScreenLevels.Edit;
+            var loginMethodWrite = Level(levels, ScreenLevels.SignInConfig) >= ScreenLevels.Edit;
+            return new AdminGrant(BuiltInRole.LocationAdmin, loginMethodWrite, orgCreateEdit, new HashSet<Guid>(), false,
                 PartnerIds: null, LocationIds: new HashSet<Guid>(locations), PermVersion: version,
-                ClientIds: null);
+                ClientIds: null, ScreenLevels: levels);
+        }
+
         return AdminGrant.Nothing;
+    }
+
+    static int Level(IReadOnlyDictionary<string, int> levels, string screen) =>
+        levels.TryGetValue(screen, out var n) ? n : 0;
+
+    static async Task<Dictionary<string, int>> LoadLevelsAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, string roleWire, CancellationToken ct)
+    {
+        var map = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var screen in ScreenLevels.All)
+            map[screen] = await ScreenLevelAsync(connection, transaction, roleWire, screen, ct);
+        return map;
     }
 
     static async Task<int> ScreenLevelAsync(
         NpgsqlConnection connection, NpgsqlTransaction transaction, string roleWire, string screen, CancellationToken ct)
     {
-        // SA: role_level returns screen max; helper allows global actors any wire.
         await using var cmd = new NpgsqlCommand(
             "SELECT auth.screen_level_for_wire($1, $2)", connection, transaction);
         cmd.Parameters.Add(new() { Value = roleWire });

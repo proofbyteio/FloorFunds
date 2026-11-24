@@ -74,6 +74,35 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         return new Fail(status, b);
     }
 
+    /// <summary>
+    /// DEC-503 interim audit for a level refusal. Schema has no screen/action fields
+    /// (SCHEMA QUESTION in the pack REPORT); records who + attempted screen/action via
+    /// change_denied attempted_fields so a real audit_outbox row exists.
+    /// </summary>
+    Task AuditLevelDeniedAsync(Caller who, string screen, string action) =>
+        WriteDeniedAsync(AuditOutbox.Denied(
+            Guid.CreateVersion7(), Now(), who.Id, who.RequestId, "not_admin", null, null,
+            [$"screen:{screen}", $"action:{action}", $"need_level"]));
+
+    /// <summary>DEC-489 / DEC-496 / DEC-503: Super Admin bypasses; else level ≥ need or 403 + audit.</summary>
+    async Task EnsureLevelAsync(Caller who, string screen, int need, string action)
+    {
+        if (who.Grant.Meets(screen, need)) return;
+        await AuditLevelDeniedAsync(who, screen, action);
+        throw Err(403, "forbidden");
+    }
+
+    /// <summary>DEC-494 / DEC-505: partner/client deactivate(+preview) needs Delete on that screen AND Locations Delete.</summary>
+    async Task EnsureLevelAndLocationsDeleteAsync(Caller who, string screen, string action)
+    {
+        if (who.IsSuper) return;
+        if (who.Grant.Meets(screen, ScreenLevels.Delete)
+            && who.Grant.Meets(ScreenLevels.Locations, ScreenLevels.Delete))
+            return;
+        await AuditLevelDeniedAsync(who, screen, action);
+        throw Err(403, "forbidden");
+    }
+
     static IResult Json(int status, JsonNode body) => Results.Text(body.ToJsonString(), "application/json; charset=utf-8", null, status);
 
     /// <summary>
@@ -615,7 +644,9 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     public Task<IResult> GetAsync(HttpContext ctx, string id) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         // Step 2: org:V (built-in admins hold it; a reader holds it on listed locations).
+        // DEC-489: sign_in_config View. DEC-497: limits helper stays ungated separately.
         if (!who.IsAdmin && who.Grant.OrgViewLocations.Count == 0) throw Err(403, "forbidden");
+        await EnsureLevelAsync(who, ScreenLevels.SignInConfig, ScreenLevels.View, "view");
         var loc = ParseId(id) ?? throw Err(404, "not_found");
         var real = await LocationPartnerAsync(loc) ?? throw Err(404, "not_found");
         if (who.IsPartnerAdmin && !who.Grant.AssignedPartners.Contains(real)) throw Err(404, "not_found");
@@ -657,6 +688,7 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     public Task<IResult> ChangesAsync(HttpContext ctx, string id) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         if (!who.IsAdmin) throw Err(403, "forbidden");
+        await EnsureLevelAsync(who, ScreenLevels.SignInConfig, ScreenLevels.View, "view");
         var loc = ParseId(id) ?? throw Err(404, "not_found");
         var real = await LocationPartnerAsync(loc) ?? throw Err(404, "not_found");
         if (who.IsPartnerAdmin && !who.Grant.AssignedPartners.Contains(real)) throw Err(404, "not_found");
@@ -690,12 +722,14 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     {
         var loc = ParseId(id);
         // Step 2, decided before the body is read [TLD 2026-11-04 9:04, OQ-P3-8]; the body is read afterwards only to name the attempted fields.
+        // DEC-461 / DEC-489: sign_in_config Edit via LoginMethodWrite (SA bypasses).
         if (!who.IsAdmin || !who.Grant.LoginMethodWrite)
         {
             if (loc is { } l0 && await LocationPartnerAsync(l0) is { } p0)
                 await DenyAsync(who, "not_admin", p0, l0, LoginConfigValidator.AttemptedFields(ParseObject(await TryReadBodyAsync(ctx))));
             throw Err(403, "forbidden");
         }
+        await EnsureLevelAsync(who, ScreenLevels.SignInConfig, ScreenLevels.Edit, "edit");
         var read = await ReadBodyAsync(ctx);
         // [TLD 2026-11-04 9:53/10:02, P3-7] an incomplete body is answered at once (before steps 3-6): nothing to evaluate, nothing written.
         if (read.TimedOut) throw BodyTimeout(ctx, who);
@@ -818,6 +852,7 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     public Task<IResult> LocationsAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         if (!who.MayReadLocations) throw Err(403, "forbidden");
+        await EnsureLevelAsync(who, ScreenLevels.Locations, ScreenLevels.View, "view");
         var q = ParseListQuery(ctx, ["name", "status", "client_name"]);
         var total = await CountScopedLocationsAsync(c, tx, who, q);
         var orderCol = q.Sort switch
@@ -867,6 +902,7 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     public Task<IResult> GetOrgLocationAsync(HttpContext ctx, string id) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         if (!who.MayReadLocations) throw Err(403, "forbidden");
+        await EnsureLevelAsync(who, ScreenLevels.Locations, ScreenLevels.View, "view");
         if (ParseId(id) is not { } loc || loc == Guid.Empty) throw Err(404, "not_found");
         var row = await LoadOrgLocationAsync(c, tx, loc) ?? throw Err(404, "not_found");
         // G1 404 not_found for out-of-scope (same shape as PA foreign partner).
@@ -881,8 +917,10 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
 
     public Task<IResult> PutOrgLocationAsync(HttpContext ctx, string id) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        // REQ-068 / DEC-286: location writes require IsAdmin (SA/PA). CA/LA cannot PUT.
+        // REQ-068 / DEC-286: location writes require IsAdmin (SA/PA). CA/LA cannot PUT (DEC-452 on top).
+        // DEC-489: locations Edit.
         if (!who.IsAdmin) throw Err(403, "forbidden");
+        await EnsureLevelAsync(who, ScreenLevels.Locations, ScreenLevels.Edit, "edit");
         if (ParseId(id) is not { } loc || loc == Guid.Empty) throw Err(404, "not_found");
         var existing = await LoadOrgLocationAsync(c, tx, loc) ?? throw Err(404, "not_found");
         if (!who.IsSuper && who.IsPartnerAdmin && !who.Grant.AssignedPartners.Contains(existing.PartnerId))
@@ -994,8 +1032,9 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     {
         // DEC-273 / DEC-323: SA sees all; PA sees assigned partners only.
         // DEC-331: Client Admin (and Location Admin) get access denied on the partners list.
-        // GetOrgPartner remains available for CA locked-parent reads where still needed.
+        // DEC-489 / DEC-493: Partners list gated by partners ≥ View (own partner uses my_partner on GET one).
         if (!(who.IsSuper || who.IsPartnerAdmin)) throw Err(403, "forbidden");
+        await EnsureLevelAsync(who, ScreenLevels.Partners, ScreenLevels.View, "view");
         var q = ParseListQuery(ctx, ["name", "status"]);
         var total = await CountScopedPartnersAsync(c, tx, who, q);
         var orderCol = q.Sort == "status" ? "status" : "name";
@@ -1032,6 +1071,7 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         // DEC-273: SA any; PA only assigned partners (same 404 shape as GetOrgClient). RLS also
         // scopes SELECT via partner_admin_select_assigned / actor_can_partner.
         // DEC-275: CA may GET partner of own client only (locked Partner); foreign → 404.
+        // DEC-493: own partner → my_partner ≥ View; other records → partners ≥ View.
         if (!who.MayManageLocations) throw Err(403, "forbidden");
         if (ParseId(id) is not { } partnerId || partnerId == Guid.Empty) throw Err(404, "not_found");
         if (who.IsPartnerAdmin && !who.Grant.AssignedPartners.Contains(partnerId))
@@ -1047,13 +1087,18 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
             await using var cr = await chk.ExecuteReaderAsync();
             if (!await cr.ReadAsync()) throw Err(404, "not_found");
         }
+        var own = (who.IsPartnerAdmin && who.Grant.AssignedPartners.Contains(partnerId))
+                  || who.IsClientAdmin;
+        await EnsureLevelAsync(who, own ? ScreenLevels.MyPartner : ScreenLevels.Partners, ScreenLevels.View, "view");
         return Json(200, PartnerView(row));
     });
 
     public Task<IResult> PostOrgPartnerAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         // DEC-335: Location Admin gets no Create option on any screen / endpoint.
+        // DEC-489: partners create needs Edit; SA-only today (DEC-496 bypasses level).
         if (who.IsLocationAdmin || !who.IsSuper) throw Err(403, "forbidden");
+        await EnsureLevelAsync(who, ScreenLevels.Partners, ScreenLevels.Edit, "edit");
         var read = await ReadBodyAsync(ctx);
         if (read.TimedOut) throw BodyTimeout(ctx, who);
         if (read.TooLarge) throw Err(413, "payload_too_large");
@@ -1067,7 +1112,9 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
 
     public Task<IResult> PutOrgPartnerAsync(HttpContext ctx, string id) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
+        // DEC-489: partners edit needs Edit; SA-only today.
         if (!who.IsSuper) throw Err(403, "forbidden");
+        await EnsureLevelAsync(who, ScreenLevels.Partners, ScreenLevels.Edit, "edit");
         if (ParseId(id) is not { } partnerId || partnerId == Guid.Empty) throw Err(404, "not_found");
         var existing = await LoadPartnerAsync(c, tx, partnerId) ?? throw Err(404, "not_found");
         if (existing.Status == "inactive") throw Err(409, "org_inactive");
@@ -1238,6 +1285,8 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     {
         if (c.State != System.Data.ConnectionState.Open || tx.Connection is null) throw Err(403, "forbidden");
         var screens = new JsonArray();
+        // DEC-499: menu from each person's levels. DEC-496: SA hard bypass (full menu).
+        // DEC-502: roles / release_check stay SA-only (not grid rows).
         if (who.IsSuper)
         {
             // REQ-068: list screens + create_* for SA create buttons.
@@ -1249,34 +1298,34 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
             screens.Add("create_client");
             screens.Add("create_location");
             screens.Add("config");
-            // DEC-390: Roles & permissions hard-wired SA only (not a grid row).
             screens.Add("roles");
-            // DEC-432: Release check on its own SA menu screen (PROVISIONAL placement).
             screens.Add("release_check");
         }
         else if (who.IsPartnerAdmin)
         {
-            // REQ-068: PA lists clients/locations + my_partner; create client/location under own partner.
-            // DEC-461: create_location only when locations grid level ≥ 2 (OrgCreateEdit).
-            screens.Add("list_clients");
-            screens.Add("list_locations");
-            screens.Add("my_partner");
-            screens.Add("create_client");
-            if (who.Grant.OrgCreateEdit) screens.Add("create_location");
-            if (who.Grant.LoginMethodWrite) screens.Add("config");
+            // REQ-068 / DEC-499: hide list/create/config below the needed level.
+            if (who.Grant.Meets(ScreenLevels.Clients, ScreenLevels.View)) screens.Add("list_clients");
+            if (who.Grant.Meets(ScreenLevels.Locations, ScreenLevels.View)) screens.Add("list_locations");
+            if (who.Grant.Meets(ScreenLevels.MyPartner, ScreenLevels.View)) screens.Add("my_partner");
+            if (who.Grant.Meets(ScreenLevels.Clients, ScreenLevels.Edit)) screens.Add("create_client");
+            if (who.Grant.Meets(ScreenLevels.Locations, ScreenLevels.Edit)) screens.Add("create_location");
+            if (who.Grant.Meets(ScreenLevels.SignInConfig, ScreenLevels.Edit)) screens.Add("config");
         }
         else if (who.IsClientAdmin)
         {
-            // DEC-286 / REQ-068: CA views locations + my_client; no create_* keys.
-            screens.Add("list_locations");
-            screens.Add("my_client");
+            // DEC-286 / DEC-499: CA views locations + my_client when level ≥ View; no create_* keys.
+            if (who.Grant.Meets(ScreenLevels.Locations, ScreenLevels.View)) screens.Add("list_locations");
+            if (who.Grant.Meets(ScreenLevels.MyClient, ScreenLevels.View)) screens.Add("my_client");
         }
         else if (who.IsLocationAdmin)
         {
-            // DEC-303: Location Admin — assigned locations list only.
-            screens.Add("list_locations");
+            // DEC-303 / DEC-499: supervisor — assigned locations list only when View.
+            if (who.Grant.Meets(ScreenLevels.Locations, ScreenLevels.View)) screens.Add("list_locations");
         }
-        if (CatalogNav.Includes(who.Id.UserId, who.Grant)) screens.Add("catalog");
+        // DEC-498 / DEC-499: catalog only when Catalog View (CatalogNav still applies for role class).
+        if (CatalogNav.Includes(who.Id.UserId, who.Grant)
+            && who.Grant.Meets(ScreenLevels.Catalog, ScreenLevels.View))
+            screens.Add("catalog");
         string signedInAs = "";
         await using (var sub = new NpgsqlCommand("SELECT auth.session_subject()", c, tx))
         {
@@ -1297,6 +1346,8 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     {
         if (c.State != System.Data.ConnectionState.Open || tx.Connection is null) throw Err(403, "forbidden");
         if (!CatalogNav.Includes(who.Id.UserId, who.Grant)) throw Err(403, "forbidden");
+        // DEC-498: Catalog View required.
+        await EnsureLevelAsync(who, ScreenLevels.Catalog, ScreenLevels.View, "view");
         return Json(200, new JsonObject { ["screen"] = "catalog", ["write"] = "held" });
     });
 
@@ -1306,6 +1357,7 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         if (c.State != System.Data.ConnectionState.Open || tx.Connection is null) throw Err(403, "forbidden");
         // DEC-335: LA (and any non-IsAdmin) refused on create-client screen.
         if (who.IsLocationAdmin || !who.IsAdmin) throw Err(403, "forbidden");
+        await EnsureLevelAsync(who, ScreenLevels.Clients, ScreenLevels.Edit, "edit");
         return Json(200, new JsonObject { ["screen"] = "create_client", ["write"] = "open" });
     });
 
@@ -1314,6 +1366,7 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     {
         // DEC-335: LA refused on create-client write.
         if (who.IsLocationAdmin || !who.IsAdmin) throw Err(403, "forbidden");
+        await EnsureLevelAsync(who, ScreenLevels.Clients, ScreenLevels.Edit, "edit");
         var read = await ReadBodyAsync(ctx);
         if (read.TimedOut) throw BodyTimeout(ctx, who);
         if (read.TooLarge) throw Err(413, "payload_too_large");
@@ -1332,7 +1385,9 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     {
         // F9 / DEC-241: SA sees all; PA reads clients of assigned partner(s) only.
         // DEC-275: CA reads only assigned own client(s) for the locked Location Client field (no Client screen).
+        // DEC-489 / DEC-493: Clients list gated by clients ≥ View (own client uses my_client on GET one).
         if (!who.MayManageLocations) throw Err(403, "forbidden");
+        await EnsureLevelAsync(who, ScreenLevels.Clients, ScreenLevels.View, "view");
         var q = ParseListQuery(ctx, ["name", "status", "partner_name"]);
         var partnerFilter = (ctx.Request.Query["partner_id"].ToString() ?? "").Trim();
         Guid? onlyPartner = ParseId(partnerFilter);
@@ -1384,6 +1439,7 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     {
         // F9: PA may GET own-partner clients (pull-address); foreign partner → 404 not_found (same as POST scope).
         // DEC-275: CA may GET own assigned client only (locked Client / pull-address); no Client screen.
+        // DEC-493: own client → my_client ≥ View; other records → clients ≥ View.
         if (!who.MayManageLocations) throw Err(403, "forbidden");
         if (ParseId(id) is not { } clientId || clientId == Guid.Empty) throw Err(404, "not_found");
         var row = await LoadClientAsync(c, tx, clientId) ?? throw Err(404, "not_found");
@@ -1391,13 +1447,17 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
             throw Err(404, "not_found");
         if (who.IsClientAdmin && !who.Grant.AssignedClients.Contains(clientId))
             throw Err(404, "not_found");
+        var own = who.IsClientAdmin && who.Grant.AssignedClients.Contains(clientId);
+        await EnsureLevelAsync(who, own ? ScreenLevels.MyClient : ScreenLevels.Clients, ScreenLevels.View, "view");
         return Json(200, ClientView(row));
     });
 
     public Task<IResult> PutOrgClientAsync(HttpContext ctx, string id) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         // DEC-273: SA any; PA only clients under assigned partners. REQ-068: partner_id immutable.
+        // DEC-489: clients Edit.
         if (!who.IsAdmin) throw Err(403, "forbidden");
+        await EnsureLevelAsync(who, ScreenLevels.Clients, ScreenLevels.Edit, "edit");
         if (ParseId(id) is not { } clientId || clientId == Guid.Empty) throw Err(404, "not_found");
         var existing = await LoadClientAsync(c, tx, clientId) ?? throw Err(404, "not_found");
         if (who.IsPartnerAdmin && !who.Grant.AssignedPartners.Contains(existing.PartnerId))
@@ -1578,9 +1638,9 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         // Step 2, decided before the body is read [TLD 2026-11-04 9:04, OQ-P3-8]: a 403 never depends on the body (never 400/413).
         // The refused create is still audited [TLD 2026-11-04 9:04, OQ-P3-2]: location_id null, target partner = the body's partner_id
         // when the body yields a valid one, else target.id / scope.partner_id absent (OQ-P3-10).
-        // REQ-068 / DEC-286: location create requires IsAdmin (SA/PA). CA/LA cannot POST.
+        // REQ-068 / DEC-286: location create requires IsAdmin (SA/PA). CA/LA cannot POST (DEC-452 on top).
         // DEC-335: Location Admin gets no Create option (explicit before IsAdmin).
-        // DEC-461 / SA M1: grid locations level < 2 clears OrgCreateEdit → 403 (same as non-admin).
+        // DEC-461 / DEC-489: grid locations level < 2 clears OrgCreateEdit → 403 (same as non-admin).
         // login_config on create still needs LoginMethodWrite (checked below).
         if (who.IsLocationAdmin || !who.IsAdmin || !who.Grant.OrgCreateEdit)
         {
@@ -2063,6 +2123,8 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     public Task<IResult> DeactivatePartnerAsync(HttpContext ctx, string id) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         if (!who.IsSuper) throw Err(403, "forbidden");
+        // DEC-494 / DEC-489: partners Delete + locations Delete (SA bypasses).
+        await EnsureLevelAndLocationsDeleteAsync(who, ScreenLevels.Partners, "deactivate");
         if (ParseId(id) is not { } partnerId || partnerId == Guid.Empty) throw Err(404, "not_found");
         await using var cmd = new NpgsqlCommand(
             "SELECT clients_cascaded, locations_cascaded FROM auth.deactivate_partner($1)", c, tx);
@@ -2083,6 +2145,8 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     public Task<IResult> ActivatePartnerAsync(HttpContext ctx, string id) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         if (!who.IsSuper) throw Err(403, "forbidden");
+        // DEC-353 / DEC-489: Activate = Delete level; DEC-494 also needs Locations Delete.
+        await EnsureLevelAndLocationsDeleteAsync(who, ScreenLevels.Partners, "activate");
         if (ParseId(id) is not { } partnerId || partnerId == Guid.Empty) throw Err(404, "not_found");
         await using var cmd = new NpgsqlCommand("SELECT auth.activate_partner($1)", c, tx);
         cmd.Parameters.Add(new() { Value = partnerId });
@@ -2098,6 +2162,8 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     public Task<IResult> DeactivateClientAsync(HttpContext ctx, string id) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         if (!who.IsAdmin) throw Err(403, "forbidden");
+        // DEC-494: clients Delete + locations Delete.
+        await EnsureLevelAndLocationsDeleteAsync(who, ScreenLevels.Clients, "deactivate");
         if (ParseId(id) is not { } clientId || clientId == Guid.Empty) throw Err(404, "not_found");
         var existing = await LoadClientAsync(c, tx, clientId) ?? throw Err(404, "not_found");
         if (who.IsPartnerAdmin && !who.Grant.AssignedPartners.Contains(existing.PartnerId))
@@ -2120,6 +2186,8 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     public Task<IResult> ActivateClientAsync(HttpContext ctx, string id) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         if (!who.IsAdmin) throw Err(403, "forbidden");
+        // DEC-353 / DEC-494: Activate = Delete; also Locations Delete.
+        await EnsureLevelAndLocationsDeleteAsync(who, ScreenLevels.Clients, "activate");
         if (ParseId(id) is not { } clientId || clientId == Guid.Empty) throw Err(404, "not_found");
         var existing = await LoadClientAsync(c, tx, clientId) ?? throw Err(404, "not_found");
         if (who.IsPartnerAdmin && !who.Grant.AssignedPartners.Contains(existing.PartnerId))
@@ -2138,7 +2206,9 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     public Task<IResult> DeactivateLocationAsync(HttpContext ctx, string id) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         // REQ-068: location status SA/PA only (not CA), own scope for PA.
+        // DEC-489: locations Delete. DEC-455: CA cannot deactivate (blocked by !IsAdmin).
         if (!who.IsAdmin) throw Err(403, "forbidden");
+        await EnsureLevelAsync(who, ScreenLevels.Locations, ScreenLevels.Delete, "deactivate");
         if (ParseId(id) is not { } loc || loc == Guid.Empty) throw Err(404, "not_found");
         var existing = await LoadOrgLocationAsync(c, tx, loc) ?? throw Err(404, "not_found");
         if (who.IsPartnerAdmin && !who.Grant.AssignedPartners.Contains(existing.PartnerId))
@@ -2157,6 +2227,8 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     public Task<IResult> ActivateLocationAsync(HttpContext ctx, string id) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         if (!who.IsAdmin) throw Err(403, "forbidden");
+        // DEC-353 / DEC-489: Activate = Delete on locations.
+        await EnsureLevelAsync(who, ScreenLevels.Locations, ScreenLevels.Delete, "activate");
         if (ParseId(id) is not { } loc || loc == Guid.Empty) throw Err(404, "not_found");
         var existing = await LoadOrgLocationAsync(c, tx, loc) ?? throw Err(404, "not_found");
         if (who.IsPartnerAdmin && !who.Grant.AssignedPartners.Contains(existing.PartnerId))
@@ -2175,6 +2247,8 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     public Task<IResult> DeactivatePartnerPreviewAsync(HttpContext ctx, string id) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         if (!who.IsSuper) throw Err(403, "forbidden");
+        // DEC-505: partners Delete + locations Delete (match deactivate).
+        await EnsureLevelAndLocationsDeleteAsync(who, ScreenLevels.Partners, "deactivate_preview");
         if (ParseId(id) is not { } partnerId || partnerId == Guid.Empty) throw Err(404, "not_found");
         await using var cmd = new NpgsqlCommand(
             """
@@ -2197,6 +2271,8 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     public Task<IResult> DeactivateClientPreviewAsync(HttpContext ctx, string id) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         if (!who.IsAdmin) throw Err(403, "forbidden");
+        // DEC-505: clients Delete + locations Delete (match deactivate).
+        await EnsureLevelAndLocationsDeleteAsync(who, ScreenLevels.Clients, "deactivate_preview");
         if (ParseId(id) is not { } clientId || clientId == Guid.Empty) throw Err(404, "not_found");
         var existing = await LoadClientAsync(c, tx, clientId) ?? throw Err(404, "not_found");
         if (who.IsPartnerAdmin && !who.Grant.AssignedPartners.Contains(existing.PartnerId))
@@ -2220,6 +2296,8 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     public Task<IResult> DeactivateLocationPreviewAsync(HttpContext ctx, string id) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         if (!who.IsAdmin) throw Err(403, "forbidden");
+        // DEC-505: locations Delete only.
+        await EnsureLevelAsync(who, ScreenLevels.Locations, ScreenLevels.Delete, "deactivate_preview");
         if (ParseId(id) is not { } loc || loc == Guid.Empty) throw Err(404, "not_found");
         var existing = await LoadOrgLocationAsync(c, tx, loc) ?? throw Err(404, "not_found");
         if (who.IsPartnerAdmin && !who.Grant.AssignedPartners.Contains(existing.PartnerId))
