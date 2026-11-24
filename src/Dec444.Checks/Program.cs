@@ -112,6 +112,9 @@ if (args is ["--dec579"])
 
 if (args is ["--dec562-docs"])
     return Dec562LevelDeniedGates.RunDocs();
+
+if (args is ["--dec576-docs"])
+    return Dec576LoginConfigOnCreateGate.RunDocs();
 if (args is ["--ca-location-403-docs"] or [])
     return CaLocationWrites403.RunSourceGates();
 
@@ -119,5 +122,5 @@ if (args is ["--ca-location-403"])
     return await CaLocationWrites403.RunHttpAsync();
 
 Console.Error.WriteLine(
-    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs | --dec470-docs | --dec471-docs | --dec472-docs | --dec476-docs | --dec479-docs | --dec480-docs | --dec480 | --dec481-docs | --dec482-docs | --dec516-docs | --dec516 | --dec539-docs | --dec552-docs | --dec552 | --dec553-docs | --dec553 | --dec551-docs | --dec551 | --dec555-docs | --dec555 | --dec554-docs | --dec554 | --dec579-docs | --dec579 | --dec562-docs");
+    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs | --dec470-docs | --dec471-docs | --dec472-docs | --dec476-docs | --dec479-docs | --dec480-docs | --dec480 | --dec481-docs | --dec482-docs | --dec516-docs | --dec516 | --dec539-docs | --dec552-docs | --dec552 | --dec553-docs | --dec553 | --dec551-docs | --dec551 | --dec555-docs | --dec555 | --dec554-docs | --dec554 | --dec579-docs | --dec579 | --dec562-docs | --dec576-docs");
 return 2;
