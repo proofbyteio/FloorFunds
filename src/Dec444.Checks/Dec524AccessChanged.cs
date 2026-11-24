@@ -46,10 +46,10 @@ public static class Dec524AccessChanged
             && handoff.Contains("access_changed", StringComparison.Ordinal));
         Ok("server-mjs-passes-access-changed",
             Regex.IsMatch(server,
-                @"reason\s*===\s*""access_changed""\s*\?\s*""access_changed""",
+                @"rawReason\s*===\s*""access_changed""\s*\?\s*""access_changed""",
                 RegexOptions.CultureInvariant)
             && server.Contains("ff_reason", StringComparison.Ordinal)
-            && server.Contains("access_changed", StringComparison.Ordinal));
+            && server.Contains("""q.set("ff_reason", "access_changed")""", StringComparison.Ordinal));
         Ok("issuer-writes-access-changed",
             issuer.Contains("access_changed", StringComparison.Ordinal)
             && (issuer.Contains("login_cutoff_reason", StringComparison.Ordinal)
