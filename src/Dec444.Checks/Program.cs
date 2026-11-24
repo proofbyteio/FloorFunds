@@ -19,6 +19,7 @@
 //   --dec539-docs              DEC-539 hold-check screen_level_for_wire (no SA shortcut)
 //   --dec552-docs | --dec552   DEC-552 NANP phone shape (PhoneNumber / ParseAddress)
 //   --dec553-docs | --dec553   DEC-553 phone_country must match address country
+//   --dec551-docs | --dec551   DEC-551 Supervisor MayReadLocations on lookup GETs
 //
 using Dec444.Checks;
 
@@ -85,6 +86,9 @@ if (args is ["--dec552-docs"] or ["--dec552"])
 if (args is ["--dec553-docs"] or ["--dec553"])
     return await Dec553PhoneCountryMatch.RunAsync();
 
+if (args is ["--dec551-docs"] or ["--dec551"])
+    return await Dec551SupervisorLookups.RunAsync();
+
 if (args is ["--ca-location-403-docs"] or [])
     return CaLocationWrites403.RunSourceGates();
 
@@ -92,5 +96,5 @@ if (args is ["--ca-location-403"])
     return await CaLocationWrites403.RunHttpAsync();
 
 Console.Error.WriteLine(
-    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs | --dec470-docs | --dec471-docs | --dec472-docs | --dec476-docs | --dec479-docs | --dec480-docs | --dec480 | --dec481-docs | --dec482-docs | --dec516-docs | --dec516 | --dec539-docs | --dec552-docs | --dec552 | --dec553-docs | --dec553");
+    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs | --dec470-docs | --dec471-docs | --dec472-docs | --dec476-docs | --dec479-docs | --dec480-docs | --dec480 | --dec481-docs | --dec482-docs | --dec516-docs | --dec516 | --dec539-docs | --dec552-docs | --dec552 | --dec553-docs | --dec553 | --dec551-docs | --dec551");
 return 2;
