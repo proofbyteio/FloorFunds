@@ -13,6 +13,7 @@ const shellPhone = await import(pathToFileURL(join(here, "location-address-optio
 
 const base = (process.env.ADMIN_API_BASE || "").replace(/\/$/, "");
 const token = process.env.SA_TOKEN || "";
+const live = base.length > 0 && token.length > 0;
 
 function input(value) {
   return { value: String(value ?? "") };
@@ -66,7 +67,7 @@ const samples = [
   { name: "empty", national: "", expectServer: "reject" },
 ];
 
-describe("DEC-531 live phone parity (UI ⊆ server)", () => {
+describe("DEC-531 live phone parity (UI ⊆ server)", { skip: !live }, () => {
   it("requires ADMIN_API_BASE and SA_TOKEN", () => {
     assert.ok(base.length > 0, "set ADMIN_API_BASE");
     assert.ok(token.length > 0, "set SA_TOKEN");
