@@ -18,11 +18,15 @@ test("dec509-put-login-config-lists-and-gates", () => {
 });
 
 test("dec509-same-422-client_id-sentence-as-dec418", () => {
-  const hits = api.split(sentence).length - 1;
-  assert.ok(hits >= 2, `expected sentence at least twice (DEC-418 edit + DEC-509), got ${hits}`);
-  assert.match(api, /DEC-509[\s\S]{0,900}Validation\(\[new\("client_id"/);
+  // Shared const (DEC-476/418) used by EnsureLocationEditAncestorsActiveAsync for both
+  // location edit and DEC-509 sign-in writes — one literal, two call sites.
+  assert.match(api, /const string InactiveClientEditSentence\s*=\s*"This location's client is inactive/);
+  assert.match(api, /EnsureLocationEditAncestorsActiveAsync/);
+  const calls = api.split("EnsureLocationEditAncestorsActiveAsync").length - 1;
+  assert.ok(calls >= 2, `expected helper used at least twice (edit + sign-in), got ${calls}`);
+  assert.match(api, /DEC-509[\s\S]{0,900}EnsureLocationEditAncestorsActiveAsync|EnsureLocationEditAncestorsActiveAsync[\s\S]{0,400}PutAsync|PutAsync[\s\S]{0,1200}EnsureLocationEditAncestorsActiveAsync/);
 });
 
 test("dec509-sa-not-exempt", () => {
-  assert.match(api, /DEC-509[\s\S]{0,500}(not exempt|does not exempt SA)/i);
+  assert.match(api, /Super Admin is not exempt/);
 });
