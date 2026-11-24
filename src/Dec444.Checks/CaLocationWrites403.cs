@@ -46,8 +46,9 @@ static class CaLocationWrites403
                 @"public bool MayManageLocations\s*=>\s*IsAdmin\s*\|\|\s*IsClientAdmin\s*;",
                 RegexOptions.CultureInvariant));
 
+        // DEC-573: PostAsync gate Err(403) sits past the old 1400-char MethodGate window (DEC-562 inserts).
         Ok("post-location-403-when-not-is-admin",
-            MethodGate(api, "PostAsync", "IsLocationAdmin || !who.IsAdmin"));
+            MethodGateWindow(api, "PostAsync", "IsLocationAdmin || !who.IsAdmin", 2000));
         Ok("put-org-location-403-when-not-is-admin",
             MethodGate(api, "PutOrgLocationAsync", "!who.IsAdmin"));
         Ok("put-login-config-403-when-not-is-admin",
@@ -126,11 +127,14 @@ static class CaLocationWrites403
         return 0;
     }
 
-    static bool MethodGate(string source, string method, string condition)
+    static bool MethodGate(string source, string method, string condition) =>
+        MethodGateWindow(source, method, condition, 1400);
+
+    static bool MethodGateWindow(string source, string method, string condition, int window)
     {
         var idx = source.IndexOf($"public Task<IResult> {method}(", StringComparison.Ordinal);
         if (idx < 0) return false;
-        var slice = source.AsSpan(idx, Math.Min(1400, source.Length - idx)).ToString();
+        var slice = source.AsSpan(idx, Math.Min(window, source.Length - idx)).ToString();
         return slice.Contains(condition, StringComparison.Ordinal)
             && slice.Contains("Err(403", StringComparison.Ordinal);
     }

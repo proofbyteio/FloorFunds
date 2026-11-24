@@ -21,14 +21,15 @@ check(
   /public bool MayManageLocations\s*=>\s*IsAdmin\s*\|\|\s*IsClientAdmin\s*;/.test(api),
 );
 
-function methodSlice(name) {
+function methodSlice(name, window = 1400) {
   const re = new RegExp(`public Task<IResult> ${name}\\(`);
   const m = re.exec(api);
   if (!m) return "";
-  return api.slice(m.index, m.index + 1400);
+  return api.slice(m.index, m.index + window);
 }
 
-const post = methodSlice("PostAsync");
+// DEC-573: PostAsync Err(403) moved past 1400 chars after DEC-562 level_denied inserts.
+const post = methodSlice("PostAsync", 2000);
 check("post-location-403-when-not-is-admin",
   post.includes("IsLocationAdmin || !who.IsAdmin") && post.includes("Err(403"));
 
