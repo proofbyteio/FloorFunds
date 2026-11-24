@@ -34,7 +34,7 @@ public static class Dec479LocationMessages
         Ok("server-create-inactive-client",
             api.Contains(CreateInactiveClient, StringComparison.Ordinal)
             && Regex.IsMatch(api,
-                @"excludeLocationId is null\s*\?\s*""Select a client that's active\. Inactive clients can't get new locations\.""\s*:\s*""This location's client is inactive"));
+                @"excludeLocationId is null\s*\?\s*""Select a client that's active\. Inactive clients can't get new locations\.""\s*:\s*InactiveClientEditSentence"));
         Ok("server-edit-inactive-client-unchanged", api.Contains(EditInactiveClient, StringComparison.Ordinal));
         Ok("server-move-refusal",
             api.Contains(MoveRefusal, StringComparison.Ordinal)

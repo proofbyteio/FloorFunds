@@ -37,12 +37,14 @@ public static class Dec468OptionalReasons
         Ok("deactivate-empty-skips-empty-reason",
             Regex.IsMatch(mig, @"ELSIF p_reason IS NOT NULL AND char_length\(btrim\(p_reason\)\) > 0 THEN\s+PERFORM auth\._validate_reason"));
         Ok("ui-rename-create-no-reason-field",
-            !ui.Contains("roles-grid-dialog-reason", StringComparison.Ordinal)
-            && ui.Contains("DEC-468: rename needs no reason", StringComparison.Ordinal)
-            && ui.Contains("deactivate-empty asks no reason", StringComparison.Ordinal));
+            ui.Contains("DEC-468: rename needs no reason", StringComparison.Ordinal)
+            && ui.Contains("name-only dialog; create needs no reason", StringComparison.Ordinal)
+            && ui.Contains("body: JSON.stringify({ version, name: next, reason: \"\" })", StringComparison.Ordinal)
+            && ui.Contains("body: JSON.stringify({ name, reason: \"\" })", StringComparison.Ordinal));
         Ok("ui-activate-still-prompts-reason",
-            ui.Contains("Activate still requires 10–500", StringComparison.Ordinal)
-            || ui.Contains("Activate still requires 10-500", StringComparison.Ordinal));
+            ui.Contains("askReason: turningOn", StringComparison.Ordinal)
+            && (ui.Contains("Activate still collects a 10–500 reason", StringComparison.Ordinal)
+                || ui.Contains("Activate still collects a 10-500 reason", StringComparison.Ordinal)));
         Ok("dec449-blocks-untouched",
             !File.ReadAllText(Path.Combine(RepoRoot(), "src", "Auth.Data", "Migrations", "Dec449RolePermission.sql"))
                 .Contains("DEC-468", StringComparison.Ordinal));

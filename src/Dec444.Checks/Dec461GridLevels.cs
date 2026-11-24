@@ -25,7 +25,7 @@ public static class Dec461GridLevels
 
         Ok("resolver-reads-screen-level-for-wire",
             resolver.Contains("auth.screen_level_for_wire", StringComparison.Ordinal)
-            && resolver.Contains("locLevel >= 2", StringComparison.Ordinal));
+            && resolver.Contains("Level(levels, ScreenLevels.Locations) >= ScreenLevels.Edit", StringComparison.Ordinal));
         Ok("resolver-gates-pa-org-create-edit",
             Regex.IsMatch(resolver, @"partner_admin[\s\S]*?OrgCreateEdit|orgCreateEdit", RegexOptions.IgnoreCase));
         Ok("post-locations-requires-org-create-edit",
