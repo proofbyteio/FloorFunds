@@ -49,12 +49,15 @@ public static class Dec516RoleNameWhitespace
         Ok("migrations-sql-has-dec517-normalize",
             mig.Contains("20261124100000_Dec517SignoutConstraints", StringComparison.Ordinal)
             && mig.Contains("regexp_replace(btrim(r.name), '\\s+', ' ', 'g')", StringComparison.Ordinal));
+        // DEC-578: 35a3b34 replaced literal ALTER TABLE auth.location OWNER with a FOREACH over
+        // location/partner/client (kept for DEC-554 NANP). Assert that line instead.
         Ok("reclaim-list-exactly-five",
             setup.Contains("'auth.save_role_levels(text, integer, jsonb, text)'", StringComparison.Ordinal)
             && setup.Contains("'auth.screen_level_for_wire(text, text)'", StringComparison.Ordinal)
             && setup.Contains("'auth.create_custom_role(text, text)'", StringComparison.Ordinal)
             && setup.Contains("'auth.rename_role(text, text, integer, text)'", StringComparison.Ordinal)
-            && setup.Contains("ALTER TABLE auth.location OWNER", StringComparison.Ordinal)
+            && setup.Contains("ARRAY['auth.location', 'auth.partner', 'auth.client']", StringComparison.Ordinal)
+            && setup.Contains("ALTER TABLE %s OWNER TO %I", StringComparison.Ordinal)
             && !setup.Contains("'auth.begin_request(text)'", StringComparison.Ordinal)
             && !setup.Contains("'auth.set_role_active", StringComparison.Ordinal)
             && !Regex.IsMatch(setup, @"ALTER TABLE auth\.login_cutoff OWNER")
