@@ -28,8 +28,11 @@ public static class Dec576LoginConfigOnCreateGate
 
         Ok("writes-level-denied-own-tx",
             body.Contains("WriteLevelDeniedAsync(who, ScreenLevels.SignInConfig, \"edit\", ScreenLevels.Edit)", StringComparison.Ordinal));
+        // DEC-576: change_denied partner from BodyPartner OR PartnerIdFromClientBodyAsync (client_id-only bodies).
         Ok("writes-change-denied-denyasync",
-            body.Contains("DenyAsync(who, \"not_admin\"", StringComparison.Ordinal));
+            body.Contains("DenyAsync(who, \"not_admin\"", StringComparison.Ordinal)
+            && body.Contains("PartnerIdFromClientBodyAsync", StringComparison.Ordinal)
+            && body.Contains("denyPartner", StringComparison.Ordinal));
         Ok("attempted-fields-are-login-config-fields",
             body.Contains("LoginConfigValidator.AttemptedFields", StringComparison.Ordinal));
         Ok("returns-403-forbidden",

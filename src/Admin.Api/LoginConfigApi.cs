@@ -1739,6 +1739,18 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         return await r.ReadAsync();
     }
 
+    /// <summary>DEC-576: derive partner from client_id-only create bodies for change_denied scope.</summary>
+    static async Task<Guid?> PartnerIdFromClientBodyAsync(NpgsqlConnection c, NpgsqlTransaction tx, JsonElement o)
+    {
+        if (!o.TryGetProperty("client_id", out var cidEl) || !LoginConfigValidator.TryUuid(cidEl, out var clientId) || clientId == Guid.Empty)
+            return null;
+        await using var cmd = new NpgsqlCommand(
+            "SELECT partner_id FROM auth.client WHERE client_id = $1 LIMIT 1", c, tx);
+        cmd.Parameters.Add(new() { Value = clientId });
+        var v = await cmd.ExecuteScalarAsync();
+        return v is Guid g && g != Guid.Empty ? g : null;
+    }
+
     static async Task<bool> ClientNameTakenAsync(NpgsqlConnection c, NpgsqlTransaction tx, Guid partnerId, string name, Guid? exclude)
     {
         await using var cmd = new NpgsqlCommand(
@@ -1781,8 +1793,11 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         // DEC-592: LoginMethodWrite gate before ParseLocationBodyAsync when login_config is present (invalid body still audited).
         if (o.TryGetProperty("login_config", out var lcEl) && !who.Grant.LoginMethodWrite)
         {
+            // DEC-576: change_denied needs a partner even for client_id-only FFP bodies.
+            var denyPartner = LoginConfigValidator.BodyPartner(o)
+                ?? await PartnerIdFromClientBodyAsync(c, tx, o);
             await WriteLevelDeniedAsync(who, ScreenLevels.SignInConfig, "edit", ScreenLevels.Edit);
-            await DenyAsync(who, "not_admin", LoginConfigValidator.BodyPartner(o), null,
+            await DenyAsync(who, "not_admin", denyPartner, null,
                 LoginConfigValidator.AttemptedFields(lcEl.ValueKind == JsonValueKind.Object ? lcEl : null));
             throw Err(403, "forbidden");
         }
