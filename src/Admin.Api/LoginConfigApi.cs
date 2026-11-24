@@ -16,7 +16,7 @@ public sealed record Caller(AdminIdentity Id, AdminGrant Grant, string RequestId
     public bool IsLocationAdmin => Grant.Role == BuiltInRole.LocationAdmin;
     /// <summary>Super Admin or Partner Admin. Client Admin is not included (no partner/client write).</summary>
     public bool IsAdmin => IsSuper || IsPartnerAdmin;
-    /// <summary>May list/get org partners/clients and lookups (SA, PA, CA). Location Admin is excluded.</summary>
+    /// <summary>May list/get org partners/clients and lookups (SA, PA, CA, LA). Supervisors use MayReadLocations for lookups only (DEC-551/556).</summary>
     public bool MayManageLocations => IsAdmin || IsClientAdmin;
     /// <summary>May list/get locations (SA, PA, CA, or Location Admin under AssignedLocations).</summary>
     public bool MayReadLocations => IsAdmin || IsClientAdmin || IsLocationAdmin;
@@ -55,16 +55,31 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     {
     }
 
+    sealed class AccessChangedClosed : Exception
+    {
+    }
+
     const string ClosedBody = "{\"error\":\"session_expired\"}";
+    const string AccessChangedBody = "{\"error\":\"access_changed\"}";
 
     static bool IsClosedSession(PostgresException ex)
         => ex.SqlState == PostgresErrorCodes.InsufficientPrivilege
            && ex.MessageText is "session_expired" or "session_denied";
 
+    static bool IsAccessChanged(PostgresException ex)
+        => ex.SqlState == PostgresErrorCodes.InsufficientPrivilege
+           && ex.MessageText == "access_changed";
+
     static IResult Closed(HttpContext ctx)
     {
         ctx.Response.Headers.WWWAuthenticate = "Bearer";
         return Results.Text(ClosedBody, "application/json; charset=utf-8", null, 401);
+    }
+
+    static IResult AccessChanged(HttpContext ctx)
+    {
+        ctx.Response.Headers.WWWAuthenticate = "Bearer";
+        return Results.Text(AccessChangedBody, "application/json; charset=utf-8", null, 401);
     }
 
     static Fail Err(int status, string code, Action<JsonObject>? more = null)
@@ -196,6 +211,10 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
             {
                 return Closed(ctx);
             }
+            catch (AccessChangedException)
+            {
+                return AccessChanged(ctx);
+            }
             catch (IssuerUnavailableException)
             {
                 return Results.StatusCode(503);
@@ -204,6 +223,11 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
             c = await db.OpenConnectionAsync(ctx.RequestAborted);
             tx = await c.BeginTransactionAsync(ctx.RequestAborted);
             try { await BeginRequestAsync(c, tx, issued.SessionToken); }
+            catch (PostgresException ex) when (IsAccessChanged(ex))
+            {
+                await SafeRollback(c, tx);
+                return AccessChanged(ctx);
+            }
             catch (PostgresException ex) when (IsClosedSession(ex))
             {
                 await SafeRollback(c, tx);
@@ -233,6 +257,11 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         {
             await SafeRollback(c, tx);
             return Closed(ctx);
+        }
+        catch (AccessChangedClosed)
+        {
+            await SafeRollback(c, tx);
+            return AccessChanged(ctx);
         }
         catch (Exception x)
         {
@@ -673,6 +702,11 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
             // The principal is transaction-local, so the rolled-back transaction dropped it.
             // Same begin_request as Run, same session token, not a second open_session.
             try { await BeginRequestAsync(c, tx2, who.SessionToken); }
+            catch (PostgresException ex) when (IsAccessChanged(ex))
+            {
+                await tx2.RollbackAsync();
+                throw new AccessChangedClosed();
+            }
             catch (PostgresException ex) when (IsClosedSession(ex))
             {
                 await tx2.RollbackAsync();
@@ -1106,9 +1140,15 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     {
         // DEC-273 / DEC-323: SA sees all; PA sees assigned partners only.
         // DEC-331: Client Admin (and Location Admin) get access denied on the partners list.
-        // DEC-489 / DEC-493: Partners list gated by partners ≥ View (own partner uses my_partner on GET one).
+        // DEC-489 / DEC-493: Partners list gated by partners ≥ View; PA create forms use my_partner when list level missing (UX-R2-2).
         if (!(who.IsSuper || who.IsPartnerAdmin)) throw Err(403, "forbidden");
-        await EnsureLevel(who, ScreenLevels.Partners, ScreenLevels.View);
+        if (who.IsPartnerAdmin)
+        {
+            if (!who.Grant.Meets(ScreenLevels.Partners, ScreenLevels.View)
+                && !who.Grant.Meets(ScreenLevels.MyPartner, ScreenLevels.View))
+                await EnsureLevel(who, ScreenLevels.Partners, ScreenLevels.View);
+        }
+        else await EnsureLevel(who, ScreenLevels.Partners, ScreenLevels.View);
         var q = ParseListQuery(ctx, ["name", "status"]);
         var total = await CountScopedPartnersAsync(c, tx, who, q);
         var orderCol = q.Sort == "status" ? "status" : "name";
@@ -1459,9 +1499,15 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     {
         // F9 / DEC-241: SA sees all; PA reads clients of assigned partner(s) only.
         // DEC-275: CA reads only assigned own client(s) for the locked Location Client field (no Client screen).
-        // DEC-489 / DEC-493: Clients list gated by clients ≥ View (own client uses my_client on GET one).
+        // DEC-489 / DEC-493: Clients list gated by clients ≥ View; CA may list own client(s) via my_client only (DEC-524/F-PO-R2-4).
         if (!who.MayManageLocations) throw Err(403, "forbidden");
-        await EnsureLevel(who, ScreenLevels.Clients, ScreenLevels.View);
+        if (who.IsClientAdmin)
+        {
+            if (!who.Grant.Meets(ScreenLevels.Clients, ScreenLevels.View)
+                && !who.Grant.Meets(ScreenLevels.MyClient, ScreenLevels.View))
+                await EnsureLevel(who, ScreenLevels.Clients, ScreenLevels.View);
+        }
+        else await EnsureLevel(who, ScreenLevels.Clients, ScreenLevels.View);
         var q = ParseListQuery(ctx, ["name", "status", "partner_name"]);
         var partnerFilter = (ctx.Request.Query["partner_id"].ToString() ?? "").Trim();
         Guid? onlyPartner = ParseId(partnerFilter);
@@ -1732,23 +1778,24 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         if (read.TooLarge) throw Err(413, "payload_too_large");
         if (ParseObject(read.Bytes) is not { } o) throw Err(400, "malformed_body");
 
+        // DEC-592: LoginMethodWrite gate before ParseLocationBodyAsync when login_config is present (invalid body still audited).
+        if (o.TryGetProperty("login_config", out var lcEl) && !who.Grant.LoginMethodWrite)
+        {
+            await WriteLevelDeniedAsync(who, ScreenLevels.SignInConfig, "edit", ScreenLevels.Edit);
+            await DenyAsync(who, "not_admin", LoginConfigValidator.BodyPartner(o), null,
+                LoginConfigValidator.AttemptedFields(lcEl.ValueKind == JsonValueKind.Object ? lcEl : null));
+            throw Err(403, "forbidden");
+        }
+
         // FFP STEP 4: client_id + required address; partner_id comes from the client (login_config still optional, not expanded).
         var parsed = await ParseLocationBodyAsync(c, tx, who, o, excludeLocationId: null);
         var errs = new List<FieldError>();
         var bounds = await ResolveBoundsAsync(c, tx, parsed.PartnerId);
         LoginConfigInput? cfg = null;
         Guid[] bound = [];
-        if (o.TryGetProperty("login_config", out var lcEl))
+        if (o.TryGetProperty("login_config", out lcEl))
         {
-            // login_config on create is a LoginMethodWrite surface (SA/PA), not Client Admin.
-            // DEC-562: also write level_denied (keep change_denied). DEC-576: AttemptedFields (not "login_config").
-            if (!who.Grant.LoginMethodWrite)
-            {
-                await WriteLevelDeniedAsync(who, ScreenLevels.SignInConfig, "edit", ScreenLevels.Edit);
-                await DenyAsync(who, "not_admin", parsed.PartnerId, null,
-                    LoginConfigValidator.AttemptedFields(lcEl.ValueKind == JsonValueKind.Object ? lcEl : null));
-                throw Err(403, "forbidden");
-            }
+            // login_config on create is a LoginMethodWrite surface (SA/PA), not Client Admin (gate above).
             if (lcEl.ValueKind != JsonValueKind.Object) errs.Add(new("login_config", "type"));
             else cfg = LoginConfigValidator.ValidateWrite(lcEl, "login_config/", null, bounds, errs, out bound);
         }
