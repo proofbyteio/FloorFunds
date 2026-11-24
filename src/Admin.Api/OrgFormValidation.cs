@@ -120,16 +120,26 @@ public static class OrgFormValidation
         var postal = await PostalAsync(Prop(address, "postal_code"), country, postalRule, errors);
         // F5: phone_country (US/CA from countries) defaults to address country; phone validated for that region.
         var phoneRegion = country;
+        var phoneCountryMismatch = false;
         var phoneCountryRaw = Prop(address, "phone_country");
         if (phoneCountryRaw is not null && phoneCountryRaw != "\u0000" && !string.IsNullOrWhiteSpace(phoneCountryRaw))
         {
             var pc = phoneCountryRaw.Trim().ToUpperInvariant();
             if ((pc is not "US" and not "CA") || !await countryActive(pc))
                 errors.Add(new("phone_country", "Select a country."));
+            // DEC-553 / DEC-558 / DEC-559: explicit phone_country must match address country
+            // when the address country itself parsed OK. Do not validate phone for the other region.
+            else if (country is not null && pc != country)
+            {
+                errors.Add(new("phone_country", "Select a country."));
+                phoneCountryMismatch = true;
+            }
             else
                 phoneRegion = pc;
         }
-        var phone = PhoneNumber(Prop(address, "phone"), phoneRegion, errors);
+        var phone = phoneCountryMismatch
+            ? null
+            : PhoneNumber(Prop(address, "phone"), phoneRegion, errors);
         var email = Email(Prop(address, "email"), errors);
         var zone = await TimeZoneAsync(Prop(address, "time_zone"), country, timeZoneOk, errors);
 
