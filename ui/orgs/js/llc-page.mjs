@@ -144,16 +144,28 @@ function errorKey(r) {
 }
 
 // ---------- rendering ----------
+/** DEC-587 / V11-PARTNERNAME: partner chip shows GET /orgs/partners/{id} name; id fallback. */
+async function fillPartnerChipName(partnerId, nameEl) {
+  if (!nameEl || !partnerId) return;
+  try {
+    const r = await api("GET", `/orgs/partners/${encodeURIComponent(partnerId)}`, { timeoutMs: getTimeout() });
+    if (r.status === 200 && r.body?.name) {
+      nameEl.textContent = r.body.name;
+      nameEl.title = `${r.body.name} (${partnerId})`;
+    }
+  } catch { /* keep id in chip */ }
+}
+
 function setChip(kind, partnerId) {
   const t = { super: "Super Admin", partner: "Partner Admin", viewonly: "View only (org:V)" }[kind];
   if (!t) { show($("role-chip"), false); return; }
   const el = $("role-chip-text");
   if (kind === "partner") {
-    // MK9 "Partner Admin: <partner name>". No API gives the name in S2a, so the partner id is shown, like the actor ids
-    // [TLD 2026-11-04 11:57]; names: backlog V11-PARTNERNAME.
-    const id = document.createElement("span"); id.className = "mono"; id.id = "role-chip-partner"; id.textContent = partnerId;
-    id.title = partnerId;
+    const id = document.createElement("span"); id.className = "mono"; id.id = "role-chip-partner";
+    id.textContent = partnerId ?? "";
+    id.title = partnerId ?? "";
     el.replaceChildren(document.createTextNode(`${t}: `), id);
+    void fillPartnerChipName(partnerId, id);
   } else text(el, t);
   show($("role-chip"), true);
 }
