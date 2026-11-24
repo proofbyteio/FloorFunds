@@ -112,8 +112,9 @@ function hideRoleBadge() {
   if (!el) return;
   el.textContent = "";
   el.hidden = true;
-  // DEC-547: chip must not appear on 401 / Access denied either (DEC-520 family).
-  setViewOnlyChrome(false);
+  // DEC-547: also clear the separate View only chip (inline so hideRoleBadge stays self-contained).
+  const chip = document.querySelector("#view-only-chip");
+  if (chip) chip.hidden = true;
 }
 
 function goSignIn(reason) {
