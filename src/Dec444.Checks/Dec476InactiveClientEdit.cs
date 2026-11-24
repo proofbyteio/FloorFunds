@@ -1,5 +1,5 @@
 // DEC-476: location EDIT under inactive client uses a distinct field sentence;
-// create uses the DEC-479 inactive-client create sentence (DEC-514).
+// create keeps "Select an active client."
 using System.Text.RegularExpressions;
 
 namespace Dec444.Checks;
@@ -8,9 +8,7 @@ public static class Dec476InactiveClientEdit
 {
     public const string EditMsg =
         "This location's client is inactive, so the location can't be edited. Activate the client first.";
-    // DEC-514 / DEC-479 create sentence (was "Select an active client.").
-    public const string CreateMsg =
-        "Select a client that's active. Inactive clients can't get new locations.";
+    public const string CreateMsg = "Select a client that's active. Inactive clients can't get new locations.";
 
     public static int RunDocs()
     {
@@ -27,7 +25,6 @@ public static class Dec476InactiveClientEdit
         var defaults = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "dec241-defaults.mjs"));
         var shell = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "shell.js"));
 
-        // Create arm = DEC-479 create sentence (DEC-514); edit arm = DEC-476 edit sentence.
         Ok("server-edit-sentence",
             api.Contains(EditMsg, StringComparison.Ordinal)
             && Regex.IsMatch(api, @"excludeLocationId is null\s*\?\s*""Select a client that's active\. Inactive clients can't get new locations\.""\s*:\s*""This location's client is inactive"));
