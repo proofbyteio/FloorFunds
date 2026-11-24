@@ -136,6 +136,27 @@ function rightsFor(kind, role) {
 }
 
 /**
+ * DEC-547 / DEC-550: View only chrome on location detail (CA + Supervisor) and
+ * CA my-client only. Role badge stays roleBadgeLabel(navRole); this is a separate chip.
+ */
+function isViewOnlyDetail(kind, role, navSelf) {
+  if (kind === "location") {
+    return role === "Client Admin" || role === "Location Admin";
+  }
+  if (kind === "client" && navSelf && role === "Client Admin") return true;
+  return false;
+}
+
+function viewOnlyInfoBanner() {
+  const b = h("div");
+  b.className = "banner banner--info";
+  b.id = "banner-view-only";
+  b.setAttribute("role", "status");
+  b.append(h("span", "You can view this setting but not change it."));
+  return b;
+}
+
+/**
  * Nearest inactive ancestor for DEC-315 blocked Activate.
  * @returns {Promise<{ kind: "partner"|"client", name: string } | null>}
  */
@@ -197,6 +218,7 @@ function blockedNote(ancestor) {
  *   clearFlash?: () => void,
  *   setCrumbs?: (parts: {label:string, href?: string}[]) => void,
  *   navSelf?: boolean,
+ *   setViewOnlyChrome?: (on: boolean) => void,
  * }} ctx
  */
 export async function showOrgDetail(ctx) {
@@ -218,6 +240,8 @@ export async function showOrgDetail(ctx) {
   const name = row.name || "";
   const status = row.status === "inactive" ? "inactive" : "active";
   const rights = rightsFor(kind, role);
+  const viewOnly = isViewOnlyDetail(kind, role, navSelf);
+  ctx.setViewOnlyChrome?.(viewOnly);
   const labels = await resolveAddressLabels(api, row.address);
   let ancestor = null;
   if (status === "inactive" && rights.canStatus) {
@@ -243,6 +267,7 @@ export async function showOrgDetail(ctx) {
     main.append(b);
     ctx.clearFlash?.();
   }
+  if (viewOnly) main.append(viewOnlyInfoBanner());
 
   const pageHead = h("div");
   pageHead.className = "page-head with-action page-head--detail";

@@ -183,6 +183,22 @@ function emptyCard(title) {
 }
 
 /**
+ * DEC-547 / DEC-550: View only on locations list for Client Admin and Supervisor only.
+ */
+function isViewOnlyList(kind, role) {
+  return kind === "locations" && (role === "Client Admin" || role === "Location Admin");
+}
+
+function viewOnlyInfoBanner() {
+  const b = h("div");
+  b.className = "banner banner--info";
+  b.id = "banner-view-only";
+  b.setAttribute("role", "status");
+  b.append(h("span", "You can view this setting but not change it."));
+  return b;
+}
+
+/**
  * @param {{
  *   main: HTMLElement,
  *   api: (path: string, opts?: any) => Promise<{status:number, body?: any}>,
@@ -191,6 +207,7 @@ function emptyCard(title) {
  *   kind: OrgListKind,
  *   denied: () => void,
  *   setCrumbs?: (parts: string[]) => void,
+ *   setViewOnlyChrome?: (on: boolean) => void,
  * }} ctx
  */
 export async function showOrgList(ctx) {
@@ -212,6 +229,9 @@ export async function showOrgList(ctx) {
     return denied();
   }
   if (!canOpen && kind === "locations") return denied();
+
+  const viewOnly = isViewOnlyList(kind, role);
+  ctx.setViewOnlyChrome?.(viewOnly);
 
   let state = loadListState(kind) || defaultListState();
   // Clamp sort to allowed columns for this kind.
@@ -294,6 +314,7 @@ export async function showOrgList(ctx) {
           return;
         }
         main.replaceChildren();
+        if (viewOnly) main.append(viewOnlyInfoBanner());
         const head = h("div");
         head.className = "page-head";
         head.append(h("h1", meta.title));
@@ -461,6 +482,8 @@ export async function showOrgList(ctx) {
     main.replaceChildren();
     const root = h("div");
     root.id = "org-list-root";
+
+    if (viewOnly) root.append(viewOnlyInfoBanner());
 
     const pageHead = h("div");
     pageHead.className = "page-head with-action";

@@ -75,6 +75,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* DEC-547 / DEC-550: separate "View only" chip next to #signed-in (CA / Supervisor). */
+.shell__view-only {
+  flex: none;
+  white-space: nowrap;
+}
 .shell__signout {
   display: inline-flex;
   align-items: center;
@@ -162,6 +167,7 @@ select.field__input {
   .menu-btn { display: inline-flex; }
   .shell__crumbs { display: none; }
   .shell__signed-in { display: none; }
+  .shell__view-only { display: none; }
   /* DEC-341: when role text is hidden, keep Sign out pinned to the top-right
      (margin-left:auto was only on .shell__signed-in, so Sign out sat mid-header). */
   .shell__signout { margin-left: auto; }

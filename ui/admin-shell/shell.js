@@ -90,12 +90,30 @@ function roleBadgeLabel(role) {
   return role || "";
 }
 
+/**
+ * DEC-547 / DEC-550: separate "View only" chip next to #signed-in.
+ * On only: location detail (CA + Supervisor), locations list (CA + Supervisor),
+ * and CA my-client. Never on SA/PA, other screens, or 401 / Access denied.
+ */
+function setViewOnlyChrome(on) {
+  const chip = document.querySelector("#view-only-chip");
+  if (!chip) return;
+  if (on) {
+    chip.textContent = "View only";
+    chip.hidden = false;
+  } else {
+    chip.hidden = true;
+  }
+}
+
 /** DEC-520: role badge is #signed-in (UX-R11). Hide on every 401 / Access denied state. */
 function hideRoleBadge() {
   const el = document.querySelector("#signed-in");
   if (!el) return;
   el.textContent = "";
   el.hidden = true;
+  // DEC-547: chip must not appear on 401 / Access denied either (DEC-520 family).
+  setViewOnlyChrome(false);
 }
 
 function goSignIn(reason) {
@@ -208,6 +226,7 @@ async function landLocationAdmin({ forcePicker = false } = {}) {
       kind: "locations",
       denied,
       setCrumbs: (parts) => setCrumbs(parts),
+      setViewOnlyChrome,
     });
   }
   if (rows.length === 1 && !forcePicker) {
@@ -1281,6 +1300,7 @@ async function showEntityDetail(entity, id, navSelf) {
     setCrumbs,
     navSelf: Boolean(navSelf),
     redraw,
+    setViewOnlyChrome,
   });
 }
 
@@ -1300,6 +1320,8 @@ async function draw() {
     signedIn.hidden = false;
     signedIn.textContent = roleBadgeLabel(navRole);
   }
+  // DEC-547: default chip off; in-scope screens turn it on. Role badge text stays roleBadgeLabel.
+  setViewOnlyChrome(false);
   grant = me.status === 200 ? (me.body.screens ?? []) : [];
   const deep = orgsRoute();
   let r = parseRoute();
@@ -1366,6 +1388,7 @@ async function draw() {
       kind,
       denied,
       setCrumbs: (parts) => setCrumbs(parts),
+      setViewOnlyChrome,
     });
   }
   if (r.view === "detail") {
