@@ -116,12 +116,14 @@ public static class Handoff
             return ret;
         }
         string RetField(string? ret) => ret is null ? "" : $"""<input type="hidden" name="ret" value="{E(ret)}">""";
-        // F-TL-B / DEC-220. reason is a fixed enum (expired). Never echo query text into the page.
+        // F-TL-B / DEC-220; DEC-524/525 access_changed. reason is a fixed enum only. Never echo query text into the page.
         // ProductName comes from Branding:ProductName via Ui.ProductName.
-        string ExpirySentence(string? reason) =>
-            reason == "expired"
-                ? $"""<p class="card__subtitle" data-testid="session-expired-sentence">For security, {E(Ui.ProductName)} asks for your sign-in again.</p>"""
-                : "";
+        string ExpirySentence(string? reason) => reason switch
+        {
+            "expired" => $"""<p class="card__subtitle" data-testid="session-expired-sentence">For security, {E(Ui.ProductName)} asks for your sign-in again.</p>""",
+            "access_changed" => """<p class="card__subtitle" data-testid="access-changed-sentence">Your access has changed. Sign in again to continue.</p>""",
+            _ => "",
+        };
         // DEC-341/343: reuse login-hub field markup (.field / stacked labels / pill buttons). Keep admin testids.
         // No novalidate: browser required blocks empty submits so they never reach MFA lockout (SA F1).
         string Page(string? err, int step, string t, string? ret = null, string? reason = null) => $"""
@@ -131,7 +133,7 @@ public static class Handoff
 {ExpirySentence(reason)}
 <form method="post" action="{issuerPath}/admin"><input type="hidden" name="__RequestVerificationToken" value="{E(t)}">
 {RetField(ret)}
-{(reason == "expired" ? """<input type="hidden" name="reason" value="expired">""" : "")}
+{(reason is "expired" or "access_changed" ? $"""<input type="hidden" name="reason" value="{E(reason)}">""" : "")}
 <div class="field"><label class="field__label" for="admin-username">Username</label><input class="field__input" id="admin-username" data-testid="field-admin-username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
 <div class="field"><label class="field__label" for="admin-password">Password</label><input class="field__input" id="admin-password" data-testid="field-admin-password" name="password" type="password" autocomplete="current-password" required></div>
 <div class="admin-cta group"><button class="button button--primary button--block btn-primary" data-testid="admin-signin-submit" type="submit"><span class="btn-primary__press">Sign in</span></button><span class="btn-primary-halo" aria-hidden="true"></span></div></form>
@@ -146,7 +148,7 @@ public static class Handoff
 <div class="field"><label class="field__label" for="admin-recovery">Recovery code</label><input class="field__input" id="admin-recovery" data-testid="field-admin-recovery-code" name="recovery_code" autocomplete="off" required></div>
 <button class="button button--secondary button--block" data-testid="admin-recovery-submit" type="submit">Use recovery code</button></form>
 """);
-        string? ReasonEnum(string? raw) => raw == "expired" ? "expired" : null;
+        string? ReasonEnum(string? raw) => raw is "expired" or "access_changed" ? raw : null;
         IResult Admin(HttpContext c, string? err, int step, string? ret = null, string? reason = null) =>
             SignIn.Html("page-admin-sign-in", Page(err, step, af.GetAndStoreTokens(c).RequestToken!, ret, ReasonEnum(reason)), productLockup: step == 1);
         void Cookie(HttpContext c, string n, string v) => c.Response.Cookies.Append(n, v, new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Lax, Path = issuerPath, Secure = c.Request.IsHttps });

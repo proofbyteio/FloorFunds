@@ -60,6 +60,7 @@ public sealed class IssuerUnavailableException : Exception;
 
 /// <summary>The issuer refused a token whose session is revoked or cut off. The host answers the one closed-session 401.</summary>
 public sealed class SessionClosedException : Exception;
+public sealed class AccessChangedException : Exception;
 
 /// <summary>What the issuer process returns after it has verified the token and opened a session.</summary>
 public sealed record IssuedSession(string SessionToken, AdminIdentity Identity);
@@ -94,6 +95,7 @@ public sealed class SessionIssuer(AdminApiOptions o)
             {
                 var denied = await res.Content.ReadAsStringAsync(ct);
                 if (denied == "{\"error\":\"session_expired\"}") throw new SessionClosedException();
+                if (denied == "{\"error\":\"access_changed\"}") throw new AccessChangedException();
                 return null;
             }
             if (res.StatusCode != HttpStatusCode.OK) throw new IssuerUnavailableException();

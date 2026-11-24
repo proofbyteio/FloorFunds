@@ -124,8 +124,12 @@ function goSignIn(reason) {
   leaving = true;
   // DEC-520: Sign in required (401) — clear the role badge before leaving for /signin.
   hideRoleBadge();
-  // Fixed enum only. session_expired uses reason=expired; other 401s have no reason.
-  location.assign(reason === "expired" ? "/signin?reason=expired" : "/signin");
+  // Fixed enum only. session_expired → expired; access_changed → access_changed; other 401s have no reason.
+  const q =
+    reason === "expired" ? "/signin?reason=expired"
+    : reason === "access_changed" ? "/signin?reason=access_changed"
+    : "/signin";
+  location.assign(q);
 }
 
 export async function api(path, opts) {
@@ -137,7 +141,10 @@ export async function api(path, opts) {
   // before the assignment or screen banners can draw. The expiry sentence is
   // rendered on the admin sign-in page after the handoff (F-TL-B / DEC-220).
   if (res.status === 401) {
-    goSignIn(body && body.error === "session_expired" ? "expired" : "");
+    goSignIn(
+      body && body.error === "session_expired" ? "expired"
+        : body && body.error === "access_changed" ? "access_changed"
+        : "");
     return { status: 401, body };
   }
   return { status: res.status, body };

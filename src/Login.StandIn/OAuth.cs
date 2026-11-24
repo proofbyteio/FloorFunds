@@ -102,7 +102,8 @@ public static class OAuth
                         // X-Forwarded-*. Path-relative Location is the real product output
                         // (curl repro on 96410c75: Location: /standin/admin?ret=… — not admin%3Fret=).
                         var admin = issuerPath + "/admin?ret=" + Uri.EscapeDataString(ret);
-                        if (Q("ff_reason") == "expired") admin += "&reason=expired";
+                        if (Q("ff_reason") is "expired" or "access_changed")
+                            admin += "&reason=" + Uri.EscapeDataString(Q("ff_reason")!);
                         return Results.Redirect(admin);
                     }
                     if (!st.Users.Values.Any(u => u.UserId == s.UserId)) return Back(redirectUri, issuer, state, ("error", "access_denied"));

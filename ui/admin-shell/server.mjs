@@ -170,6 +170,7 @@ const server = http.createServer(async (req, res) => {
         code_challenge_method: "S256",
       });
       if (reason === "expired") q.set("ff_reason", "expired");
+      else if (reason === "access_changed") q.set("ff_reason", "access_changed");
       setCookie(res, id);
       res.writeHead(302, { location: "/standin/connect/authorize?" + q.toString() });
       res.end();
