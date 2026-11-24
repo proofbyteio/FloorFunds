@@ -76,9 +76,18 @@
   text-overflow: ellipsis;
 }
 /* DEC-547 / DEC-550: separate "View only" chip next to #signed-in (CA / Supervisor). */
+/* UX-R2-10: non-interactive tag — not a button affordance. */
 .shell__view-only {
   flex: none;
   white-space: nowrap;
+  cursor: default;
+  pointer-events: none;
+  border: none;
+  background: var(--color-surface-raised, rgba(255, 255, 255, 0.06));
+  color: var(--text-muted, var(--color-text-muted));
+  padding: 4px 10px;
+  border-radius: var(--radius-sm, 6px);
+  font-weight: 500;
 }
 .shell__signout {
   display: inline-flex;
@@ -102,8 +111,10 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   border: 1px solid var(--border-control, var(--color-border));
   border-radius: var(--radius-control, 8px);
@@ -1554,19 +1565,22 @@ tr.no-results td {
   word-break: normal;
 }
 
-.shell__crumbs {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: var(--text-sm, 0.875rem);
-  color: var(--text-muted, var(--color-text-muted));
-  min-width: 0;
+/* DEC-596: flex crumbs only at desktop; mobile hides via max-width rule above. */
+@media (min-width: 64rem) {
+  .shell__crumbs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: var(--text-sm, 0.875rem);
+    color: var(--text-muted, var(--color-text-muted));
+    min-width: 0;
+  }
+  .shell__crumbs a { color: var(--text-muted, var(--color-text-muted)); text-decoration: none; }
+  .shell__crumbs a:hover { color: var(--foreground, var(--color-text)); text-decoration: underline; }
+  .shell__crumbs .crumbs-sep { opacity: 0.6; }
+  .shell__crumbs .crumbs-current { color: var(--foreground, var(--color-text)); }
 }
-.shell__crumbs a { color: var(--text-muted, var(--color-text-muted)); text-decoration: none; }
-.shell__crumbs a:hover { color: var(--foreground, var(--color-text)); text-decoration: underline; }
-.shell__crumbs .crumbs-sep { opacity: 0.6; }
-.shell__crumbs .crumbs-current { color: var(--foreground, var(--color-text)); }
 
 .sr-only {
   position: absolute;
@@ -1950,6 +1964,25 @@ tr.no-results td {
 .roles-grid__savebar .btn-discard,
 .roles-grid__savebar .btn-secondary {
   min-height: 44px;
+}
+/* UX-R2-7: disabled Discard must read as disabled (match Save changes). */
+.roles-grid .roles-grid__savebar .btn-discard:disabled,
+.roles-grid .roles-grid__savebar .btn-discard[disabled] {
+  color: var(--disabled-text, #9ca3af);
+  cursor: not-allowed;
+  border-color: var(--color-border, #3a3832);
+  background: var(--input-bg, #141414);
+  opacity: 1;
+}
+.roles-grid__retry,
+.release-check .roles-grid__retry {
+  min-height: 44px;
+  height: 44px;
+}
+.roles-grid__reason-err {
+  margin: 4px 0 0;
+  color: var(--partner-error, #e44236);
+  font-size: var(--text-sm, 0.875rem);
 }
 /* DEC-472 / UX-5 / UX-13: labelled reason field (not placeholder-only). */
 .roles-grid__reason-field {
