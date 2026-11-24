@@ -112,7 +112,7 @@ test("dec547-absent-on-401-403-access-denied", () => {
   // Chip cleared with role badge on every Access denied / 401 path (DEC-520 family).
   assert.match(
     shellCode,
-    /function hideRoleBadge\(\) \{[\s\S]*?setViewOnlyChrome\(false\)/,
+    /function hideRoleBadge\(\) \{[\s\S]*?#view-only-chip[\s\S]*?chip\.hidden = true/,
   );
   assert.match(shellCode, /function denied\(\) \{[\s\S]*?hideRoleBadge\(\);/);
   assert.match(shellCode, /function goSignIn\([\s\S]*?hideRoleBadge\(\);/);
