@@ -9632,12 +9632,29 @@ BEGIN
     END
     $rev555$;
 
-    -- ---------------------------------------------------------------------------
-    -- J) DEC-554 / DEC-560 / DEC-561: NOT VALID NANP phone CHECKs alongside E.164.
-    --    Keep partner_phone_e164 / client_phone_e164 / location_phone_e164.
-    -- ---------------------------------------------------------------------------
+    END IF;
+END $EF$;
 
-    DO $nanp554$
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261124100000_Dec517SignoutConstraints') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261124100000_Dec517SignoutConstraints', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261124110000_Dec574PhoneNanp') THEN
+    -- DEC-574: NOT VALID NANP phone CHECKs (moved out of Dec517SignoutConstraints).
+    -- DEC-554 / DEC-560 / DEC-561: alongside E.164; keep partner/client/location_phone_e164.
+    -- Idempotent. Does not edit the Dec517 migration block.
+
+    DO $nanp574$
     BEGIN
       IF to_regclass('auth.partner') IS NOT NULL
          AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'partner_phone_nanp')
@@ -9663,16 +9680,16 @@ BEGIN
           CHECK (phone IS NULL OR phone ~ '^\+1[2-9][0-9]{2}[2-9][0-9]{6}$') NOT VALID;
       END IF;
     END
-    $nanp554$;
+    $nanp574$;
 
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261124100000_Dec517SignoutConstraints') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261124110000_Dec574PhoneNanp') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261124100000_Dec517SignoutConstraints', '10.0.14');
+    VALUES ('20261124110000_Dec574PhoneNanp', '10.0.14');
     END IF;
 END $EF$;
 COMMIT;
