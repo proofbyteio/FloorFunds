@@ -75,10 +75,14 @@ SELECT u.user_id, :'iss'
    '5f0c3e1a-0068-4000-8000-0000000000a5')
 ON CONFLICT (user_id) DO UPDATE SET issuer = EXCLUDED.issuer;
 
--- Assignments (granted_by = SA). Disable session-revoke trigger: it UPDATEs
--- request_session under FORCE RLS and refuses the superuser seed path.
+-- Assignments (granted_by = SA). Disable session-revoke / last-SA triggers: they
+-- UPDATE request_session under FORCE RLS and refuse the superuser seed path.
+-- Also disable refuse_inactive_role (DEC-588): with SET row_security=off the
+-- SECURITY DEFINER body errors ("query would be affected by row-level security
+-- policy for table role") when it EXISTS-checks auth.role. Seed roles are active.
 ALTER TABLE auth.admin_assignment DISABLE TRIGGER admin_assignment_revoke_sessions;
 ALTER TABLE auth.admin_assignment DISABLE TRIGGER admin_assignment_last_sa;
+ALTER TABLE auth.admin_assignment DISABLE TRIGGER admin_assignment_refuse_inactive_role;
 INSERT INTO auth.admin_assignment (
   assignment_id, user_id, role_id, scope_kind, partner_id, client_id, location_id, status, version, granted_by, granted_at)
 VALUES
@@ -95,6 +99,7 @@ VALUES
   ('dddddddd-0068-4000-8000-0000000000b6', '5f0c3e1a-0068-4000-8000-0000000000a5', 'supervisor', 'location',
    NULL, NULL, 'cccccccc-0068-4000-8000-000000000003', 'active', 1, '5f0c3e1a-0068-4000-8000-0000000000a1', now())
 ON CONFLICT (assignment_id) DO NOTHING;
+ALTER TABLE auth.admin_assignment ENABLE TRIGGER admin_assignment_refuse_inactive_role;
 ALTER TABLE auth.admin_assignment ENABLE TRIGGER admin_assignment_last_sa;
 ALTER TABLE auth.admin_assignment ENABLE TRIGGER admin_assignment_revoke_sessions;
 
