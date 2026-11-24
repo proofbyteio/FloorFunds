@@ -123,7 +123,6 @@ test("dec520-shell-goSignIn-calls-hideRoleBadge", () => {
 
 test("dec520-shell-normal-draw-shows-badge", () => {
   // Normal draw restores visibility and sets role text (not left hidden).
-  // DEC-544 / DEC-536: badge paints roleBadgeLabel(navRole) ("Supervisor" for Location Admin).
   assert.match(
     shellCode,
     /signedIn\.hidden = false;[\s\S]*?signedIn\.textContent = roleBadgeLabel\(navRole\)/,
