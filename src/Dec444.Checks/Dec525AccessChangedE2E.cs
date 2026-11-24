@@ -203,7 +203,8 @@ public static class Dec525AccessChangedE2E
             dll = Path.Combine(root, "src", "Login.StandIn", "bin", "Debug", "net10.0", "Login.StandIn.dll");
         if (!File.Exists(dll)) return "stand-in-missing";
 
-        var port = FreePort();
+        // Login.StandIn binds STANDIN_PORT_BASE / +1 / +2 (not ASPNETCORE_URLS alone).
+        var port = FreePortTriplet();
         var state = Path.Combine(Path.GetTempPath(), $"dec525-standin-{Guid.NewGuid():N}");
         Directory.CreateDirectory(state);
         await File.WriteAllTextAsync(Path.Combine(state, "allowlist.json"),
@@ -215,15 +216,18 @@ public static class Dec525AccessChangedE2E
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+        psi.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
+        psi.Environment["STANDIN_ALLOW"] = "1";
+        psi.Environment["STANDIN_PORT_BASE"] = port.ToString();
+        psi.Environment["STANDIN_STATE_DIR"] = state;
         psi.Environment["ASPNETCORE_URLS"] = $"http://127.0.0.1:{port}";
         psi.Environment["StandIn__Issuer"] = $"http://127.0.0.1:{port}/standin";
         psi.Environment["StandIn__BindHost"] = "127.0.0.1";
         psi.Environment["StandIn__AllowlistJson"] = Path.Combine(state, "allowlist.json");
-        psi.Environment["StandIn__IncludeStandIn"] = "true";
         using var proc = Process.Start(psi)!;
         try
         {
-            for (var i = 0; i < 50; i++)
+            for (var i = 0; i < 80; i++)
             {
                 try
                 {
@@ -472,6 +476,25 @@ public static class Dec525AccessChangedE2E
         var p = ((IPEndPoint)l.LocalEndpoint).Port;
         l.Stop();
         return p;
+    }
+
+    static int FreePortTriplet()
+    {
+        for (var n = 0; n < 40; n++)
+        {
+            var basePort = FreePort();
+            if (basePort > 65000) continue;
+            try
+            {
+                var a = new TcpListener(IPAddress.Loopback, basePort + 1);
+                var b = new TcpListener(IPAddress.Loopback, basePort + 2);
+                a.Start(); b.Start();
+                a.Stop(); b.Stop();
+                return basePort;
+            }
+            catch { /* try another */ }
+        }
+        throw new InvalidOperationException("no free stand-in port triplet");
     }
 
     static string RepoRoot()
