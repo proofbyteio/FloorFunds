@@ -59,5 +59,6 @@
     <EmbeddedResource Include="Migrations\Dec480RoleNameUnique.sql" />
     <EmbeddedResource Include="Migrations\Dec517SignoutConstraints.sql" />
     <EmbeddedResource Include="Migrations\Dec574PhoneNanp.sql" />
+    <EmbeddedResource Include="Migrations\Dec525IssuerAccessChanged.sql" />
   </ItemGroup>
 </Project>

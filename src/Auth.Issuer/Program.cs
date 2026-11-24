@@ -105,9 +105,11 @@ async Task Handle(HttpListenerContext ctx)
                 return;
             }
             // A revoked row or an iat at or before login_cutoff is not served from the cache.
+            // DEC-525 / M-1: when login_cutoff.reason is access_changed, emit that (not session_expired).
             if (!await SessionStillOpen(cached.Session, accepted.Iat))
             {
-                await WriteClosed(ctx);
+                var closedReason = await LoginCutoffReason(accepted.User, accepted.Iat);
+                await WriteClosed(ctx, closedReason == "access_changed" ? "access_changed" : "session_expired");
                 return;
             }
             session = cached.Session;
@@ -239,9 +241,13 @@ bool HeaderAccepted(JsonWebToken t)
     catch (Exception) { return false; }
 }
 
-async Task WriteClosed(HttpListenerContext ctx)
+async Task WriteClosed(HttpListenerContext ctx, string error = "session_expired")
 {
-    var bytes = "{\"error\":\"session_expired\"}"u8.ToArray();
+    // Fixed enum only: session_expired | access_changed (DEC-524/525).
+    var body = error == "access_changed"
+        ? "{\"error\":\"access_changed\"}"
+        : "{\"error\":\"session_expired\"}";
+    var bytes = Encoding.UTF8.GetBytes(body);
     ctx.Response.StatusCode = 401;
     ctx.Response.ContentType = "application/json";
     ctx.Response.Headers["WWW-Authenticate"] = "Bearer";
@@ -257,6 +263,17 @@ async Task<bool> SessionStillOpen(string session, DateTime iat)
     cmd.Parameters.Add(new NpgsqlParameter { Value = session });
     cmd.Parameters.Add(new NpgsqlParameter { Value = iat });
     return (bool)(await cmd.ExecuteScalarAsync())!;
+}
+
+/// <summary>DEC-525: read login_cutoff.reason for the user when the cached session is closed.</summary>
+async Task<string?> LoginCutoffReason(Guid user, DateTime iat)
+{
+    await using var c = await db.OpenConnectionAsync();
+    await using var cmd = new NpgsqlCommand("SELECT auth.login_cutoff_reason($1, $2)", c);
+    cmd.Parameters.Add(new NpgsqlParameter { Value = user });
+    cmd.Parameters.Add(new NpgsqlParameter { Value = iat });
+    var v = await cmd.ExecuteScalarAsync();
+    return v is string s && s.Length > 0 ? s : v is DBNull or null ? null : v.ToString();
 }
 
 async Task<string> Open(string tokenIss, string sub, Guid jti, DateTime exp, DateTime iat)

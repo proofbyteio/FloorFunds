@@ -157,8 +157,10 @@ const server = http.createServer(async (req, res) => {
       const verifier = b64url(crypto.randomBytes(32));
       const state = b64url(crypto.randomBytes(16));
       const challenge = b64url(crypto.createHash("sha256").update(verifier).digest());
-      // Fixed enum only. Never echo arbitrary query text into the handoff.
-      const reason = url.searchParams.get("reason") === "expired" ? "expired" : "";
+      // Fixed enum only (DEC-524/525). Never echo arbitrary query text into the handoff.
+      const rawReason = url.searchParams.get("reason");
+      const reason = rawReason === "expired" ? "expired"
+        : rawReason === "access_changed" ? "access_changed" : "";
       sessions.set(id, { verifier, state, token: "", reason });
       const q = new URLSearchParams({
         client_id: "admin_dev_shell",
