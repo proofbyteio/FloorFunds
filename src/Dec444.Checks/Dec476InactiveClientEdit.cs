@@ -1,5 +1,5 @@
-// DEC-476: location EDIT under inactive client uses a distinct field sentence;
-// create keeps "Select an active client."
+// DEC-476: location EDIT under inactive client uses InactiveClientEditSentence;
+// create uses DEC-479 sentence via CreateMsg.
 using System.Text.RegularExpressions;
 
 namespace Dec444.Checks;
