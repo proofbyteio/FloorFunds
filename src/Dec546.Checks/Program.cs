@@ -87,7 +87,17 @@ using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port
 
 var before = await CountLevelDenied(owner);
 
-// --- UX-R2-1: CA lists ONLY its own client via my_client (another client must NOT appear) ---
+// --- UX-R2-1: SA grants my_client View (clients 0), then CA lists ONLY its own client ---
+var saTok = Mint(sign, saUser, "super", null);
+var (caVer0, caLevels0) = await GetPerms(http, saTok, "client_admin");
+Ok("sa-read-client-admin-perms", caVer0 > 0, $"version={caVer0}");
+caLevels0["my_client"] = 1;
+caLevels0["clients"] = 0;
+caLevels0["locations"] = caLevels0.GetValueOrDefault("locations", 1);
+var caGrant = await PutPerms(http, saTok, "client_admin", caVer0, caLevels0, "DEC-546 grant client_admin my_client View for UX-R2-1");
+Ok("sa-grant-client-admin-my-client", caGrant.Status == 200, $"status={caGrant.Status} body={caGrant.Body}");
+await Task.Delay(1100);
+
 var caTok = Mint(sign, caUser, "super", null);
 var caList = await Send(http, HttpMethod.Get, "/api/orgs/clients?status=active&page=1", caTok);
 Ok("ca-get-clients-200", caList.Status == 200, $"{caList.Status} {caList.Body[..Math.Min(120, caList.Body.Length)]}");
@@ -111,20 +121,20 @@ Ok("ca-lists-only-own-client", caOwnOnly, caList.Body[..Math.Min(180, caList.Bod
 Ok("ca-does-not-list-other-client", !caSeesOther);
 
 // --- Client Admin: SA lowers my_client+clients→0, then GET clients → 403 + level_denied ---
-var saTok = Mint(sign, saUser, "super", null);
 var (caVer, caLevels) = await GetPerms(http, saTok, "client_admin");
-Ok("sa-read-client-admin-perms", caVer > 0, $"version={caVer}");
+Ok("sa-re-read-client-admin-perms", caVer > 0, $"version={caVer}");
 caLevels["my_client"] = 0;
 caLevels["clients"] = 0;
 var caSave = await PutPerms(http, saTok, "client_admin", caVer, caLevels, "DEC-546 lower client_admin my_client/clients to 0");
 Ok("sa-lower-client-admin-clients-0", caSave.Status == 200, $"status={caSave.Status} body={caSave.Body}");
 await Task.Delay(1100);
+var beforeCaDeny = await CountLevelDenied(owner);
 var caTok2 = Mint(sign, caUser, "super", null);
 var caRes = await Send(http, HttpMethod.Get, "/api/orgs/clients", caTok2);
 Ok("ca-get-clients-403", caRes.Status == 403 && caRes.Body.Contains("forbidden", StringComparison.Ordinal),
     $"{caRes.Status} {caRes.Body}");
 var afterCa = await CountLevelDenied(owner);
-Ok("ca-level-denied-row-committed", afterCa == before + 1, $"before={before} after={afterCa}");
+Ok("ca-level-denied-row-committed", afterCa == beforeCaDeny + 1, $"before={beforeCaDeny} after={afterCa}");
 var caEv = await LatestLevelDenied(owner, caUser);
 Ok("ca-envelope-valid", caEv is not null && lite.Validate(caEv).Count == 0,
     caEv is null ? "missing" : string.Join("; ", lite.Validate(caEv)));
