@@ -98,12 +98,14 @@ if (args is ["--dec555-docs"])
 if (args is ["--dec555"])
     return await Dec555RevokeRoleLevel.RunSqlAsync();
 
+// DEC-581: --dec554* stay on the old Dec554PhoneNanpChecks suite (not Dec579).
 if (args is ["--dec554-docs"])
-    return Dec579PhoneNanpSurvival.RunDocs();
+    return Dec554PhoneNanpChecks.RunDocs();
 
 if (args is ["--dec554"])
-    return await Dec579PhoneNanpSurvival.RunSqlAsync();
+    return await Dec554PhoneNanpChecks.RunSqlAsync();
 
+// DEC-579 keeps its own entry points.
 if (args is ["--dec579-docs"])
     return Dec579PhoneNanpSurvival.RunDocs();
 
