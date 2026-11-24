@@ -25,10 +25,10 @@ public static class Dec517SkipWarnings
         Ok("setup-sh-fails-on-dec517-skip",
             setup.Contains("DEC-604", StringComparison.Ordinal)
             && setup.Contains("DEC-517 SKIP", StringComparison.Ordinal)
-            && Regex.IsMatch(setup, @"grep\s+-F\s+-q\s+'DEC-517 SKIP'")
+            && setup.Contains("dec604_rollback_on_skip=1", StringComparison.Ordinal)
             && setup.Contains("refusing setup", StringComparison.Ordinal)
-            && Regex.IsMatch(setup, @"MIGRATE_RC=4"),
-            "setup.sh must exit non-zero when migrate log contains DEC-517 SKIP");
+            && setup.Contains("ROLLBACK", StringComparison.Ordinal),
+            "setup.sh must roll back and refuse when migrate log contains DEC-517 SKIP");
 
         Console.WriteLine($"dec517-skip-docs: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;

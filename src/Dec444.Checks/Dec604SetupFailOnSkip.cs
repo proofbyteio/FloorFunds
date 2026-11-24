@@ -25,7 +25,8 @@ public static class Dec604SetupFailOnSkip
         Ok("setup-sh-has-dec604-skip-check",
             setup.Contains("DEC-604", StringComparison.Ordinal)
             && setup.Contains("DEC-517 SKIP", StringComparison.Ordinal)
-            && setup.Contains("grep -F -q 'DEC-517 SKIP'", StringComparison.Ordinal));
+            && setup.Contains("dec604_rollback_on_skip=1", StringComparison.Ordinal)
+            && setup.Contains("ROLLBACK", StringComparison.Ordinal));
 
         var port = Environment.GetEnvironmentVariable("FF_DB_PORT") ?? "";
         var host = Environment.GetEnvironmentVariable("FF_DB_HOST") ?? "127.0.0.1";
@@ -60,17 +61,31 @@ public static class Dec604SetupFailOnSkip
             second.Log.Contains("DEC-604", StringComparison.Ordinal)
             && second.Log.Contains("DEC-517 SKIP", StringComparison.Ordinal),
             Tail(second.Log, 400));
+        Ok("skip-path-reforce-message-rolled-back",
+            second.Log.Contains("rolled back", StringComparison.Ordinal),
+            Tail(second.Log, 200));
+        Ok("skip-path-reforce-history-not-committed",
+            !await Dec517HistoryPresentAsync(dbSkip, port),
+            "Dec517 history row must not remain after ROLLBACK");
+        // Same DB again: SKIP must still fire (history was rolled back).
+        var third = await RunSetup(root, dbSkip, host, port, pw, drop: false, forceOnly: true);
+        Ok("skip-path-second-reforce-nonzero",
+            third.Rc != 0
+            && third.Log.Contains("DEC-517 SKIP", StringComparison.Ordinal)
+            && third.Log.Contains("DEC-604", StringComparison.Ordinal),
+            $"rc={third.Rc} tail={Tail(third.Log, 300)}");
 
         // Mutant: remove DEC-604 check from setup.sh → same SKIP path must exit 0.
         var orig = await File.ReadAllTextAsync(setupPath);
         try
         {
             const string blockStart = "  # DEC-604: any DEC-517 SKIP warning means setup must fail";
+            const string blockEnd = "  # DEC-604-end";
             var i = orig.IndexOf(blockStart, StringComparison.Ordinal);
-            var j = i >= 0 ? orig.IndexOf("  rm -f \"$atomic_mig\" \"$migrate_log\"", i, StringComparison.Ordinal) : -1;
+            var j = i >= 0 ? orig.IndexOf(blockEnd, i, StringComparison.Ordinal) : -1;
             string mutant;
             if (i >= 0 && j > i)
-                mutant = orig[..i] + "  # MUTANT: DEC-604 check removed\n" + orig[j..];
+                mutant = orig[..i] + "  # MUTANT: DEC-604 check removed\n" + orig[(j + blockEnd.Length)..];
             else
                 mutant = orig;
             Ok("mutant-dec604-applied", mutant != orig && !mutant.Contains("DEC-604: refusing setup", StringComparison.Ordinal));
@@ -152,7 +167,7 @@ public static class Dec604SetupFailOnSkip
     /// <summary>
     /// After a tip install, login_cutoff is owned by &lt;db&gt;_auth_owner. Deleting the Dec517
     /// history row (only) makes the next migrate re-enter the ownership-gated ALTER, which
-    /// RAISE WARNING 'DEC-517 SKIP …' without failing the SQL transaction.
+    /// RAISE WARNING 'DEC-517 SKIP …'. DEC-604 must ROLLBACK before commit.
     /// </summary>
     static async Task ReplayDec517ForSkipAsync(string db, string port)
     {
@@ -170,6 +185,24 @@ public static class Dec604SetupFailOnSkip
         await proc.WaitForExitAsync();
         if (proc.ExitCode != 0)
             throw new InvalidOperationException("failed to delete Dec517 history row for SKIP replay");
+    }
+
+    static async Task<bool> Dec517HistoryPresentAsync(string db, string port)
+    {
+        var sql = """
+            SELECT COUNT(*)::text FROM public."__EFMigrationsHistory"
+             WHERE "MigrationId" = '20261124100000_Dec517SignoutConstraints';
+            """;
+        var psi = new ProcessStartInfo("sudo", ["-u", "postgres", "psql", "-p", port, "-d", db, "-tA", "-c", sql])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        using var proc = Process.Start(psi)!;
+        var stdout = await proc.StandardOutput.ReadToEndAsync();
+        await proc.WaitForExitAsync();
+        return stdout.Trim() != "0";
     }
 
     static string Tail(string s, int n) => s.Length <= n ? s : s[^n..];

@@ -225,14 +225,6 @@ BEGIN
       EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, owner_name);
     END IF;
   END LOOP;
-  -- screen_level_for_wire body calls role_level; DEC-555 may have revoked EXECUTE from
-  -- the migrator after a prior tip install. Grant so CREATE OR REPLACE can validate.
-  IF to_regprocedure('auth.role_level(text, text)') IS NOT NULL THEN
-    EXECUTE format('GRANT EXECUTE ON FUNCTION auth.role_level(text, text) TO %I', owner_name);
-  END IF;
-  IF to_regprocedure('auth.role_stronger_than(text, text)') IS NOT NULL THEN
-    EXECUTE format('GRANT EXECUTE ON FUNCTION auth.role_stronger_than(text, text) TO %I', owner_name);
-  END IF;
   -- location: FKs (DEC-519/522). partner+client: DEC-554 NANP CHECKs on upgrade.
   FOREACH t IN ARRAY ARRAY['auth.location', 'auth.partner', 'auth.client'] LOOP
     IF to_regclass(t) IS NOT NULL THEN
@@ -246,30 +238,110 @@ RECLAIM
     || { echo "DEC-504 reclaim failed (see the psql error above)" >&2; exit 4; }
 
   echo "Migrations: applying $(basename "$MIGRATIONS") as $ROLE in one transaction (DEC-504 atomic)..."
-  # Strip top-level START TRANSACTION / COMMIT so psql -1 owns the only TX.
+  # Strip top-level START TRANSACTION / COMMIT. We open one TX, apply, then COMMIT or
+  # ROLLBACK in this shell so DEC-604 can refuse before commit (psql -1 would commit on
+  # WARNING-only success and make "rolled back" false).
   # DO-block BEGIN/END lines are left alone. client_min_messages=warning hides the
   # expected "__EFMigrationsHistory already exists" NOTICE on re-runs.
   atomic_mig="$(mktemp "${TMPDIR:-/tmp}/ff-mig-XXXXXX.sql")"
   migrate_log="$(mktemp "${TMPDIR:-/tmp}/ff-mig-log-XXXXXX.txt")"
   grep -v -E '^(START TRANSACTION|COMMIT);[[:space:]]*$' "$MIGRATIONS" > "$atomic_mig" \
     || { rm -f "$atomic_mig" "$migrate_log"; echo "Failed to prepare atomic migrations script" >&2; exit 4; }
+  dec604_rollback_on_skip=0
+  # DEC-604: any DEC-517 SKIP warning means setup must fail (ownership-gated reclaim gap).
+  # Roll back BEFORE commit so the refuse is real and a re-run still sees SKIP.
+  dec604_rollback_on_skip=1
+  # DEC-604-end
   set +e
-  # Capture stdout+stderr (PG WARNING/NOTICE) so DEC-604 can refuse DEC-517 SKIP.
-  # Do not use owner_psql here: its -q suppresses WARNING lines that DEC-604 must see.
-  PGPASSWORD="$PASSWORD" PGOPTIONS='-c client_min_messages=warning' \
-    psql -X -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" -U "$ROLE" -d "$DB" -1 -f "$atomic_mig" \
-    >"$migrate_log" 2>&1
+  # Capture stdout+stderr (PG WARNING/NOTICE). Do not use owner_psql: its -q hides WARNINGs.
+  # One psql session with concurrent read (avoids pipe deadlock on large migrate output).
+  # \\echo boundary runs even when ON_ERROR_STOP aborted the TX mid-\\i.
+  python3 - "$HOST" "$PORT" "$ROLE" "$DB" "$PASSWORD" "$atomic_mig" "$migrate_log" "$dec604_rollback_on_skip" <<'PY'
+import os, sys, subprocess, threading, time
+host, port, role, db, password, atomic, log_path, roll_skip = sys.argv[1:9]
+roll_skip = roll_skip == "1"
+env = os.environ.copy()
+env["PGPASSWORD"] = password
+env["PGOPTIONS"] = "-c client_min_messages=warning"
+p = subprocess.Popen(
+    ["psql", "-X", "-v", "ON_ERROR_STOP=1", "-h", host, "-p", str(port), "-U", role, "-d", db],
+    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    env=env, text=True, bufsize=1,
+)
+lines: list[str] = []
+boundary = threading.Event()
+
+def reader() -> None:
+    assert p.stdout is not None
+    for line in p.stdout:
+        lines.append(line)
+        if line.rstrip("\n") == "FF_MIGRATE_BOUNDARY":
+            boundary.set()
+    # EOF when psql exits (ON_ERROR_STOP) or after \\q
+
+t = threading.Thread(target=reader, daemon=True)
+t.start()
+assert p.stdin is not None
+p.stdin.write("BEGIN;\n")
+p.stdin.write(f"\\i {atomic}\n")
+p.stdin.write("\\echo FF_MIGRATE_BOUNDARY\n")
+p.stdin.flush()
+deadline = time.time() + 600
+while time.time() < deadline:
+    if boundary.is_set() or p.poll() is not None:
+        break
+    time.sleep(0.05)
+else:
+    try:
+        p.stdin.write("ROLLBACK;\n\\q\n")
+        p.stdin.close()
+    except BrokenPipeError:
+        pass
+    t.join(timeout=5)
+    open(log_path, "w", encoding="utf-8").write("".join(lines) + "\nERROR: migrate boundary timeout\n")
+    sys.exit(3)
+t.join(timeout=5)
+text = "".join(lines)
+skip = "DEC-517 SKIP" in text
+err = "ERROR:" in text
+alive = p.poll() is None
+if roll_skip and skip:
+    # Prefer an explicit ROLLBACK while connected; disconnect also rolls back.
+    if alive:
+        try:
+            p.stdin.write("ROLLBACK;\n\\q\n")
+            p.stdin.close()
+        except BrokenPipeError:
+            pass
+    rc = 4
+elif err:
+    if alive:
+        try:
+            p.stdin.write("ROLLBACK;\n\\q\n")
+            p.stdin.close()
+        except BrokenPipeError:
+            pass
+    rc = 3
+elif alive:
+    p.stdin.write("COMMIT;\n\\q\n")
+    p.stdin.close()
+    rc = 0
+else:
+    rc = 3
+t.join(timeout=60)
+try:
+    p.wait(timeout=60)
+except subprocess.TimeoutExpired:
+    p.kill()
+open(log_path, "w", encoding="utf-8").write("".join(lines))
+sys.exit(rc)
+PY
   MIGRATE_RC=$?
   set -e
   # Always surface migrate output to the operator.
   cat "$migrate_log" || true
-  # DEC-604: any DEC-517 SKIP warning means setup must fail (ownership-gated reclaim gap).
-  # Keep the original migrate exit code when migrate already failed.
-  if grep -F -q 'DEC-517 SKIP' "$migrate_log"; then
+  if [[ "$MIGRATE_RC" -eq 4 ]]; then
     echo "DEC-604: refusing setup — migrate output contains DEC-517 SKIP warning (ownership-gated Dec517 piece was skipped; see WARNING lines above)." >&2
-    if [[ "$MIGRATE_RC" -eq 0 ]]; then
-      MIGRATE_RC=4
-    fi
   fi
   rm -f "$atomic_mig" "$migrate_log"
   if [[ "$MIGRATE_RC" -eq 0 ]]; then
