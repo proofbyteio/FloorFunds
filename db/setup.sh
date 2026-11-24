@@ -247,7 +247,10 @@ RECLAIM
     || { rm -f "$atomic_mig" "$migrate_log"; echo "Failed to prepare atomic migrations script" >&2; exit 4; }
   set +e
   # Capture stdout+stderr (PG WARNING/NOTICE) so DEC-604 can refuse DEC-517 SKIP.
-  PGOPTIONS='-c client_min_messages=warning' owner_psql -1 -f "$atomic_mig" >"$migrate_log" 2>&1
+  # Do not use owner_psql here: its -q suppresses WARNING lines that DEC-604 must see.
+  PGPASSWORD="$PASSWORD" PGOPTIONS='-c client_min_messages=warning' \
+    psql -X -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" -U "$ROLE" -d "$DB" -1 -f "$atomic_mig" \
+    >"$migrate_log" 2>&1
   MIGRATE_RC=$?
   set -e
   # Always surface migrate output to the operator.
