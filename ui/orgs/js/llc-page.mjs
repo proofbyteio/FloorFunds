@@ -324,6 +324,8 @@ function showReadError(r, kind) {
   if (r && (r.opaque || r.redirected || (r.status >= 300 && r.status < 400))) { showError("other", r.requestId, "other"); return; }
   // DEC-482: plain load / load failure must never show "Nothing was saved" (save-only copy).
   if (r && (r.status === 403 || (r.body && (r.body.error === "forbidden" || r.body.error === "not_super_admin")))) {
+    // DEC-520: Access denied (403) — hide the role badge on every such page/state.
+    hideChip();
     const code = r.body && r.body.error === "not_super_admin" ? "not_super_admin" : "forbidden";
     const loadKey = code === "not_super_admin" ? "load_not_super_admin" : "load_forbidden";
     showError(loadKey, r.requestId, code);
@@ -333,6 +335,8 @@ function showReadError(r, kind) {
 }
 function applyErrors(r) {
   const key = errorKey(r);
+  // DEC-520: Sign in required (401) and Access denied (403) — hide the role badge.
+  if (r.status === 401 || r.status === 403) hideChip();
   if (r.status === 409) { showBanner("banner-conflict", r.requestId); return; }
   if (r.status === 422 && r.body && Array.isArray(r.body.fields)) {
     let tenantTaken = false, first = null;

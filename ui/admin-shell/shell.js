@@ -80,8 +80,18 @@ export function locationNameClientError(value) {
   return entityNameError("location", value);
 }
 
+/** DEC-520: role badge is #signed-in (UX-R11). Hide on every 401 / Access denied state. */
+function hideRoleBadge() {
+  const el = document.querySelector("#signed-in");
+  if (!el) return;
+  el.textContent = "";
+  el.hidden = true;
+}
+
 function goSignIn(reason) {
   leaving = true;
+  // DEC-520: Sign in required (401) — clear the role badge before leaving for /signin.
+  hideRoleBadge();
   // Fixed enum only. session_expired uses reason=expired; other 401s have no reason.
   location.assign(reason === "expired" ? "/signin?reason=expired" : "/signin");
 }
@@ -295,6 +305,8 @@ function banner(kind, title, text) {
 
 function denied() {
   if (leaving) return;
+  // DEC-520: Access denied (403) — hide the role badge on every such page/state.
+  hideRoleBadge();
   const back = primaryControl("a", "Back to Home");
   back.href = "#/home";
   const alert = banner("error", "You cannot open this screen", "This screen is not in the server-resolved grant for the current assignment. The item is hidden from the menu. Reaching it directly does not show catalog rows, names, or any other record.");
@@ -304,6 +316,8 @@ function denied() {
 
 function noAssignment() {
   if (leaving) return;
+  // DEC-520: 403 with no grant — same Access denied family; hide the role badge.
+  hideRoleBadge();
   const signOut = h("a", "Sign out");
   signOut.href = "/standin/connect/endsession";
   signOut.className = "button button--secondary";
@@ -1242,6 +1256,8 @@ async function draw() {
   navRole = typeof me.body?.role === "string" ? me.body.role : "";
   if (signedIn) {
     // UX-R11 ASSUMPTION: show role only (pack match). Drop "Signed in as UUID · Role:".
+    // DEC-520: restore visibility on a normal draw; Access denied / 401 paths hide it again.
+    signedIn.hidden = false;
     signedIn.textContent = navRole || "";
   }
   grant = me.status === 200 ? (me.body.screens ?? []) : [];
