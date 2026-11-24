@@ -64,9 +64,9 @@ public sealed partial class LoginConfigApi
         var levels = new JsonObject();
         foreach (var p in levelsEl.EnumerateObject())
         {
-            if (p.Value.ValueKind == JsonValueKind.Null)
-                throw Err(400, "bad_levels");
-            if (!p.Value.TryGetInt32(out var n))
+            // L-2: every non-integer (null, string, bool, object, array, fractional) → 400.
+            // Check ValueKind before TryGetInt32 — non-Number kinds throw InvalidOperationException.
+            if (p.Value.ValueKind != JsonValueKind.Number || !p.Value.TryGetInt32(out var n))
                 throw Err(400, "bad_levels");
             levels[p.Name] = n;
         }
