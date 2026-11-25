@@ -99,6 +99,7 @@ public sealed partial class LoginConfigApi
     public Task<IResult> ListRolesAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         await EnsureSuperAdmin(who);
+        if (!who.IsSuper) throw Err(403, "forbidden");
         await using var cmd = new NpgsqlCommand(
             "SELECT role_id, kind, name, active, version, holder_count, held_by_me, fixed FROM auth.list_roles()", c, tx);
         await using var r = await cmd.ExecuteReaderAsync();
@@ -168,6 +169,7 @@ public sealed partial class LoginConfigApi
     public Task<IResult> PutRolePermissionsAsync(HttpContext ctx, string roleId) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         await EnsureSuperAdmin(who);
+        if (!who.IsSuper) throw Err(403, "forbidden");
         if (string.IsNullOrWhiteSpace(roleId) || roleId.Length > 64) throw Err(404, "not_found");
         var read = await ReadBodyAsync(ctx);
         if (read.TooLarge) throw Err(413, "body_too_large");
@@ -294,6 +296,7 @@ public sealed partial class LoginConfigApi
     public Task<IResult> ReleaseCheckAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         await EnsureSuperAdmin(who);
+        if (!who.IsSuper) throw Err(403, "forbidden");
         try
         {
             await using var cmd = new NpgsqlCommand(
