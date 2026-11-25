@@ -171,10 +171,10 @@ if grep -q '^EXISTS ' <<<"$PRE" && [[ "$FORCE" -eq 0 ]]; then
   echo "Refused: re-run with --force to update the kit's own objects (add --drop to recreate the DB). Nothing was changed." >&2; exit 5
 fi
 
-# DEC-608 rebuild hint: full command shape, no secrets (F6).
+# DEC-608 rebuild hint: full command shape; --superuser-cmd is a fixed placeholder (never the real value).
 dec608_rebuild_cmd() {
   printf 'db/setup.sh --host %s --port %s --superuser-cmd %s --db %s --role %s --force --drop' \
-    "$HOST" "$PORT" "'$SUPERUSER_CMD'" "$DB" "$ROLE"
+    "$HOST" "$PORT" "'<your-superuser-command>'" "$DB" "$ROLE"
 }
 
 # DEC-608 / F4 / DEC-615: before ANY role password reset, role change, or DB step, compare

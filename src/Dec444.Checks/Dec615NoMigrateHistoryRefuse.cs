@@ -92,6 +92,11 @@ public static class Dec615NoMigrateHistoryRefuse
             try { Directory.Delete(tmpDb, recursive: true); } catch { /* best-effort */ }
         }
 
+        // fix5.5 F4: rebuild-hint placeholder checks (Dec608RebuildHint.cs; /tmp mutant only).
+        var (hPass, hFail) = await Dec608RebuildHint.RunCoreAsync();
+        pass += hPass;
+        fail += hFail;
+
         Console.WriteLine($"dec615: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;
     }
