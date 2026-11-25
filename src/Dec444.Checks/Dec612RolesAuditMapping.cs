@@ -38,28 +38,20 @@ public static class Dec612RolesAuditMapping
         var rolesPath = Path.Combine(root, "src", "Admin.Api", "LoginConfigApi.Roles.cs");
         var roles = await File.ReadAllTextAsync(rolesPath);
 
-        // Source pin (second layer): each call site passes the expected ScreenLevels_* need.
-        Ok("src-list-roles-view",
-            Regex.IsMatch(roles, @"ListRolesAsync[\s\S]*?EnsureSuperAdmin\(\s*who\s*,\s*ScreenLevels\.View\s*\)",
-                RegexOptions.Singleline));
-        Ok("src-get-perms-view",
-            Regex.IsMatch(roles, @"GetRolePermissionsAsync[\s\S]*?EnsureSuperAdmin\(\s*who\s*,\s*ScreenLevels\.View\s*\)",
-                RegexOptions.Singleline));
-        Ok("src-put-perms-edit",
-            Regex.IsMatch(roles, @"PutRolePermissionsAsync[\s\S]*?EnsureSuperAdmin\(\s*who\s*,\s*ScreenLevels\.Edit\s*\)",
-                RegexOptions.Singleline));
-        Ok("src-create-edit",
-            Regex.IsMatch(roles, @"CreateRoleAsync[\s\S]*?EnsureSuperAdmin\(\s*who\s*,\s*ScreenLevels\.Edit\s*\)",
-                RegexOptions.Singleline));
-        Ok("src-rename-edit",
-            Regex.IsMatch(roles, @"RenameRoleAsync[\s\S]*?EnsureSuperAdmin\(\s*who\s*,\s*ScreenLevels\.Edit\s*\)",
-                RegexOptions.Singleline));
-        Ok("src-set-active-delete",
-            Regex.IsMatch(roles, @"SetRoleActiveAsync[\s\S]*?EnsureSuperAdmin\(\s*who\s*,\s*ScreenLevels\.Delete\s*\)",
-                RegexOptions.Singleline));
-        Ok("src-release-check-view",
-            Regex.IsMatch(roles, @"ReleaseCheckAsync[\s\S]*?EnsureSuperAdmin\(\s*who\s*,\s*ScreenLevels\.View\s*\)",
-                RegexOptions.Singleline));
+        // Source pin (second layer): EnsureSuperAdmin need within ~300 chars of the method name
+        // (bounded so Put cannot falsely match Create's Edit).
+        bool SrcNeed(string method, string need) =>
+            Regex.IsMatch(roles,
+                method + @"[\s\S]{0,300}?EnsureSuperAdmin\(\s*who\s*,\s*ScreenLevels\." + need + @"\s*\)",
+                RegexOptions.Singleline);
+
+        Ok("src-list-roles-view", SrcNeed("ListRolesAsync", "View"));
+        Ok("src-get-perms-view", SrcNeed("GetRolePermissionsAsync", "View"));
+        Ok("src-put-perms-edit", SrcNeed("PutRolePermissionsAsync", "Edit"));
+        Ok("src-create-edit", SrcNeed("CreateRoleAsync", "Edit"));
+        Ok("src-rename-edit", SrcNeed("RenameRoleAsync", "Edit"));
+        Ok("src-set-active-delete", SrcNeed("SetRoleActiveAsync", "Delete"));
+        Ok("src-release-check-view", SrcNeed("ReleaseCheckAsync", "View"));
 
         var dbName = Environment.GetEnvironmentVariable("AUTH_CHECKS_DB") ?? "";
         if (!Regex.IsMatch(dbName, "^ff_kit_[a-z0-9_]{1,45}$"))
