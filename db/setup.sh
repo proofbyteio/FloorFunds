@@ -197,6 +197,7 @@ upsert_role "$ISSUER_ROLE" "$ISSUER_PASSWORD"
 owner_psql() { # as the owner over TCP; the password goes in the child's env, never argv
   PGPASSWORD="$PASSWORD" psql -X -q -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" -U "$ROLE" -d "$DB" "$@"
 }
+
 # DEC-504 / SA option 2: before owner migrate, superuser reclaims role writers so the
 # owner can CREATE OR REPLACE them. Definer-owner always re-runs afterwards (even on
 # migrate failure). Migrations run all-or-nothing via psql -1 (single transaction).
@@ -255,11 +256,16 @@ RECLAIM
   set +e
   # Capture stdout+stderr (PG WARNING/NOTICE). Do not use owner_psql: its -q hides WARNINGs.
   # One psql session with concurrent read (avoids pipe deadlock on large migrate output).
+  # Password via PGPASSWORD env only (N2) — never argv. COMMIT result checked (N1).
   # \\echo boundary runs even when ON_ERROR_STOP aborted the TX mid-\\i.
-  python3 - "$HOST" "$PORT" "$ROLE" "$DB" "$PASSWORD" "$atomic_mig" "$migrate_log" "$dec604_rollback_on_skip" <<'PY'
+  PGPASSWORD="$PASSWORD" python3 - "$HOST" "$PORT" "$ROLE" "$DB" "$atomic_mig" "$migrate_log" "$dec604_rollback_on_skip" <<'PY'
 import os, sys, subprocess, threading, time
-host, port, role, db, password, atomic, log_path, roll_skip = sys.argv[1:9]
+host, port, role, db, atomic, log_path, roll_skip = sys.argv[1:8]
 roll_skip = roll_skip == "1"
+password = os.environ.get("PGPASSWORD") or ""
+if not password:
+    open(log_path, "w", encoding="utf-8").write("ERROR: PGPASSWORD missing for migrate\n")
+    sys.exit(3)
 env = os.environ.copy()
 env["PGPASSWORD"] = password
 env["PGOPTIONS"] = "-c client_min_messages=warning"
@@ -277,7 +283,6 @@ def reader() -> None:
         lines.append(line)
         if line.rstrip("\n") == "FF_MIGRATE_BOUNDARY":
             boundary.set()
-    # EOF when psql exits (ON_ERROR_STOP) or after \\q
 
 t = threading.Thread(target=reader, daemon=True)
 t.start()
@@ -301,36 +306,64 @@ else:
     open(log_path, "w", encoding="utf-8").write("".join(lines) + "\nERROR: migrate boundary timeout\n")
     sys.exit(3)
 t.join(timeout=5)
-text = "".join(lines)
 # Match live WARNING lines only — ERROR context can reprint migration source
 # containing the RAISE WARNING 'DEC-517 SKIP …' string without a real SKIP.
 skip = any(
     ("WARNING:" in ln) and ("DEC-517 SKIP" in ln)
     for ln in lines
 )
-err = any(ln.startswith("ERROR:") or "ERROR:" in ln for ln in lines)
+err = any("ERROR:" in ln for ln in lines)
 alive = p.poll() is None
+
+def rollback_quit() -> None:
+    if p.poll() is not None:
+        return
+    try:
+        p.stdin.write("ROLLBACK;\n\\q\n")
+        p.stdin.close()
+    except BrokenPipeError:
+        pass
+
 if roll_skip and skip:
-    # Prefer an explicit ROLLBACK while connected; disconnect also rolls back.
-    if alive:
-        try:
-            p.stdin.write("ROLLBACK;\n\\q\n")
-            p.stdin.close()
-        except BrokenPipeError:
-            pass
+    rollback_quit()
     rc = 4
 elif err:
-    if alive:
-        try:
-            p.stdin.write("ROLLBACK;\n\\q\n")
-            p.stdin.close()
-        except BrokenPipeError:
-            pass
+    rollback_quit()
     rc = 3
 elif alive:
-    p.stdin.write("COMMIT;\n\\q\n")
-    p.stdin.close()
-    rc = 0
+    # N1: check COMMIT outcome (deferred constraints, lost connection).
+    n_before = len(lines)
+    try:
+        p.stdin.write("COMMIT;\n")
+        p.stdin.write("\\echo FF_COMMIT_DONE\n")
+        p.stdin.flush()
+    except BrokenPipeError:
+        lines.append("ERROR: COMMIT write failed — connection lost\n")
+        rc = 4
+    else:
+        deadline2 = time.time() + 120
+        commit_done = False
+        while time.time() < deadline2:
+            if any(ln.rstrip("\n") == "FF_COMMIT_DONE" for ln in lines[n_before:]):
+                commit_done = True
+                break
+            if p.poll() is not None:
+                break
+            time.sleep(0.02)
+        after = lines[n_before:]
+        commit_err = any("ERROR:" in ln for ln in after)
+        if commit_err or not commit_done:
+            rollback_quit()
+            if not any("ERROR:" in ln for ln in after):
+                lines.append("ERROR: COMMIT failed or connection lost before FF_COMMIT_DONE\n")
+            rc = 4
+        else:
+            try:
+                p.stdin.write("\\q\n")
+                p.stdin.close()
+            except BrokenPipeError:
+                pass
+            rc = 0
 else:
     rc = 3
 t.join(timeout=60)
@@ -345,15 +378,30 @@ PY
   set -e
   # Always surface migrate output to the operator.
   cat "$migrate_log" || true
-  if [[ "$MIGRATE_RC" -eq 4 ]]; then
-    echo "DEC-604: refusing setup — migrate output contains DEC-517 SKIP warning (ownership-gated Dec517 piece was skipped; see WARNING lines above)." >&2
+  skip_only=0
+  if [[ "$MIGRATE_RC" -eq 4 ]] && grep -qE 'WARNING:.*DEC-517 SKIP' "$migrate_log" 2>/dev/null; then
+    skip_only=1
   fi
-  rm -f "$atomic_mig" "$migrate_log"
+  if [[ "$MIGRATE_RC" -eq 4 ]]; then
+    if [[ "$skip_only" -eq 1 ]]; then
+      echo "DEC-604: refusing setup — migrate output contains DEC-517 SKIP warning (ownership-gated Dec517 piece was skipped; see WARNING lines above)." >&2
+    else
+      echo "Migrations: COMMIT failed (deferred constraint violation or connection lost); nothing committed." >&2
+    fi
+  fi
   if [[ "$MIGRATE_RC" -eq 0 ]]; then
     echo "Applied migrations: $(owner_psql -tA -c 'SELECT string_agg("MigrationId", '"', '"' ORDER BY "MigrationId") FROM public."__EFMigrationsHistory"')"
   else
-    echo "Migrations failed (rolled back; see the psql error above). Continuing to definer-owner re-run (DEC-504)..." >&2
+    # N5: SKIP-only refusals must not claim a psql error.
+    if [[ "$skip_only" -eq 1 ]]; then
+      echo "Migrations failed (rolled back; DEC-517 SKIP — see WARNING lines above). Continuing to definer-owner re-run (DEC-504)..." >&2
+    elif [[ "$MIGRATE_RC" -eq 4 ]]; then
+      echo "Migrations failed (rolled back; COMMIT did not succeed). Continuing to definer-owner re-run (DEC-504)..." >&2
+    else
+      echo "Migrations failed (rolled back; see the psql error above). Continuing to definer-owner re-run (DEC-504)..." >&2
+    fi
   fi
+  rm -f "$atomic_mig" "$migrate_log"
 fi
 have_history=0
 if owner_psql -tA -c "SELECT to_regclass('public.\"__EFMigrationsHistory\"') IS NOT NULL" 2>/dev/null | grep -q t; then
