@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# --force drops a marked database only when its history contains one of the
-# intermediate REQ-064 ids listed in db/kit/database.sql. A future main id is
-# kept. A database the kit did not create is still refused. TEST-ONLY.
+# DEC-618: older / intermediate / newer history under --force or --force --no-migrate
+# must refuse (DEC-608/615: non-zero rc, DB state unchanged). --force --drop rebuilds.
+# A database the kit did not create is still refused. TEST-ONLY.
 # Port: PGPORT, otherwise 5432 (the same default as db/setup.sh).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -35,14 +35,40 @@ psql_owner() {
 exists() {
   sudo -u postgres psql -X -tA -d postgres -c "SELECT 1 FROM pg_database WHERE datname='$1'" | grep -q 1
 }
+# Fingerprint: history ids + sentinel presence + owner rolpassword md5 (state, not message).
+state_fp() {
+  local db="$1"
+  local hist sent role
+  hist=$(psql_owner "$db" -tA -c "SELECT coalesce(string_agg(\"MigrationId\", ',' ORDER BY 1),'') FROM public.\"__EFMigrationsHistory\"" 2>/dev/null || echo missing)
+  sent=$(psql_owner "$db" -tA -c "SELECT coalesce(string_agg(c, ',' ORDER BY 1),'') FROM (SELECT to_regclass('public.main_sentinel')::text AS c UNION ALL SELECT to_regclass('public.future_sentinel')::text UNION ALL SELECT to_regclass('public.intermediate_sentinel')::text) s" 2>/dev/null || echo missing)
+  role=$(sudo -u postgres psql -X -tA -d postgres -c "SELECT md5(coalesce(rolpassword,'')) FROM pg_authid WHERE rolname='$db'" 2>/dev/null || echo missing)
+  printf 'hist=%s;sent=%s;role=%s' "$hist" "$sent" "$role"
+}
+# Run setup; never abort the suite under set -e (DEC-618: every case must reach the end).
+run_setup() {
+  set +e
+  bash "$HERE/setup.sh" --db "$1" --role "$1" --port "$PORT" "${@:2}" >/tmp/req064-r12-setup.log 2>&1
+  local rc=$?
+  set -e
+  return "$rc"
+}
 drop_if() {
   if exists "$1"; then
+    set +e
     bash "$HERE/setup.sh" --db "$1" --role "$1" --port "$PORT" --force --drop --no-migrate >/dev/null
+    set -e
   fi
 }
 fresh() {
   drop_if "$1"
+  set +e
   bash "$HERE/setup.sh" --db "$1" --role "$1" --port "$PORT" --force --no-migrate >/dev/null
+  local rc=$?
+  set -e
+  if [[ "$rc" -ne 0 ]]; then
+    echo "FAIL fresh-setup :: rc $rc for $1" >&2
+    exit 1
+  fi
 }
 
 cleanup() {
@@ -55,6 +81,7 @@ trap cleanup EXIT
 fail=0
 main_ok=0
 
+# --- older "main" history: --force --no-migrate must refuse; state unchanged ---
 fresh "$KEEP"
 psql_owner "$KEEP" -c "
 CREATE TABLE public.\"__EFMigrationsHistory\" (\"MigrationId\" varchar(150) PRIMARY KEY, \"ProductVersion\" varchar(32) NOT NULL);
@@ -64,30 +91,50 @@ INSERT INTO public.\"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\
   ('20261105080000_S2aPartnerReasonBounds', '10.0.14'),
   ('20261108190000_CatalogMasterData', '10.0.14');
 CREATE TABLE public.main_sentinel (id int);"
-bash "$HERE/setup.sh" --db "$KEEP" --role "$KEEP" --port "$PORT" --force --no-migrate >/dev/null
+before=$(state_fp "$KEEP")
+run_setup "$KEEP" --force --no-migrate
+rc=$?
+after=$(state_fp "$KEEP")
 kept=$(psql_owner "$KEEP" -tA -c "SELECT to_regclass('public.main_sentinel') IS NOT NULL")
-if [[ "$kept" == t ]]; then
+if [[ "$rc" -ne 0 && "$kept" == t && "$before" == "$after" ]]; then
   main_ok=1
 else
-  echo "FAIL force-recreates-an-intermediate-req064-database :: main history was recreated"
+  echo "FAIL force-recreates-an-intermediate-req064-database :: older --force --no-migrate want refuse+unchanged rc=$rc kept=$kept"
   fail=1
 fi
+# Same older DB under --force (with migrate) must also refuse and leave state unchanged.
+before=$(state_fp "$KEEP")
+run_setup "$KEEP" --force
+rc=$?
+after=$(state_fp "$KEEP")
+if [[ "$rc" -eq 0 || "$before" != "$after" ]]; then
+  echo "FAIL older-force-refuses :: rc=$rc state_changed=$([[ "$before" != "$after" ]] && echo 1 || echo 0)"
+  fail=1
+else
+  echo "PASS older-force-refuses"
+fi
 
+# --- future/newer id: --force --no-migrate refuses; future sentinel kept (state unchanged) ---
 psql_owner "$KEEP" -c "
 INSERT INTO public.\"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\")
 VALUES ('20261201000000_FutureMain', '10.0.14');
 CREATE TABLE public.future_sentinel (id int);"
-bash "$HERE/setup.sh" --db "$KEEP" --role "$KEEP" --port "$PORT" --force --no-migrate >/dev/null
+before=$(state_fp "$KEEP")
+run_setup "$KEEP" --force --no-migrate
+rc=$?
+after=$(state_fp "$KEEP")
 future=$(psql_owner "$KEEP" -tA -c "SELECT to_regclass('public.future_sentinel') IS NOT NULL")
-if [[ "$future" == t ]]; then
+if [[ "$rc" -ne 0 && "$future" == t && "$before" == "$after" ]]; then
   echo "PASS future-main-id-is-kept"
 else
-  echo "FAIL future-main-id-is-kept :: future main id was dropped"
+  echo "FAIL future-main-id-is-kept :: rc=$rc future=$future (want refuse + future sentinel kept)"
   fail=1
 fi
 
+# --- each intermediate id: --force --no-migrate refuses (unchanged); --force --drop rebuilds ---
 fresh "$INT"
-missed=""
+missed_refuse=""
+missed_drop=""
 for id in "${IDS[@]}"; do
   psql_owner "$INT" -c "
 DROP TABLE IF EXISTS public.\"__EFMigrationsHistory\";
@@ -95,23 +142,36 @@ CREATE TABLE public.\"__EFMigrationsHistory\" (\"MigrationId\" varchar(150) PRIM
 INSERT INTO public.\"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ('$id', '10.0.14');
 DROP TABLE IF EXISTS public.intermediate_sentinel;
 CREATE TABLE public.intermediate_sentinel (id int);"
-  bash "$HERE/setup.sh" --db "$INT" --role "$INT" --port "$PORT" --force --no-migrate >/dev/null
-  gone=$(psql_owner "$INT" -tA -c "SELECT to_regclass('public.intermediate_sentinel') IS NULL")
-  if [[ "$gone" != t ]]; then
-    missed="$missed $id"
+  before=$(state_fp "$INT")
+  run_setup "$INT" --force --no-migrate
+  rc=$?
+  after=$(state_fp "$INT")
+  still=$(psql_owner "$INT" -tA -c "SELECT to_regclass('public.intermediate_sentinel') IS NOT NULL")
+  if [[ "$rc" -eq 0 || "$still" != t || "$before" != "$after" ]]; then
+    missed_refuse="$missed_refuse $id(rc=$rc)"
   fi
+  # Rebuild route: --force --drop must recreate (sentinel gone).
+  run_setup "$INT" --force --drop
+  drop_rc=$?
+  gone=$(psql_owner "$INT" -tA -c "SELECT to_regclass('public.intermediate_sentinel') IS NULL")
+  if [[ "$drop_rc" -ne 0 || "$gone" != t ]]; then
+    missed_drop="$missed_drop $id(drop_rc=$drop_rc,gone=$gone)"
+  fi
+  # Re-seed kit for the next id iteration (drop left a tip-history DB).
+  # Next loop overwrites history; keep the kit DB.
 done
-if [[ -z "$missed" && "$main_ok" -eq 1 ]]; then
+if [[ -z "$missed_refuse" && -z "$missed_drop" && "$main_ok" -eq 1 ]]; then
   echo "PASS each-intermediate-req064-id-is-recreated"
   echo "PASS force-recreates-an-intermediate-req064-database"
-elif [[ -z "$missed" ]]; then
+elif [[ -z "$missed_refuse" && -z "$missed_drop" ]]; then
   echo "PASS each-intermediate-req064-id-is-recreated"
 else
-  echo "FAIL each-intermediate-req064-id-is-recreated ::$missed"
-  echo "FAIL force-recreates-an-intermediate-req064-database :: intermediate history was migrated in place"
+  echo "FAIL each-intermediate-req064-id-is-recreated :: refuse:$missed_refuse drop:$missed_drop"
+  echo "FAIL force-recreates-an-intermediate-req064-database :: refuse:$missed_refuse drop:$missed_drop"
   fail=1
 fi
 
+# --- non-kit DB still refused ---
 sudo -u postgres env PGOPTIONS='-c client_min_messages=warning' psql -X -q -v ON_ERROR_STOP=1 -d postgres -c "DROP DATABASE IF EXISTS $FOREIGN WITH (FORCE)" >/dev/null
 sudo -u postgres env PGOPTIONS='-c client_min_messages=warning' psql -X -q -v ON_ERROR_STOP=1 -d postgres -c "CREATE DATABASE $FOREIGN OWNER postgres" >/dev/null
 set +e
