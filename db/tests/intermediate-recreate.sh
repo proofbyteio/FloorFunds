@@ -44,13 +44,13 @@ state_fp() {
   role=$(sudo -u postgres psql -X -tA -d postgres -c "SELECT md5(coalesce(rolpassword,'')) FROM pg_authid WHERE rolname='$db'" 2>/dev/null || echo missing)
   printf 'hist=%s;sent=%s;role=%s' "$hist" "$sent" "$role"
 }
-# Run setup; never abort the suite under set -e (DEC-618: every case must reach the end).
+# Run setup into SETUP_RC. Never abort the suite under set -e (DEC-618: every case
+# must reach the end) — callers must not `return` a non-zero from a function into set -e.
 run_setup() {
   set +e
   bash "$HERE/setup.sh" --db "$1" --role "$1" --port "$PORT" "${@:2}" >/tmp/req064-r12-setup.log 2>&1
-  local rc=$?
+  SETUP_RC=$?
   set -e
-  return "$rc"
 }
 drop_if() {
   if exists "$1"; then
@@ -93,22 +93,20 @@ INSERT INTO public.\"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\
 CREATE TABLE public.main_sentinel (id int);"
 before=$(state_fp "$KEEP")
 run_setup "$KEEP" --force --no-migrate
-rc=$?
 after=$(state_fp "$KEEP")
 kept=$(psql_owner "$KEEP" -tA -c "SELECT to_regclass('public.main_sentinel') IS NOT NULL")
-if [[ "$rc" -ne 0 && "$kept" == t && "$before" == "$after" ]]; then
+if [[ "$SETUP_RC" -ne 0 && "$kept" == t && "$before" == "$after" ]]; then
   main_ok=1
 else
-  echo "FAIL force-recreates-an-intermediate-req064-database :: older --force --no-migrate want refuse+unchanged rc=$rc kept=$kept"
+  echo "FAIL force-recreates-an-intermediate-req064-database :: older --force --no-migrate want refuse+unchanged rc=$SETUP_RC kept=$kept"
   fail=1
 fi
 # Same older DB under --force (with migrate) must also refuse and leave state unchanged.
 before=$(state_fp "$KEEP")
 run_setup "$KEEP" --force
-rc=$?
 after=$(state_fp "$KEEP")
-if [[ "$rc" -eq 0 || "$before" != "$after" ]]; then
-  echo "FAIL older-force-refuses :: rc=$rc state_changed=$([[ "$before" != "$after" ]] && echo 1 || echo 0)"
+if [[ "$SETUP_RC" -eq 0 || "$before" != "$after" ]]; then
+  echo "FAIL older-force-refuses :: rc=$SETUP_RC state_changed=$([[ "$before" != "$after" ]] && echo 1 || echo 0)"
   fail=1
 else
   echo "PASS older-force-refuses"
@@ -121,13 +119,12 @@ VALUES ('20261201000000_FutureMain', '10.0.14');
 CREATE TABLE public.future_sentinel (id int);"
 before=$(state_fp "$KEEP")
 run_setup "$KEEP" --force --no-migrate
-rc=$?
 after=$(state_fp "$KEEP")
 future=$(psql_owner "$KEEP" -tA -c "SELECT to_regclass('public.future_sentinel') IS NOT NULL")
-if [[ "$rc" -ne 0 && "$future" == t && "$before" == "$after" ]]; then
+if [[ "$SETUP_RC" -ne 0 && "$future" == t && "$before" == "$after" ]]; then
   echo "PASS future-main-id-is-kept"
 else
-  echo "FAIL future-main-id-is-kept :: rc=$rc future=$future (want refuse + future sentinel kept)"
+  echo "FAIL future-main-id-is-kept :: rc=$SETUP_RC future=$future (want refuse + future sentinel kept)"
   fail=1
 fi
 
@@ -144,15 +141,14 @@ DROP TABLE IF EXISTS public.intermediate_sentinel;
 CREATE TABLE public.intermediate_sentinel (id int);"
   before=$(state_fp "$INT")
   run_setup "$INT" --force --no-migrate
-  rc=$?
   after=$(state_fp "$INT")
   still=$(psql_owner "$INT" -tA -c "SELECT to_regclass('public.intermediate_sentinel') IS NOT NULL")
-  if [[ "$rc" -eq 0 || "$still" != t || "$before" != "$after" ]]; then
-    missed_refuse="$missed_refuse $id(rc=$rc)"
+  if [[ "$SETUP_RC" -eq 0 || "$still" != t || "$before" != "$after" ]]; then
+    missed_refuse="$missed_refuse $id(rc=$SETUP_RC)"
   fi
   # Rebuild route: --force --drop must recreate (sentinel gone).
   run_setup "$INT" --force --drop
-  drop_rc=$?
+  drop_rc=$SETUP_RC
   gone=$(psql_owner "$INT" -tA -c "SELECT to_regclass('public.intermediate_sentinel') IS NULL")
   if [[ "$drop_rc" -ne 0 || "$gone" != t ]]; then
     missed_drop="$missed_drop $id(drop_rc=$drop_rc,gone=$gone)"
