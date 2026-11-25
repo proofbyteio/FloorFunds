@@ -1,6 +1,6 @@
 // DEC-612: pin EnsureSuperAdmin action/need_level mapping for the 7 role-screen call sites.
 // Live: PA blocked call per site → 403 + exactly one level_denied with expected action/need_level.
-// Source pin is a second layer. CreateRole action is "edit" pending owner ruling (easy to change).
+// Source pin is a second layer. CreateRole action is "create" at Edit need (2) per DEC-616.
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
