@@ -30,22 +30,28 @@ IDS=(
 )
 
 psql_owner() {
-  PGPASSWORD="$FF_DB_PASSWORD" PGOPTIONS='-c client_min_messages=warning' psql -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$PORT" -U "$1" -d "$1" "$@"
+  # ${@:2}: do not repeat $1 as a positional dbname (psql warns / mis-parses).
+  PGPASSWORD="$FF_DB_PASSWORD" PGOPTIONS='-c client_min_messages=warning' \
+    psql -X -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$PORT" -U "$1" -d "$1" "${@:2}"
+}
+# Superuser DDL/DML for history + sentinels (after migrate, history is auth_owner-owned).
+psql_su() {
+  sudo -u postgres env PGOPTIONS='-c client_min_messages=warning' \
+    psql -X -q -v ON_ERROR_STOP=1 -p "$PORT" -d "$1" "${@:2}"
 }
 exists() {
-  sudo -u postgres psql -X -tA -d postgres -c "SELECT 1 FROM pg_database WHERE datname='$1'" | grep -q 1
+  sudo -u postgres psql -X -tA -p "$PORT" -d postgres -c "SELECT 1 FROM pg_database WHERE datname='$1'" | grep -q 1
 }
 # Fingerprint: history ids + sentinel presence + owner rolpassword md5 (state, not message).
 state_fp() {
   local db="$1"
   local hist sent role
-  hist=$(psql_owner "$db" -tA -c "SELECT coalesce(string_agg(\"MigrationId\", ',' ORDER BY 1),'') FROM public.\"__EFMigrationsHistory\"" 2>/dev/null || echo missing)
-  sent=$(psql_owner "$db" -tA -c "SELECT coalesce(string_agg(c, ',' ORDER BY 1),'') FROM (SELECT to_regclass('public.main_sentinel')::text AS c UNION ALL SELECT to_regclass('public.future_sentinel')::text UNION ALL SELECT to_regclass('public.intermediate_sentinel')::text) s" 2>/dev/null || echo missing)
-  role=$(sudo -u postgres psql -X -tA -d postgres -c "SELECT md5(coalesce(rolpassword,'')) FROM pg_authid WHERE rolname='$db'" 2>/dev/null || echo missing)
+  hist=$(psql_su "$db" -tA -c "SELECT coalesce(string_agg(\"MigrationId\", ',' ORDER BY 1),'') FROM public.\"__EFMigrationsHistory\"" 2>/dev/null || echo missing)
+  sent=$(psql_su "$db" -tA -c "SELECT coalesce(string_agg(c, ',' ORDER BY 1),'') FROM (SELECT to_regclass('public.main_sentinel')::text AS c UNION ALL SELECT to_regclass('public.future_sentinel')::text UNION ALL SELECT to_regclass('public.intermediate_sentinel')::text) s" 2>/dev/null || echo missing)
+  role=$(sudo -u postgres psql -X -tA -p "$PORT" -d postgres -c "SELECT md5(coalesce(rolpassword,'')) FROM pg_authid WHERE rolname='$db'" 2>/dev/null || echo missing)
   printf 'hist=%s;sent=%s;role=%s' "$hist" "$sent" "$role"
 }
-# Run setup into SETUP_RC. Never abort the suite under set -e (DEC-618: every case
-# must reach the end) — callers must not `return` a non-zero from a function into set -e.
+# Run setup into SETUP_RC. Never abort the suite under set -e (DEC-618).
 run_setup() {
   set +e
   bash "$HERE/setup.sh" --db "$1" --role "$1" --port "$PORT" "${@:2}" >/tmp/req064-r12-setup.log 2>&1
@@ -55,14 +61,14 @@ run_setup() {
 drop_if() {
   if exists "$1"; then
     set +e
-    bash "$HERE/setup.sh" --db "$1" --role "$1" --port "$PORT" --force --drop --no-migrate >/dev/null
+    bash "$HERE/setup.sh" --db "$1" --role "$1" --port "$PORT" --force --drop --no-migrate >/dev/null 2>&1
     set -e
   fi
 }
 fresh() {
   drop_if "$1"
   set +e
-  bash "$HERE/setup.sh" --db "$1" --role "$1" --port "$PORT" --force --no-migrate >/dev/null
+  bash "$HERE/setup.sh" --db "$1" --role "$1" --port "$PORT" --force --no-migrate >/dev/null 2>&1
   local rc=$?
   set -e
   if [[ "$rc" -ne 0 ]]; then
@@ -74,27 +80,30 @@ fresh() {
 cleanup() {
   drop_if "$KEEP" || true
   drop_if "$INT" || true
-  sudo -u postgres env PGOPTIONS='-c client_min_messages=warning' psql -X -q -d postgres -c "DROP DATABASE IF EXISTS $FOREIGN WITH (FORCE)" >/dev/null || true
+  sudo -u postgres env PGOPTIONS='-c client_min_messages=warning' psql -X -q -p "$PORT" -d postgres -c "DROP DATABASE IF EXISTS $FOREIGN WITH (FORCE)" >/dev/null || true
 }
 trap cleanup EXIT
 
 fail=0
 main_ok=0
+SETUP_RC=0
 
 # --- older "main" history: --force --no-migrate must refuse; state unchanged ---
 fresh "$KEEP"
-psql_owner "$KEEP" -c "
+psql_su "$KEEP" -c "
+DROP TABLE IF EXISTS public.\"__EFMigrationsHistory\";
 CREATE TABLE public.\"__EFMigrationsHistory\" (\"MigrationId\" varchar(150) PRIMARY KEY, \"ProductVersion\" varchar(32) NOT NULL);
 INSERT INTO public.\"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES
   ('20261104160000_S2aInitial', '10.0.14'),
   ('20261104170000_S2aLlcColumnUpdate', '10.0.14'),
   ('20261105080000_S2aPartnerReasonBounds', '10.0.14'),
   ('20261108190000_CatalogMasterData', '10.0.14');
+DROP TABLE IF EXISTS public.main_sentinel;
 CREATE TABLE public.main_sentinel (id int);"
 before=$(state_fp "$KEEP")
 run_setup "$KEEP" --force --no-migrate
 after=$(state_fp "$KEEP")
-kept=$(psql_owner "$KEEP" -tA -c "SELECT to_regclass('public.main_sentinel') IS NOT NULL")
+kept=$(psql_su "$KEEP" -tA -c "SELECT to_regclass('public.main_sentinel') IS NOT NULL")
 if [[ "$SETUP_RC" -ne 0 && "$kept" == t && "$before" == "$after" ]]; then
   main_ok=1
 else
@@ -113,14 +122,15 @@ else
 fi
 
 # --- future/newer id: --force --no-migrate refuses; future sentinel kept (state unchanged) ---
-psql_owner "$KEEP" -c "
+psql_su "$KEEP" -c "
 INSERT INTO public.\"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\")
 VALUES ('20261201000000_FutureMain', '10.0.14');
+DROP TABLE IF EXISTS public.future_sentinel;
 CREATE TABLE public.future_sentinel (id int);"
 before=$(state_fp "$KEEP")
 run_setup "$KEEP" --force --no-migrate
 after=$(state_fp "$KEEP")
-future=$(psql_owner "$KEEP" -tA -c "SELECT to_regclass('public.future_sentinel') IS NOT NULL")
+future=$(psql_su "$KEEP" -tA -c "SELECT to_regclass('public.future_sentinel') IS NOT NULL")
 if [[ "$SETUP_RC" -ne 0 && "$future" == t && "$before" == "$after" ]]; then
   echo "PASS future-main-id-is-kept"
 else
@@ -133,7 +143,7 @@ fresh "$INT"
 missed_refuse=""
 missed_drop=""
 for id in "${IDS[@]}"; do
-  psql_owner "$INT" -c "
+  psql_su "$INT" -c "
 DROP TABLE IF EXISTS public.\"__EFMigrationsHistory\";
 CREATE TABLE public.\"__EFMigrationsHistory\" (\"MigrationId\" varchar(150) PRIMARY KEY, \"ProductVersion\" varchar(32) NOT NULL);
 INSERT INTO public.\"__EFMigrationsHistory\" (\"MigrationId\", \"ProductVersion\") VALUES ('$id', '10.0.14');
@@ -142,19 +152,17 @@ CREATE TABLE public.intermediate_sentinel (id int);"
   before=$(state_fp "$INT")
   run_setup "$INT" --force --no-migrate
   after=$(state_fp "$INT")
-  still=$(psql_owner "$INT" -tA -c "SELECT to_regclass('public.intermediate_sentinel') IS NOT NULL")
+  still=$(psql_su "$INT" -tA -c "SELECT to_regclass('public.intermediate_sentinel') IS NOT NULL")
   if [[ "$SETUP_RC" -eq 0 || "$still" != t || "$before" != "$after" ]]; then
     missed_refuse="$missed_refuse $id(rc=$SETUP_RC)"
   fi
   # Rebuild route: --force --drop must recreate (sentinel gone).
   run_setup "$INT" --force --drop
   drop_rc=$SETUP_RC
-  gone=$(psql_owner "$INT" -tA -c "SELECT to_regclass('public.intermediate_sentinel') IS NULL")
+  gone=$(psql_su "$INT" -tA -c "SELECT to_regclass('public.intermediate_sentinel') IS NULL")
   if [[ "$drop_rc" -ne 0 || "$gone" != t ]]; then
     missed_drop="$missed_drop $id(drop_rc=$drop_rc,gone=$gone)"
   fi
-  # Re-seed kit for the next id iteration (drop left a tip-history DB).
-  # Next loop overwrites history; keep the kit DB.
 done
 if [[ -z "$missed_refuse" && -z "$missed_drop" && "$main_ok" -eq 1 ]]; then
   echo "PASS each-intermediate-req064-id-is-recreated"
@@ -168,8 +176,8 @@ else
 fi
 
 # --- non-kit DB still refused ---
-sudo -u postgres env PGOPTIONS='-c client_min_messages=warning' psql -X -q -v ON_ERROR_STOP=1 -d postgres -c "DROP DATABASE IF EXISTS $FOREIGN WITH (FORCE)" >/dev/null
-sudo -u postgres env PGOPTIONS='-c client_min_messages=warning' psql -X -q -v ON_ERROR_STOP=1 -d postgres -c "CREATE DATABASE $FOREIGN OWNER postgres" >/dev/null
+sudo -u postgres env PGOPTIONS='-c client_min_messages=warning' psql -X -q -v ON_ERROR_STOP=1 -p "$PORT" -d postgres -c "DROP DATABASE IF EXISTS $FOREIGN WITH (FORCE)" >/dev/null
+sudo -u postgres env PGOPTIONS='-c client_min_messages=warning' psql -X -q -v ON_ERROR_STOP=1 -p "$PORT" -d postgres -c "CREATE DATABASE $FOREIGN OWNER postgres" >/dev/null
 set +e
 bash "$HERE/setup.sh" --db "$FOREIGN" --role "$FOREIGN" --port "$PORT" --force --no-migrate >/tmp/req064-r12-nokit.log 2>&1
 nokit_rc=$?
