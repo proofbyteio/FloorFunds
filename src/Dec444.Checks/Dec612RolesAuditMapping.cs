@@ -48,7 +48,10 @@ public static class Dec612RolesAuditMapping
         Ok("src-list-roles-view", SrcNeed("ListRolesAsync", "View"));
         Ok("src-get-perms-view", SrcNeed("GetRolePermissionsAsync", "View"));
         Ok("src-put-perms-edit", SrcNeed("PutRolePermissionsAsync", "Edit"));
-        Ok("src-create-edit-need", SrcNeed("CreateRoleAsync", "Edit"));
+        Ok("src-create-edit-need",
+            Regex.IsMatch(roles,
+                @"CreateRoleAsync[\s\S]{0,300}?EnsureSuperAdmin\(\s*who\s*,\s*ScreenLevels\.Edit\b",
+                RegexOptions.Singleline));
         Ok("src-create-action-create",
             Regex.IsMatch(roles,
                 @"CreateRoleAsync[\s\S]{0,300}?EnsureSuperAdmin\(\s*who\s*,\s*ScreenLevels\.Edit\s*,\s*""create""\s*\)",
