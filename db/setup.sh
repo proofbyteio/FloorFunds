@@ -6,12 +6,9 @@
 #      that; nor kit roles with BYPASSRLS/CREATEROLE/CREATEDB/REPLICATION or any role membership outside the kit
 #      (KF1); output without the preflight's end marker is a refusal (KF3). Re-running on the kit's own (marked) objects needs --force (K1, TL 8:32).
 #   1. owner login role + a database it owns (superuser step; created objects are marked 'floorfunds-kit').
-#      --force is the only supported path for an intermediate REQ-064 database. db/kit/database.sql
-#      drops and recreates a marked database whose __EFMigrationsHistory contains one of the
-#      thirteen run 7-10 ids listed there (20261110160000 through 20261110310000, the ids at
-#      9ebb0eb that main 18372896 does not have). A future main id is not on that list and is
-#      left in place. In-place migration is not attempted for a listed id. A history that is
-#      a subset of main's four ids is migrated in place.
+#      DEC-608: before migrate, history must equal this tip's migrations.sql id set (or be empty/fresh).
+#      Older / newer / mixed / stuck-intermediate histories refuse (point to --force --drop or a new --db).
+#      DEC-611: equal tip history is current — re-run reapplies kit pieces, migrate no-ops, rc 0.
 #   2. the S2a app roles <db>_admin_api and <db>_login, plus <db>_issuer (superuser step; spec §8.2).
 #      <db>_issuer is a LOGIN role with no membership. Its password is only for the issuer process.
 #   3. db/migrations.sql applied AS THE OWNER (idempotent script from the EF runner;
@@ -184,7 +181,7 @@ upsert_role() {
 upsert_role "$ROLE" "$PASSWORD"
 
 if [[ "$DROP" -eq 1 ]]; then echo "Dropping database $DB (only this database, only if kit-marked)..."; fi
-echo "Database $DB: create if missing (kit-marked only). --force recreates a database whose history contains a listed intermediate REQ-064 id..."
+echo "Database $DB: create if missing (kit-marked only). DEC-608 refuses unequal history before migrate..."
 run_psql -v drop="$DROP" -f - <"$KIT/database.sql" \
   || { echo "Database $DB: kit SQL step aborted (see the psql error above)." >&2; exit 5; }
 
@@ -197,6 +194,47 @@ upsert_role "$ISSUER_ROLE" "$ISSUER_PASSWORD"
 owner_psql() { # as the owner over TCP; the password goes in the child's env, never argv
   PGPASSWORD="$PASSWORD" psql -X -q -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" -U "$ROLE" -d "$DB" "$@"
 }
+
+# DEC-608: before any migration SQL, refuse when applied history ≠ this tip's id set.
+# Tip ids always come from db/migrations.sql next to this script (not --migrations override).
+# Empty / missing history = fresh → allow. Equal = current (DEC-611) → allow. Else refuse.
+TIP_MIGRATIONS="$HERE/migrations.sql"
+if [[ "$MIGRATE" -eq 1 ]]; then
+  tip_ids_file="$(mktemp "${TMPDIR:-/tmp}/ff-tip-ids-XXXXXX.txt")"
+  hist_ids_file="$(mktemp "${TMPDIR:-/tmp}/ff-hist-ids-XXXXXX.txt")"
+  grep -oE 'MigrationId" = '\''[^'\'']+'\' "$TIP_MIGRATIONS" \
+    | sed "s/MigrationId\" = '\\(.*\\)'/\\1/" | sort -u > "$tip_ids_file"
+  tip_n="$(wc -l < "$tip_ids_file" | tr -d ' ')"
+  : > "$hist_ids_file"
+  hist_n=0
+  if owner_psql -tA -c "SELECT to_regclass('public.\"__EFMigrationsHistory\"') IS NOT NULL" 2>/dev/null | grep -q t; then
+    owner_psql -tA -c 'SELECT "MigrationId" FROM public."__EFMigrationsHistory" ORDER BY 1' 2>/dev/null \
+      | sed '/^$/d' | sort -u > "$hist_ids_file" || true
+    hist_n="$(wc -l < "$hist_ids_file" | tr -d ' ')"
+  fi
+  if [[ "$hist_n" -gt 0 ]]; then
+    missing_n="$(comm -23 "$tip_ids_file" "$hist_ids_file" | wc -l | tr -d ' ')"
+    unknown_n="$(comm -13 "$tip_ids_file" "$hist_ids_file" | wc -l | tr -d ' ')"
+    if [[ "$missing_n" -gt 0 && "$unknown_n" -gt 0 ]]; then
+      rm -f "$tip_ids_file" "$hist_ids_file"
+      echo "This database has a mixed migration history (missing tip ids and unknown newer ids). Upgrading in place is not supported (DEC-608). Rebuild it fresh: setup.sh --db $DB --role $ROLE --force --drop, or use a new --db." >&2
+      exit 5
+    elif [[ "$unknown_n" -gt 0 ]]; then
+      rm -f "$tip_ids_file" "$hist_ids_file"
+      echo "This database was built by a newer version. Upgrading in place is not supported (DEC-608). Rebuild it fresh with this version: setup.sh --db $DB --role $ROLE --force --drop, or a new --db." >&2
+      exit 5
+    elif [[ "$missing_n" -gt 0 ]]; then
+      rm -f "$tip_ids_file" "$hist_ids_file"
+      echo "This database was built by an older version. Upgrading in place is not supported (DEC-608). Rebuild it fresh: setup.sh --db $DB --role $ROLE --force --drop, or use a new --db." >&2
+      exit 5
+    fi
+    # hist_n > 0 and missing=0 unknown=0 → equal tip history (DEC-611 current).
+    echo "DEC-608/611: history equals tip ($tip_n ids); migrate will no-op, kit pieces reapply."
+  else
+    echo "DEC-608: empty/fresh history; migrate allowed (tip has $tip_n ids)."
+  fi
+  rm -f "$tip_ids_file" "$hist_ids_file"
+fi
 
 # DEC-504 / SA option 2: before owner migrate, superuser reclaims role writers so the
 # owner can CREATE OR REPLACE them. Definer-owner always re-runs afterwards (even on
