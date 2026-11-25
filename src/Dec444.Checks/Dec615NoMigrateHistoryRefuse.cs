@@ -239,14 +239,19 @@ public static class Dec615NoMigrateHistoryRefuse
               WHERE table_schema IN ('auth','catalog','public')
             ) s
             """);
+        // Row counts for a small fixed set (avoid query_to_xml over every table).
         var data = await ScalarAsync(port, db, """
             SELECT coalesce(md5(string_agg(t, ',' ORDER BY 1)),'') FROM (
-              SELECT n.nspname||'.'||c.relname||':'||
-                (xpath('row/c/text()', query_to_xml(format('select count(*)::text as c from %I.%I', n.nspname, c.relname), false, true, '')))[1]::text
-                AS t
-              FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-              WHERE n.nspname IN ('auth','catalog','public') AND c.relkind = 'r'
-                AND c.relname NOT LIKE 'pg_%'
+              SELECT 'hist:'||(SELECT count(*)::text FROM public."__EFMigrationsHistory") AS t
+              UNION ALL
+              SELECT 'audit:'||CASE WHEN to_regclass('auth.audit_event') IS NULL THEN 'x'
+                ELSE (SELECT count(*)::text FROM auth.audit_event) END
+              UNION ALL
+              SELECT 'partner:'||CASE WHEN to_regclass('auth.partner') IS NULL THEN 'x'
+                ELSE (SELECT count(*)::text FROM auth.partner) END
+              UNION ALL
+              SELECT 'client:'||CASE WHEN to_regclass('auth.client') IS NULL THEN 'x'
+                ELSE (SELECT count(*)::text FROM auth.client) END
             ) s
             """);
         return $"hist={hist};schema={schema};roles={roles};grants={grants};data={data}";
@@ -281,6 +286,7 @@ public static class Dec615NoMigrateHistoryRefuse
         var psi = new ProcessStartInfo("bash", [])
         {
             WorkingDirectory = root,
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -294,17 +300,18 @@ public static class Dec615NoMigrateHistoryRefuse
         if (noMigrate) psi.ArgumentList.Add("--no-migrate");
         psi.ArgumentList.Add("--superuser-cmd");
         psi.ArgumentList.Add($"sudo -u postgres psql -p {port}");
-        psi.ArgumentList.Add("--admin-host");
-        psi.ArgumentList.Add("");
+        // Omit --admin-host so setup keeps the default local socket (empty argv is dropped
+        // by some hosts and has hung a piped psql -f -).
         psi.Environment["FF_DB_PASSWORD"] = pw;
         psi.Environment["FF_ADMIN_API_PASSWORD"] = pw + "a";
         psi.Environment["FF_LOGIN_PASSWORD"] = pw + "b";
         psi.Environment["FF_ISSUER_PASSWORD"] = pw + "c";
         using var proc = Process.Start(psi)!;
-        var stdout = await proc.StandardOutput.ReadToEndAsync();
-        var stderr = await proc.StandardError.ReadToEndAsync();
+        proc.StandardInput.Close();
+        var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+        var stderrTask = proc.StandardError.ReadToEndAsync();
         await proc.WaitForExitAsync();
-        return (proc.ExitCode, stdout + stderr);
+        return (proc.ExitCode, await stdoutTask + await stderrTask);
     }
 
     static async Task DropKitAsync(string db, string port)

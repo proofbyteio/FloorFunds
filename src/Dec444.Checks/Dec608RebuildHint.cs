@@ -198,6 +198,7 @@ public static class Dec608RebuildHint
         var psi = new ProcessStartInfo("bash", [])
         {
             WorkingDirectory = root,
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -211,17 +212,16 @@ public static class Dec608RebuildHint
         if (noMigrate) psi.ArgumentList.Add("--no-migrate");
         psi.ArgumentList.Add("--superuser-cmd");
         psi.ArgumentList.Add(superuserCmd);
-        psi.ArgumentList.Add("--admin-host");
-        psi.ArgumentList.Add("");
         psi.Environment["FF_DB_PASSWORD"] = pw;
         psi.Environment["FF_ADMIN_API_PASSWORD"] = pw + "a";
         psi.Environment["FF_LOGIN_PASSWORD"] = pw + "b";
         psi.Environment["FF_ISSUER_PASSWORD"] = pw + "c";
         using var proc = Process.Start(psi)!;
-        var stdout = await proc.StandardOutput.ReadToEndAsync();
-        var stderr = await proc.StandardError.ReadToEndAsync();
+        proc.StandardInput.Close();
+        var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+        var stderrTask = proc.StandardError.ReadToEndAsync();
         await proc.WaitForExitAsync();
-        return (proc.ExitCode, stdout + stderr);
+        return (proc.ExitCode, await stdoutTask + await stderrTask);
     }
 
     static async Task DropKitAsync(string db, string port)
