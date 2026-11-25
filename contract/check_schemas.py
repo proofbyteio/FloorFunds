@@ -1,7 +1,9 @@
-import json, sys, uuid
+import json, os, sys, uuid
 from jsonschema import Draft202012Validator as V
 from referencing import Registry, Resource
-d = "/workspace/cachd-ones/code/contract/"
+# DEC-614: read schemas from this repo's contract/ (next to this script), not a hard-coded path.
+d = os.path.dirname(os.path.abspath(__file__)) + "/"
+print("check_schemas contract dir:", d)
 s = {n: json.load(open(d+n)) for n in ["openid-configuration.schema.json","claims.schema.json","audit-events.schema.json","device-attestation.schema.json","standin-ui.schema.json"]}
 for n,x in s.items(): V.check_schema(x); print("schema ok", n)
 fc = V.FORMAT_CHECKER
