@@ -41,11 +41,14 @@ public sealed partial class LoginConfigApi
         }
     }
 
-    /// <summary>DEC-503: non–Super Admin role-grid attempts write level_denied then 403.</summary>
-    async Task EnsureSuperAdmin(Caller who)
+    /// <summary>
+    /// DEC-503 / DEC-612: non–Super Admin role-grid attempts write level_denied with the
+    /// real action/need_level for that call site, then 403.
+    /// </summary>
+    async Task EnsureSuperAdmin(Caller who, int need)
     {
         if (who.IsSuper) return;
-        await WriteLevelDeniedAsync(who, RolesScreen, "view", ScreenLevels.View);
+        await WriteLevelDeniedAsync(who, RolesScreen, ActionForNeed(need), need);
         throw Err(403, "forbidden");
     }
 
@@ -98,7 +101,7 @@ public sealed partial class LoginConfigApi
 
     public Task<IResult> ListRolesAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        await EnsureSuperAdmin(who);
+        await EnsureSuperAdmin(who, ScreenLevels.View);
         if (!who.IsSuper) throw Err(403, "forbidden");
         await using var cmd = new NpgsqlCommand(
             "SELECT role_id, kind, name, active, version, holder_count, held_by_me, fixed FROM auth.list_roles()", c, tx);
@@ -123,7 +126,7 @@ public sealed partial class LoginConfigApi
 
     public Task<IResult> GetRolePermissionsAsync(HttpContext ctx, string roleId) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        await EnsureSuperAdmin(who);
+        await EnsureSuperAdmin(who, ScreenLevels.View);
         if (string.IsNullOrWhiteSpace(roleId) || roleId.Length > 64) throw Err(404, "not_found");
         var screens = new JsonArray();
         try
@@ -168,7 +171,7 @@ public sealed partial class LoginConfigApi
 
     public Task<IResult> PutRolePermissionsAsync(HttpContext ctx, string roleId) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        await EnsureSuperAdmin(who);
+        await EnsureSuperAdmin(who, ScreenLevels.Edit);
         if (!who.IsSuper) throw Err(403, "forbidden");
         if (string.IsNullOrWhiteSpace(roleId) || roleId.Length > 64) throw Err(404, "not_found");
         var read = await ReadBodyAsync(ctx);
@@ -202,7 +205,8 @@ public sealed partial class LoginConfigApi
 
     public Task<IResult> CreateRoleAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        await EnsureSuperAdmin(who);
+        // Partner/client create uses ScreenLevels.Edit → ActionForNeed → "edit" / 2.
+        await EnsureSuperAdmin(who, ScreenLevels.Edit);
         var read = await ReadBodyAsync(ctx);
         if (read.TooLarge) throw Err(413, "body_too_large");
         if (read.Bytes is null) throw Err(422, "invalid_json");
@@ -230,7 +234,7 @@ public sealed partial class LoginConfigApi
 
     public Task<IResult> RenameRoleAsync(HttpContext ctx, string roleId) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        await EnsureSuperAdmin(who);
+        await EnsureSuperAdmin(who, ScreenLevels.Edit);
         if (string.IsNullOrWhiteSpace(roleId) || roleId.Length > 64) throw Err(404, "not_found");
         var read = await ReadBodyAsync(ctx);
         if (read.TooLarge) throw Err(413, "body_too_large");
@@ -263,7 +267,8 @@ public sealed partial class LoginConfigApi
 
     public Task<IResult> SetRoleActiveAsync(HttpContext ctx, string roleId) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        await EnsureSuperAdmin(who);
+        // Partner/client activate and deactivate both use Delete (EnsureLevelAndLocationsDelete).
+        await EnsureSuperAdmin(who, ScreenLevels.Delete);
         if (string.IsNullOrWhiteSpace(roleId) || roleId.Length > 64) throw Err(404, "not_found");
         var read = await ReadBodyAsync(ctx);
         if (read.TooLarge) throw Err(413, "body_too_large");
@@ -295,7 +300,8 @@ public sealed partial class LoginConfigApi
 
     public Task<IResult> ReleaseCheckAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        await EnsureSuperAdmin(who);
+        // Read-only findings SELECT → view / 1.
+        await EnsureSuperAdmin(who, ScreenLevels.View);
         if (!who.IsSuper) throw Err(403, "forbidden");
         try
         {
