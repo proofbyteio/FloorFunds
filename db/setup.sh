@@ -6,8 +6,8 @@
 #      that; nor kit roles with BYPASSRLS/CREATEROLE/CREATEDB/REPLICATION or any role membership outside the kit
 #      (KF1); output without the preflight's end marker is a refusal (KF3). Re-running on the kit's own (marked) objects needs --force (K1, TL 8:32).
 #   1. owner login role + a database it owns (superuser step; created objects are marked 'floorfunds-kit').
-#      DEC-608: before migrate, history must equal this tip's migrations.sql id set (or be empty/fresh).
-#      Older / newer / mixed / stuck-intermediate histories refuse (point to --force --drop or a new --db).
+#      DEC-608/615: before any role/DB change (even with --no-migrate), history must equal this tip's
+#      migrations.sql id set (or be empty/fresh). Older / newer / mixed refuse (point to --force --drop).
 #      DEC-611: equal tip history is current — re-run reapplies kit pieces, migrate no-ops, rc 0.
 #   2. the S2a app roles <db>_admin_api and <db>_login, plus <db>_issuer (superuser step; spec §8.2).
 #      <db>_issuer is a LOGIN role with no membership. Its password is only for the issuer process.
@@ -171,6 +171,87 @@ if grep -q '^EXISTS ' <<<"$PRE" && [[ "$FORCE" -eq 0 ]]; then
   echo "Refused: re-run with --force to update the kit's own objects (add --drop to recreate the DB). Nothing was changed." >&2; exit 5
 fi
 
+# DEC-608 rebuild hint: full command shape, no secrets (F6).
+dec608_rebuild_cmd() {
+  printf 'db/setup.sh --host %s --port %s --superuser-cmd %s --db %s --role %s --force --drop' \
+    "$HOST" "$PORT" "'$SUPERUSER_CMD'" "$DB" "$ROLE"
+}
+
+# DEC-608 / F4 / DEC-615: before ANY role password reset, role change, or DB step, compare
+# history to this tip's migrations.sql id set (not --migrations override). Runs even with
+# --no-migrate (with or without --force). Superuser read only — nothing is changed on refuse.
+# Empty/missing history = fresh → allow. Equal = current (DEC-611) → allow.
+# Unreadable history → refuse (F3 part 1), never treat as fresh. Skipped only when --drop
+# will rebuild (--force --drop is the rebuild route).
+TIP_MIGRATIONS="$HERE/migrations.sql"
+if [[ "$DROP" -eq 0 ]]; then
+  tip_ids_file="$(mktemp "${TMPDIR:-/tmp}/ff-tip-ids-XXXXXX.txt")"
+  hist_ids_file="$(mktemp "${TMPDIR:-/tmp}/ff-hist-ids-XXXXXX.txt")"
+  hist_err_file="$(mktemp "${TMPDIR:-/tmp}/ff-hist-err-XXXXXX.txt")"
+  grep -oE 'MigrationId" = '\''[^'\'']+'\' "$TIP_MIGRATIONS" \
+    | sed "s/MigrationId\" = '\\(.*\\)'/\\1/" | sort -u > "$tip_ids_file"
+  tip_n="$(wc -l < "$tip_ids_file" | tr -d ' ')"
+  : > "$hist_ids_file"
+  hist_n=0
+  db_exists=0
+  if run_psql -tA -c "SELECT 1 FROM pg_database WHERE datname = '$DB'" 2>/dev/null | grep -q 1; then
+    db_exists=1
+  fi
+  if [[ "$db_exists" -eq 1 ]]; then
+    set +e
+    have_hist="$(run_psql -d "$DB" -tA -c "SELECT to_regclass('public.\"__EFMigrationsHistory\"') IS NOT NULL" 2>"$hist_err_file")"
+    have_rc=$?
+    set -e
+    if [[ "$have_rc" -ne 0 ]]; then
+      rm -f "$tip_ids_file" "$hist_ids_file" "$hist_err_file"
+      echo "This database's migration history could not be read (DEC-608). Refusing rather than treating it as fresh. Nothing was changed. Rebuild: $(dec608_rebuild_cmd)" >&2
+      exit 5
+    fi
+    if [[ "$(tr -d '[:space:]' <<<"$have_hist")" == "t" ]]; then
+      set +e
+      run_psql -d "$DB" -tA -c 'SELECT "MigrationId" FROM public."__EFMigrationsHistory" ORDER BY 1' \
+        >"$hist_ids_file" 2>"$hist_err_file"
+      hist_rc=$?
+      set -e
+      if [[ "$hist_rc" -ne 0 ]]; then
+        rm -f "$tip_ids_file" "$hist_ids_file" "$hist_err_file"
+        echo "This database's migration history could not be read (DEC-608). Refusing rather than treating it as fresh. Nothing was changed. Rebuild: $(dec608_rebuild_cmd)" >&2
+        exit 5
+      fi
+      # Unexpected non-id output → refuse (do not treat as fresh).
+      if grep -qvE '^[A-Za-z0-9_]+$' "$hist_ids_file" 2>/dev/null; then
+        rm -f "$tip_ids_file" "$hist_ids_file" "$hist_err_file"
+        echo "This database's migration history could not be read (unexpected output) (DEC-608). Refusing rather than treating it as fresh. Nothing was changed. Rebuild: $(dec608_rebuild_cmd)" >&2
+        exit 5
+      fi
+      sed -i '/^$/d' "$hist_ids_file"
+      sort -u -o "$hist_ids_file" "$hist_ids_file"
+      hist_n="$(wc -l < "$hist_ids_file" | tr -d ' ')"
+    fi
+  fi
+  if [[ "$hist_n" -gt 0 ]]; then
+    missing_n="$(comm -23 "$tip_ids_file" "$hist_ids_file" | wc -l | tr -d ' ')"
+    unknown_n="$(comm -13 "$tip_ids_file" "$hist_ids_file" | wc -l | tr -d ' ')"
+    if [[ "$missing_n" -gt 0 && "$unknown_n" -gt 0 ]]; then
+      rm -f "$tip_ids_file" "$hist_ids_file" "$hist_err_file"
+      echo "This database has a mixed migration history (missing tip ids and unknown newer ids). In-place upgrade or downgrade is not supported (DEC-608). Nothing was changed. Rebuild: $(dec608_rebuild_cmd)" >&2
+      exit 5
+    elif [[ "$unknown_n" -gt 0 ]]; then
+      rm -f "$tip_ids_file" "$hist_ids_file" "$hist_err_file"
+      echo "This database was built by a newer version. In-place downgrade is not supported (DEC-608). Nothing was changed. Rebuild: $(dec608_rebuild_cmd)" >&2
+      exit 5
+    elif [[ "$missing_n" -gt 0 ]]; then
+      rm -f "$tip_ids_file" "$hist_ids_file" "$hist_err_file"
+      echo "This database was built by an older version. Upgrading in place is not supported (DEC-608). Nothing was changed. Rebuild: $(dec608_rebuild_cmd)" >&2
+      exit 5
+    fi
+    echo "DEC-608/611: history equals tip ($tip_n ids); kit pieces may reapply."
+  else
+    echo "DEC-608: empty/fresh history; setup allowed (tip has $tip_n ids)."
+  fi
+  rm -f "$tip_ids_file" "$hist_ids_file" "$hist_err_file"
+fi
+
 # upsert_role ROLE PASSWORD: plain login role (no superuser, no BYPASSRLS, no CREATEDB/CREATEROLE/REPLICATION);
 # creates + marks it, or updates it only if it carries the kit marker (db/kit/role.sql).
 upsert_role() {
@@ -181,7 +262,7 @@ upsert_role() {
 upsert_role "$ROLE" "$PASSWORD"
 
 if [[ "$DROP" -eq 1 ]]; then echo "Dropping database $DB (only this database, only if kit-marked)..."; fi
-echo "Database $DB: create if missing (kit-marked only). DEC-608 refuses unequal history before migrate..."
+echo "Database $DB: create if missing (kit-marked only)..."
 run_psql -v drop="$DROP" -f - <"$KIT/database.sql" \
   || { echo "Database $DB: kit SQL step aborted (see the psql error above)." >&2; exit 5; }
 
@@ -194,47 +275,6 @@ upsert_role "$ISSUER_ROLE" "$ISSUER_PASSWORD"
 owner_psql() { # as the owner over TCP; the password goes in the child's env, never argv
   PGPASSWORD="$PASSWORD" psql -X -q -v ON_ERROR_STOP=1 -h "$HOST" -p "$PORT" -U "$ROLE" -d "$DB" "$@"
 }
-
-# DEC-608: before any migration SQL, refuse when applied history ≠ this tip's id set.
-# Tip ids always come from db/migrations.sql next to this script (not --migrations override).
-# Empty / missing history = fresh → allow. Equal = current (DEC-611) → allow. Else refuse.
-TIP_MIGRATIONS="$HERE/migrations.sql"
-if [[ "$MIGRATE" -eq 1 ]]; then
-  tip_ids_file="$(mktemp "${TMPDIR:-/tmp}/ff-tip-ids-XXXXXX.txt")"
-  hist_ids_file="$(mktemp "${TMPDIR:-/tmp}/ff-hist-ids-XXXXXX.txt")"
-  grep -oE 'MigrationId" = '\''[^'\'']+'\' "$TIP_MIGRATIONS" \
-    | sed "s/MigrationId\" = '\\(.*\\)'/\\1/" | sort -u > "$tip_ids_file"
-  tip_n="$(wc -l < "$tip_ids_file" | tr -d ' ')"
-  : > "$hist_ids_file"
-  hist_n=0
-  if owner_psql -tA -c "SELECT to_regclass('public.\"__EFMigrationsHistory\"') IS NOT NULL" 2>/dev/null | grep -q t; then
-    owner_psql -tA -c 'SELECT "MigrationId" FROM public."__EFMigrationsHistory" ORDER BY 1' 2>/dev/null \
-      | sed '/^$/d' | sort -u > "$hist_ids_file" || true
-    hist_n="$(wc -l < "$hist_ids_file" | tr -d ' ')"
-  fi
-  if [[ "$hist_n" -gt 0 ]]; then
-    missing_n="$(comm -23 "$tip_ids_file" "$hist_ids_file" | wc -l | tr -d ' ')"
-    unknown_n="$(comm -13 "$tip_ids_file" "$hist_ids_file" | wc -l | tr -d ' ')"
-    if [[ "$missing_n" -gt 0 && "$unknown_n" -gt 0 ]]; then
-      rm -f "$tip_ids_file" "$hist_ids_file"
-      echo "This database has a mixed migration history (missing tip ids and unknown newer ids). Upgrading in place is not supported (DEC-608). Rebuild it fresh: setup.sh --db $DB --role $ROLE --force --drop, or use a new --db." >&2
-      exit 5
-    elif [[ "$unknown_n" -gt 0 ]]; then
-      rm -f "$tip_ids_file" "$hist_ids_file"
-      echo "This database was built by a newer version. Upgrading in place is not supported (DEC-608). Rebuild it fresh with this version: setup.sh --db $DB --role $ROLE --force --drop, or a new --db." >&2
-      exit 5
-    elif [[ "$missing_n" -gt 0 ]]; then
-      rm -f "$tip_ids_file" "$hist_ids_file"
-      echo "This database was built by an older version. Upgrading in place is not supported (DEC-608). Rebuild it fresh: setup.sh --db $DB --role $ROLE --force --drop, or use a new --db." >&2
-      exit 5
-    fi
-    # hist_n > 0 and missing=0 unknown=0 → equal tip history (DEC-611 current).
-    echo "DEC-608/611: history equals tip ($tip_n ids); migrate will no-op, kit pieces reapply."
-  else
-    echo "DEC-608: empty/fresh history; migrate allowed (tip has $tip_n ids)."
-  fi
-  rm -f "$tip_ids_file" "$hist_ids_file"
-fi
 
 # DEC-504 / SA option 2: before owner migrate, superuser reclaims role writers so the
 # owner can CREATE OR REPLACE them. Definer-owner always re-runs afterwards (even on
