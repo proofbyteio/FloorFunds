@@ -51,7 +51,7 @@ public static class Dec608RebuildHint
         await DeleteNewestIdsAsync(db, port, 2);
         var refused = await RunSetup(root, setupPath, db, host, port, pw,
             force: true, noMigrate: true, dropFirst: false,
-            superuserCmd: $"sudo -u postgres psql -p {port} # {Sentinel}");
+            superuserCmd: SentinelSuperuserCmd(port));
         Ok("f4-hint-refuse-nonzero", refused.Rc != 0, $"rc={refused.Rc}");
         Ok("f4-hint-has-placeholder-in-log",
             refused.Log.Contains(Placeholder, StringComparison.Ordinal),
@@ -82,12 +82,12 @@ public static class Dec608RebuildHint
             var dbMut = "ff_kit_f4mut";
             var m1 = await RunSetup(root, tmpSetup, dbMut, host, port, pw,
                 force: true, noMigrate: false, dropFirst: true,
-                superuserCmd: $"sudo -u postgres psql -p {port} # {Sentinel}");
+                superuserCmd: SentinelSuperuserCmd(port));
             Ok("f4-mutant-fresh-rc0", m1.Rc == 0, $"rc={m1.Rc}");
             await DeleteNewestIdsAsync(dbMut, port, 2);
             var m2 = await RunSetup(root, tmpSetup, dbMut, host, port, pw,
                 force: true, noMigrate: true, dropFirst: false,
-                superuserCmd: $"sudo -u postgres psql -p {port} # {Sentinel}");
+                superuserCmd: SentinelSuperuserCmd(port));
             Ok("f4-mutant-leaks-sentinel",
                 m2.Rc != 0 && m2.Log.Contains(Sentinel, StringComparison.Ordinal),
                 $"rc={m2.Rc}; mutant must print real --superuser-cmd so product check is meaningful");
@@ -118,6 +118,10 @@ public static class Dec608RebuildHint
         var (_, fail) = await RunCoreAsync();
         return fail == 0 ? 0 : 1;
     }
+
+    // Synthetic marker inside --superuser-cmd (never a real secret). Uses -v so psql stays valid.
+    static string SentinelSuperuserCmd(string port)
+        => $"sudo -u postgres psql -p {port} -v ff_f55_sentinel={Sentinel}";
 
     static bool HintEchoesSuperuserCmd(string setup)
     {
