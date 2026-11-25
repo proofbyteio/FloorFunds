@@ -1,7 +1,8 @@
-// DEC-615: DEC-608 history refusal must run even with --no-migrate (before any change).
-// Live: older-history DB + --force --no-migrate → nonzero. Mutant that gates the check on
-// MIGRATE=1 makes that path look like success → this check fails.
+// DEC-615 / fix5.5 F3: DEC-608 history refusal runs even with --no-migrate (before any change).
+// Mutants run against a /tmp copy of db/ only — never rewrite the real db/setup.sh.
+// Covers older (ecd546e-like / db856a8-like), newer, and mixed; asserts DB state unchanged.
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
 namespace Dec444.Checks;
@@ -22,7 +23,6 @@ public static class Dec615NoMigrateHistoryRefuse
         var setupPath = Path.Combine(root, "db", "setup.sh");
         var setup = await File.ReadAllTextAsync(setupPath);
 
-        // Product must not gate the DEC-608 history block on MIGRATE=1 only.
         Ok("setup-dec608-runs-when-drop-eq-0",
             setup.Contains("DEC-608 / F4 / DEC-615", StringComparison.Ordinal)
             || setup.Contains("DEC-615", StringComparison.Ordinal));
@@ -39,71 +39,161 @@ public static class Dec615NoMigrateHistoryRefuse
             return 2;
         }
 
-        var pw = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
-        var db = "ff_kit_d615_old";
+        var pw = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
 
-        // Fresh tip install, then delete tip ids to simulate older history.
-        var first = await RunSetup(root, db, host, port, pw, force: true, noMigrate: false, dropFirst: true);
-        Ok("d615-fresh-rc0", first.Rc == 0, $"rc={first.Rc} tail={Tail(first.Log, 200)}");
-        await DeleteNewestIdsAsync(db, port, 3);
+        await CoverUnequalAsync(Ok, root, host, port, pw, "ff_kit_d615_e49", deleteNewest: 3, "older", "ecd546e-like");
+        await CoverUnequalAsync(Ok, root, host, port, pw, "ff_kit_d615_e51", deleteNewest: 1, "older", "db856a8-like");
+        await CoverNewerAsync(Ok, root, host, port, pw, "ff_kit_d615_new");
+        await CoverMixedAsync(Ok, root, host, port, pw, "ff_kit_d615_mix");
 
-        var refused = await RunSetup(root, db, host, port, pw, force: true, noMigrate: true, dropFirst: false);
-        Ok("d615-force-no-migrate-older-nonzero",
-            refused.Rc != 0,
-            $"rc={refused.Rc} (want non-zero)");
-        Ok("d615-force-no-migrate-mentions-dec608",
-            refused.Log.Contains("DEC-608", StringComparison.Ordinal)
-            && refused.Log.Contains("older", StringComparison.OrdinalIgnoreCase),
-            Tail(refused.Log, 400));
-        Ok("d615-force-no-migrate-nothing-changed-message",
-            refused.Log.Contains("Nothing was changed", StringComparison.Ordinal),
-            Tail(refused.Log, 200));
+        // Current tip history + --force --no-migrate → rc 0
+        var dbCur = "ff_kit_d615_cur";
+        var cur1 = await RunSetup(root, dbCur, host, port, pw, force: true, noMigrate: false, dropFirst: true);
+        Ok("d615-current-fresh-rc0", cur1.Rc == 0, $"rc={cur1.Rc}");
+        var cur2 = await RunSetup(root, dbCur, host, port, pw, force: true, noMigrate: true, dropFirst: false);
+        Ok("d615-current-force-no-migrate-rc0",
+            cur2.Rc == 0 && cur2.Log.Contains("equals tip", StringComparison.Ordinal),
+            $"rc={cur2.Rc} tail={Tail(cur2.Log, 200)}");
 
-        // Mutant: restore MIGRATE=1 gate → --force --no-migrate on older must look like success.
-        var orig = await File.ReadAllTextAsync(setupPath);
+        // --- Mutant on /tmp copy of db/ only (never touch real setup.sh) ---
+        var tmpDb = await CopyDbFolderAsync(root);
         try
         {
+            var tmpSetup = Path.Combine(tmpDb, "setup.sh");
+            var origTmp = await File.ReadAllTextAsync(tmpSetup);
             const string needle = "if [[ \"$DROP\" -eq 0 ]]; then";
             const string mutantGate = "if [[ \"$MIGRATE\" -eq 1 && \"$DROP\" -eq 0 ]]; then";
-            Ok("d615-mutant-gate-present", orig.Contains(needle, StringComparison.Ordinal));
-            var mutant = orig.Replace(needle, mutantGate, StringComparison.Ordinal);
-            Ok("d615-mutant-applied", mutant != orig && mutant.Contains(mutantGate, StringComparison.Ordinal));
-            await File.WriteAllTextAsync(setupPath, mutant);
+            Ok("d615-mutant-gate-present-in-tmp", origTmp.Contains(needle, StringComparison.Ordinal));
+            var mutant = origTmp.Replace(needle, mutantGate, StringComparison.Ordinal);
+            Ok("d615-mutant-applied-in-tmp",
+                mutant != origTmp && mutant.Contains(mutantGate, StringComparison.Ordinal));
+            await File.WriteAllTextAsync(tmpSetup, mutant);
 
             var dbMut = "ff_kit_d615_mut";
-            var m1 = await RunSetup(root, dbMut, host, port, pw, force: true, noMigrate: false, dropFirst: true);
+            var m1 = await RunSetupScript(tmpSetup, root, dbMut, host, port, pw, force: true, noMigrate: false, dropFirst: true);
             Ok("d615-mutant-fresh-rc0", m1.Rc == 0, $"rc={m1.Rc}");
             await DeleteNewestIdsAsync(dbMut, port, 3);
-            var m2 = await RunSetup(root, dbMut, host, port, pw, force: true, noMigrate: true, dropFirst: false);
-            // Mutant escapes refuse (rc 0). A product with this mutant fails the
-            // d615-force-no-migrate-older-nonzero assertion above — that is the catch.
+            var m2 = await RunSetupScript(tmpSetup, root, dbMut, host, port, pw, force: true, noMigrate: true, dropFirst: false);
             Ok("d615-mutant-escapes-no-migrate-refuse",
                 m2.Rc == 0,
-                $"rc={m2.Rc} (mutant must skip DEC-608 under --no-migrate; product path would FAIL)");
+                $"rc={m2.Rc} (tmp mutant must skip DEC-608 under --no-migrate)");
+
+            var real = await File.ReadAllTextAsync(setupPath);
+            Ok("d615-real-setup-untouched",
+                real.Contains(needle, StringComparison.Ordinal)
+                && !real.Contains(mutantGate, StringComparison.Ordinal));
+            var again = await RunSetup(root, "ff_kit_d615_e49", host, port, pw, force: true, noMigrate: true, dropFirst: false);
+            Ok("d615-real-still-refuses-after-tmp-mutant",
+                again.Rc != 0 && again.Log.Contains("DEC-608", StringComparison.Ordinal),
+                $"rc={again.Rc}");
         }
         finally
         {
-            await File.WriteAllTextAsync(setupPath, orig);
+            try { Directory.Delete(tmpDb, recursive: true); } catch { /* best-effort */ }
         }
-
-        // After restore, refuse still works.
-        var again = await RunSetup(root, db, host, port, pw, force: true, noMigrate: true, dropFirst: false);
-        Ok("d615-restored-still-refuses",
-            again.Rc != 0 && again.Log.Contains("DEC-608", StringComparison.Ordinal),
-            $"rc={again.Rc}");
 
         Console.WriteLine($"dec615: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;
     }
 
+    static async Task CoverUnequalAsync(
+        Action<string, bool, string?> Ok, string root, string host, string port, string pw,
+        string db, int deleteNewest, string expectWord, string label)
+    {
+        var first = await RunSetup(root, db, host, port, pw, force: true, noMigrate: false, dropFirst: true);
+        Ok($"d615-{label}-fresh-rc0", first.Rc == 0, $"rc={first.Rc}");
+        await DeleteNewestIdsAsync(db, port, deleteNewest);
+        var refusePw = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+        var before = await FingerprintAsync(db, port);
+        var refused = await RunSetup(root, db, host, port, refusePw, force: true, noMigrate: true, dropFirst: false);
+        var after = await FingerprintAsync(db, port);
+        Ok($"d615-{label}-force-no-migrate-nonzero",
+            refused.Rc != 0, $"rc={refused.Rc}");
+        Ok($"d615-{label}-mentions-{expectWord}",
+            refused.Log.Contains("DEC-608", StringComparison.Ordinal)
+            && refused.Log.Contains(expectWord, StringComparison.OrdinalIgnoreCase),
+            Tail(refused.Log, 300));
+        Ok($"d615-{label}-state-unchanged",
+            before == after,
+            before == after ? null : $"before={before} after={after}");
+    }
+
+    static async Task CoverNewerAsync(
+        Action<string, bool, string?> Ok, string root, string host, string port, string pw, string db)
+    {
+        var first = await RunSetup(root, db, host, port, pw, force: true, noMigrate: false, dropFirst: true);
+        Ok("d615-newer-fresh-rc0", first.Rc == 0, $"rc={first.Rc}");
+        await ExecPsql(port, db, """
+            INSERT INTO public."__EFMigrationsHistory" ("MigrationId","ProductVersion")
+            VALUES ('20990101000000_FutureFake','9.0.0');
+            """);
+        var refusePw = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+        var before = await FingerprintAsync(db, port);
+        var refused = await RunSetup(root, db, host, port, refusePw, force: true, noMigrate: true, dropFirst: false);
+        var after = await FingerprintAsync(db, port);
+        Ok("d615-newer-force-no-migrate-nonzero", refused.Rc != 0, $"rc={refused.Rc}");
+        Ok("d615-newer-message-downgrade",
+            refused.Log.Contains("newer version", StringComparison.OrdinalIgnoreCase)
+            && refused.Log.Contains("downgrade", StringComparison.OrdinalIgnoreCase)
+            && !refused.Log.Contains("Upgrading in place", StringComparison.Ordinal)
+            && !Regex.IsMatch(refused.Log, @"\bolder\b", RegexOptions.IgnoreCase),
+            Tail(refused.Log, 300));
+        Ok("d615-newer-state-unchanged", before == after,
+            before == after ? null : $"before={before} after={after}");
+    }
+
+    static async Task CoverMixedAsync(
+        Action<string, bool, string?> Ok, string root, string host, string port, string pw, string db)
+    {
+        var first = await RunSetup(root, db, host, port, pw, force: true, noMigrate: false, dropFirst: true);
+        Ok("d615-mixed-fresh-rc0", first.Rc == 0, $"rc={first.Rc}");
+        await DeleteNewestIdsAsync(db, port, 1);
+        await ExecPsql(port, db, """
+            INSERT INTO public."__EFMigrationsHistory" ("MigrationId","ProductVersion")
+            VALUES ('20990101000000_FutureFake','9.0.0');
+            """);
+        var refusePw = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+        var before = await FingerprintAsync(db, port);
+        var refused = await RunSetup(root, db, host, port, refusePw, force: true, noMigrate: true, dropFirst: false);
+        var after = await FingerprintAsync(db, port);
+        Ok("d615-mixed-force-no-migrate-nonzero", refused.Rc != 0, $"rc={refused.Rc}");
+        Ok("d615-mixed-mentions-mixed",
+            refused.Log.Contains("mixed", StringComparison.OrdinalIgnoreCase)
+            && refused.Log.Contains("DEC-608", StringComparison.Ordinal),
+            Tail(refused.Log, 300));
+        Ok("d615-mixed-state-unchanged", before == after,
+            before == after ? null : $"before={before} after={after}");
+    }
+
+    static async Task<string> CopyDbFolderAsync(string root)
+    {
+        var src = Path.Combine(root, "db");
+        var dest = Path.Combine(Path.GetTempPath(), $"ff-d615-db-{Guid.NewGuid():N}");
+        CopyDir(src, dest);
+        return dest;
+    }
+
+    static void CopyDir(string src, string dest)
+    {
+        Directory.CreateDirectory(dest);
+        foreach (var file in Directory.GetFiles(src))
+            File.Copy(file, Path.Combine(dest, Path.GetFileName(file)), overwrite: true);
+        foreach (var dir in Directory.GetDirectories(src))
+            CopyDir(dir, Path.Combine(dest, Path.GetFileName(dir)));
+    }
+
     static async Task DeleteNewestIdsAsync(string db, string port, int n)
     {
-        var sql = $"""
+        await ExecPsql(port, db, $"""
             DELETE FROM public."__EFMigrationsHistory"
              WHERE "MigrationId" IN (
                SELECT "MigrationId" FROM public."__EFMigrationsHistory"
                ORDER BY "MigrationId" DESC LIMIT {n});
-            """;
+            """);
+    }
+
+    static async Task ExecPsql(string port, string db, string sql)
+    {
         var psi = new ProcessStartInfo("sudo",
             ["-u", "postgres", "psql", "-p", port, "-d", db, "-v", "ON_ERROR_STOP=1", "-c", sql])
         {
@@ -112,13 +202,73 @@ public static class Dec615NoMigrateHistoryRefuse
             UseShellExecute = false,
         };
         using var proc = Process.Start(psi)!;
+        var stderr = await proc.StandardError.ReadToEndAsync();
         await proc.WaitForExitAsync();
         if (proc.ExitCode != 0)
-            throw new InvalidOperationException("failed to delete history rows for DEC-615 older sim");
+            throw new InvalidOperationException($"psql failed rc={proc.ExitCode}: {stderr}");
     }
 
-    static async Task<(int Rc, string Log)> RunSetup(
+    static async Task<string> FingerprintAsync(string db, string port)
+    {
+        var hist = await ScalarAsync(port, db,
+            @"SELECT count(*)::text || ':' || coalesce(md5(string_agg(""MigrationId"", ',' ORDER BY 1)),'') FROM public.""__EFMigrationsHistory""");
+        var schema = await ScalarAsync(port, db, """
+            SELECT coalesce(md5(string_agg(obj, ',' ORDER BY 1)),'') FROM (
+              SELECT n.nspname||'.'||c.relname||':'||c.relkind::text AS obj
+              FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+              WHERE n.nspname IN ('auth','catalog','public') AND c.relkind IN ('r','v','m','f','p')
+            ) s
+            """);
+        var roles = await ScalarAsync(port, "postgres", $"""
+            SELECT coalesce(md5(string_agg(x, ',' ORDER BY 1)),'') FROM (
+              SELECT rolname||'|'||rolcanlogin::text||'|'||rolsuper::text||'|'||rolbypassrls::text
+                     ||'|'||md5(coalesce(rolpassword,'')) AS x
+              FROM pg_authid
+              WHERE rolname = '{db}' OR rolname LIKE '{db}_%'
+            ) s
+            """);
+        var grants = await ScalarAsync(port, db, """
+            SELECT coalesce(md5(string_agg(g, ',' ORDER BY 1)),'') FROM (
+              SELECT grantor||'|'||grantee||'|'||table_schema||'|'||table_name||'|'||privilege_type AS g
+              FROM information_schema.role_table_grants
+              WHERE table_schema IN ('auth','catalog','public')
+            ) s
+            """);
+        var data = await ScalarAsync(port, db, """
+            SELECT coalesce(md5(string_agg(t, ',' ORDER BY 1)),'') FROM (
+              SELECT n.nspname||'.'||c.relname||':'||
+                (xpath('row/c/text()', query_to_xml(format('select count(*)::text as c from %I.%I', n.nspname, c.relname), false, true, '')))[1]::text
+                AS t
+              FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+              WHERE n.nspname IN ('auth','catalog','public') AND c.relkind = 'r'
+                AND c.relname NOT LIKE 'pg_%'
+            ) s
+            """);
+        return $"hist={hist};schema={schema};roles={roles};grants={grants};data={data}";
+    }
+
+    static async Task<string> ScalarAsync(string port, string db, string sql)
+    {
+        var psi = new ProcessStartInfo("sudo",
+            ["-u", "postgres", "psql", "-p", port, "-d", db, "-tA", "-c", sql])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        using var proc = Process.Start(psi)!;
+        var stdout = await proc.StandardOutput.ReadToEndAsync();
+        await proc.WaitForExitAsync();
+        return stdout.Trim();
+    }
+
+    static Task<(int Rc, string Log)> RunSetup(
         string root, string db, string host, string port, string pw,
+        bool force, bool noMigrate, bool dropFirst)
+        => RunSetupScript(Path.Combine(root, "db", "setup.sh"), root, db, host, port, pw, force, noMigrate, dropFirst);
+
+    static async Task<(int Rc, string Log)> RunSetupScript(
+        string setupScript, string root, string db, string host, string port, string pw,
         bool force, bool noMigrate, bool dropFirst)
     {
         if (dropFirst)
@@ -130,7 +280,7 @@ public static class Dec615NoMigrateHistoryRefuse
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        psi.ArgumentList.Add("db/setup.sh");
+        psi.ArgumentList.Add(setupScript);
         psi.ArgumentList.Add("--db"); psi.ArgumentList.Add(db);
         psi.ArgumentList.Add("--role"); psi.ArgumentList.Add(db);
         psi.ArgumentList.Add("--host"); psi.ArgumentList.Add(host);
