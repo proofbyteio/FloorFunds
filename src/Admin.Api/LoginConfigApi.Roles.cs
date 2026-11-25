@@ -42,13 +42,14 @@ public sealed partial class LoginConfigApi
     }
 
     /// <summary>
-    /// DEC-503 / DEC-612: non–Super Admin role-grid attempts write level_denied with the
-    /// real action/need_level for that call site, then 403.
+    /// DEC-503 / DEC-612 / DEC-616: non–Super Admin role-grid attempts write level_denied with the
+    /// real action/need_level for that call site, then 403. Optional <paramref name="action"/>
+    /// overrides ActionForNeed (Create uses "create" at Edit need — DEC-616).
     /// </summary>
-    async Task EnsureSuperAdmin(Caller who, int need)
+    async Task EnsureSuperAdmin(Caller who, int need, string? action = null)
     {
         if (who.IsSuper) return;
-        await WriteLevelDeniedAsync(who, RolesScreen, ActionForNeed(need), need);
+        await WriteLevelDeniedAsync(who, RolesScreen, action ?? ActionForNeed(need), need);
         throw Err(403, "forbidden");
     }
 
@@ -205,8 +206,8 @@ public sealed partial class LoginConfigApi
 
     public Task<IResult> CreateRoleAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        // Partner/client create uses ScreenLevels.Edit → ActionForNeed → "edit" / 2.
-        await EnsureSuperAdmin(who, ScreenLevels.Edit);
+        // DEC-616: audit action "create" at Edit need (2). Schema enum already allows "create".
+        await EnsureSuperAdmin(who, ScreenLevels.Edit, "create");
         var read = await ReadBodyAsync(ctx);
         if (read.TooLarge) throw Err(413, "body_too_large");
         if (read.Bytes is null) throw Err(422, "invalid_json");

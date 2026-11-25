@@ -20,8 +20,8 @@ public static class Dec612RolesAuditMapping
 {
     const string IssuerName = "https://dec612-map.test.invalid";
 
-    // Owner ruling pending on create vs edit; keep edit. Change only these two constants.
-    const string CreateAction = "edit";
+    // DEC-616: blocked Create audits action "create" at Edit need (2).
+    const string CreateAction = "create";
     const int CreateNeed = 2;
 
     public static async Task<int> RunAsync()
@@ -48,7 +48,11 @@ public static class Dec612RolesAuditMapping
         Ok("src-list-roles-view", SrcNeed("ListRolesAsync", "View"));
         Ok("src-get-perms-view", SrcNeed("GetRolePermissionsAsync", "View"));
         Ok("src-put-perms-edit", SrcNeed("PutRolePermissionsAsync", "Edit"));
-        Ok("src-create-edit", SrcNeed("CreateRoleAsync", "Edit"));
+        Ok("src-create-edit-need", SrcNeed("CreateRoleAsync", "Edit"));
+        Ok("src-create-action-create",
+            Regex.IsMatch(roles,
+                @"CreateRoleAsync[\s\S]{0,300}?EnsureSuperAdmin\(\s*who\s*,\s*ScreenLevels\.Edit\s*,\s*""create""\s*\)",
+                RegexOptions.Singleline));
         Ok("src-rename-edit", SrcNeed("RenameRoleAsync", "Edit"));
         Ok("src-set-active-delete", SrcNeed("SetRoleActiveAsync", "Delete"));
         Ok("src-release-check-view", SrcNeed("ReleaseCheckAsync", "View"));
@@ -76,9 +80,11 @@ public static class Dec612RolesAuditMapping
         var locationId = Guid.Parse("5f0c3e1a-0612-4000-8000-000000000023");
         var saUser = Guid.Parse("5f0c3e1a-0612-4000-8000-0000000000c1");
         var paUser = Guid.Parse("5f0c3e1a-0612-4000-8000-0000000000c2");
+        var caUser = Guid.Parse("5f0c3e1a-0612-4000-8000-0000000000c3");
+        var laUser = Guid.Parse("5f0c3e1a-0612-4000-8000-0000000000c4");
 
         await using var owner = NpgsqlDataSource.Create(ownerCs);
-        await SeedAsync(owner, await OpenTestSeed(owner), saUser, paUser, partnerId, clientId, locationId);
+        await SeedAsync(owner, await OpenTestSeed(owner), saUser, paUser, caUser, laUser, partnerId, clientId, locationId);
 
         using var rsa = RSA.Create(2048);
         var sign = new RsaSecurityKey(rsa) { KeyId = "dec612map" };
@@ -137,6 +143,33 @@ public static class Dec612RolesAuditMapping
                 && (int?)ev?["details"]?["need_level"] == c.Need
                 && (string?)ev?["details"]?["screen"] == "roles",
                 $"got action={(string?)ev?["details"]?["action"]} need={(int?)ev?["details"]?["need_level"]} want {c.Action}/{c.Need}");
+        }
+
+        // DEC-616: blocked Create for PA, CA, LA → action create / need 2, schema-valid.
+        var createActors = new (string Label, Guid User, string AdminType, Guid? Partner)[]
+        {
+            ("pa", paUser, "partner", partnerId),
+            ("ca", caUser, "super", null),
+            ("la", laUser, "super", null),
+        };
+        foreach (var a in createActors)
+        {
+            var cTok = Mint(sign, a.User, a.AdminType, a.Partner);
+            var before = await CountLevelDenied(owner);
+            var res = await Send(http, HttpMethod.Post, "api/roles", cTok,
+                """{"name":"dec616-create-role","reason":"DEC-616 blocked create"}""");
+            Ok($"{a.Label}-create-403", res.Status == 403 && res.Body.Contains("forbidden", StringComparison.Ordinal),
+                $"{res.Status} {res.Body}");
+            Ok($"{a.Label}-create-one-row", await CountLevelDenied(owner) == before + 1);
+            var ev = await LatestLevelDenied(owner, a.User);
+            Ok($"{a.Label}-create-schema",
+                ev is not null && lite.Validate(ev).Count == 0,
+                ev is null ? "missing" : string.Join("; ", lite.Validate(ev)));
+            Ok($"{a.Label}-create-action-create-need-2",
+                (string?)ev?["details"]?["action"] == "create"
+                && (int?)ev?["details"]?["need_level"] == 2
+                && (string?)ev?["details"]?["screen"] == "roles",
+                $"got action={(string?)ev?["details"]?["action"]} need={(int?)ev?["details"]?["need_level"]}");
         }
 
         var saTok = Mint(sign, saUser, "super", null);
@@ -202,7 +235,7 @@ public static class Dec612RolesAuditMapping
 
     static async Task SeedAsync(
         NpgsqlDataSource ownerDs, NpgsqlDataSource seedDs,
-        Guid sa, Guid pa, Guid partnerId, Guid clientId, Guid locationId)
+        Guid sa, Guid pa, Guid ca, Guid la, Guid partnerId, Guid clientId, Guid locationId)
     {
         await using (var owner = await ownerDs.OpenConnectionAsync())
         {
@@ -223,7 +256,7 @@ public static class Dec612RolesAuditMapping
             VALUES ($1, $2, $3, 'dec612map-loc', 'DEC612Map Loc', 'active')
             ON CONFLICT (location_id) DO NOTHING
             """, locationId, partnerId, clientId);
-        foreach (var u in new[] { sa, pa })
+        foreach (var u in new[] { sa, pa, ca, la })
         {
             await Exec(seed, """
                 INSERT INTO auth.app_user (user_id, partner_id, status) VALUES ($1, NULL, 'active')
@@ -240,9 +273,11 @@ public static class Dec612RolesAuditMapping
               status, version, granted_by, granted_at, revoked_at)
             VALUES
               ('5f0c3e1a-0612-4000-8000-0000000000d1', $1, 'super_admin', 'global', NULL, NULL, NULL, 'active', 1, $1, now(), NULL),
-              ('5f0c3e1a-0612-4000-8000-0000000000d2', $2, 'partner_admin', 'partner', $3, NULL, NULL, 'active', 1, $1, now(), NULL)
+              ('5f0c3e1a-0612-4000-8000-0000000000d2', $2, 'partner_admin', 'partner', $5, NULL, NULL, 'active', 1, $1, now(), NULL),
+              ('5f0c3e1a-0612-4000-8000-0000000000d3', $3, 'client_admin', 'client', NULL, NULL, $6, 'active', 1, $1, now(), NULL),
+              ('5f0c3e1a-0612-4000-8000-0000000000d4', $4, 'supervisor', 'location', NULL, $7, NULL, 'active', 1, $1, now(), NULL)
             ON CONFLICT (assignment_id) DO NOTHING
-            """, sa, pa, partnerId);
+            """, sa, pa, ca, la, partnerId, clientId, locationId);
     }
 
     static async Task Exec(NpgsqlConnection c, string sql, params object[] ps)
