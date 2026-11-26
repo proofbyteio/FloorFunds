@@ -255,9 +255,9 @@ public static class Dec615NoMigrateHistoryRefuse
 
     static async Task<string> ScalarAsync(string port, string db, string sql)
     {
-        var (rc, stdout, stderr) = await Dec653Superuser.ExecSqlAsync(port, db, sql, tuplesOnly: true);
-        if (rc != 0)
-            throw new InvalidOperationException($"scalar psql failed rc={rc}: {stderr}");
+        // Match pre-DEC-653 ScalarAsync: ignore psql rc (fingerprint probes may reference
+        // relations that are absent; empty stdout is the prior contract).
+        var (_, stdout, _) = await Dec653Superuser.ExecSqlAsync(port, db, sql, tuplesOnly: true);
         return stdout.Trim();
     }
 
