@@ -805,10 +805,20 @@ export async function showRolesGrid(opts) {
           // Before: Activate sent reason from prompt(); Deactivate sent reason "".
           // After: Activate sends reason from the dialog; Deactivate still sends "".
           const rName = meta?.name || selected || "this role";
+          // DEC-635: Activate body from approved r5 matrix.html activate-role (screens list + "No one has it yet.").
+          const activateScreens = screens
+            .map((s) => {
+              const lvl = dirty[s.screen_key] != null ? dirty[s.screen_key] : s.level;
+              return Number(lvl) > 0
+                ? `${screenLabel(s.screen_key)} ${LEVEL_LABELS[lvl] || String(lvl)}`
+                : null;
+            })
+            .filter(Boolean)
+            .join(", ");
           openRoleActiveConfirmDialog({
             title: turningOn ? `Activate ${rName}?` : `Deactivate ${rName}?`,
             body: turningOn
-              ? `${rName} can be given to people again. It comes back with the screens it had before it was deactivated.`
+              ? `${rName} can be given to people again. It comes back with the screens it had when it was deactivated: ${activateScreens}. No one has it yet.`
               : `No one has this role. After you deactivate it, it can't be given to anyone. It is kept in the audit history and is never deleted. You can bring it back later with Show deactivated roles.`,
             confirmLabel: turningOn ? "Activate role" : "Deactivate role",
             confirmDanger: !turningOn,
