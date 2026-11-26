@@ -41,61 +41,70 @@ public static class Dec615NoMigrateHistoryRefuse
 
         var pw = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
 
-        await CoverUnequalAsync(Ok, root, host, port, pw, "ff_kit_d615_e49", deleteNewest: 3, "older", "ecd546e-like");
-        await CoverUnequalAsync(Ok, root, host, port, pw, "ff_kit_d615_e51", deleteNewest: 1, "older", "db856a8-like");
-        await CoverNewerAsync(Ok, root, host, port, pw, "ff_kit_d615_new");
-        await CoverMixedAsync(Ok, root, host, port, pw, "ff_kit_d615_mix");
-
-        // Current tip history + --force --no-migrate → rc 0
-        var dbCur = "ff_kit_d615_cur";
-        var cur1 = await RunSetup(root, dbCur, host, port, pw, force: true, noMigrate: false, dropFirst: true);
-        Ok("d615-current-fresh-rc0", cur1.Rc == 0, $"rc={cur1.Rc}");
-        var cur2 = await RunSetup(root, dbCur, host, port, pw, force: true, noMigrate: true, dropFirst: false);
-        Ok("d615-current-force-no-migrate-rc0",
-            cur2.Rc == 0 && cur2.Log.Contains("equals tip", StringComparison.Ordinal),
-            $"rc={cur2.Rc} tail={Tail(cur2.Log, 200)}");
-
-        // --- Mutant on /tmp copy of db/ only (never touch real setup.sh) ---
-        var tmpDb = await CopyDbFolderAsync(root);
+        // DEC-662: connection / setup failures must be FAIL lines, never an unhandled exception (rc 134).
         try
         {
-            var tmpSetup = Path.Combine(tmpDb, "setup.sh");
-            var origTmp = await File.ReadAllTextAsync(tmpSetup);
-            const string needle = "if [[ \"$DROP\" -eq 0 ]]; then";
-            const string mutantGate = "if [[ \"$MIGRATE\" -eq 1 && \"$DROP\" -eq 0 ]]; then";
-            Ok("d615-mutant-gate-present-in-tmp", origTmp.Contains(needle, StringComparison.Ordinal));
-            var mutant = origTmp.Replace(needle, mutantGate, StringComparison.Ordinal);
-            Ok("d615-mutant-applied-in-tmp",
-                mutant != origTmp && mutant.Contains(mutantGate, StringComparison.Ordinal));
-            await File.WriteAllTextAsync(tmpSetup, mutant);
+            await CoverUnequalAsync(Ok, root, host, port, pw, "ff_kit_d615_e49", deleteNewest: 3, "older", "ecd546e-like");
+            await CoverUnequalAsync(Ok, root, host, port, pw, "ff_kit_d615_e51", deleteNewest: 1, "older", "db856a8-like");
+            await CoverNewerAsync(Ok, root, host, port, pw, "ff_kit_d615_new");
+            await CoverMixedAsync(Ok, root, host, port, pw, "ff_kit_d615_mix");
 
-            var dbMut = "ff_kit_d615_mut";
-            var m1 = await RunSetupScript(tmpSetup, root, dbMut, host, port, pw, force: true, noMigrate: false, dropFirst: true);
-            Ok("d615-mutant-fresh-rc0", m1.Rc == 0, $"rc={m1.Rc}");
-            await DeleteNewestIdsAsync(dbMut, port, 3);
-            var m2 = await RunSetupScript(tmpSetup, root, dbMut, host, port, pw, force: true, noMigrate: true, dropFirst: false);
-            Ok("d615-mutant-escapes-no-migrate-refuse",
-                m2.Rc == 0,
-                $"rc={m2.Rc} (tmp mutant must skip DEC-608 under --no-migrate)");
+            // Current tip history + --force --no-migrate → rc 0
+            var dbCur = "ff_kit_d615_cur";
+            var cur1 = await RunSetup(root, dbCur, host, port, pw, force: true, noMigrate: false, dropFirst: true);
+            Ok("d615-current-fresh-rc0", cur1.Rc == 0, $"rc={cur1.Rc}");
+            var cur2 = await RunSetup(root, dbCur, host, port, pw, force: true, noMigrate: true, dropFirst: false);
+            Ok("d615-current-force-no-migrate-rc0",
+                cur2.Rc == 0 && cur2.Log.Contains("equals tip", StringComparison.Ordinal),
+                $"rc={cur2.Rc} tail={Tail(cur2.Log, 200)}");
 
-            var real = await File.ReadAllTextAsync(setupPath);
-            Ok("d615-real-setup-untouched",
-                real.Contains(needle, StringComparison.Ordinal)
-                && !real.Contains(mutantGate, StringComparison.Ordinal));
-            var again = await RunSetup(root, "ff_kit_d615_e49", host, port, pw, force: true, noMigrate: true, dropFirst: false);
-            Ok("d615-real-still-refuses-after-tmp-mutant",
-                again.Rc != 0 && again.Log.Contains("DEC-608", StringComparison.Ordinal),
-                $"rc={again.Rc}");
+            // --- Mutant on /tmp copy of db/ only (never touch real setup.sh) ---
+            var tmpDb = await CopyDbFolderAsync(root);
+            try
+            {
+                var tmpSetup = Path.Combine(tmpDb, "setup.sh");
+                var origTmp = await File.ReadAllTextAsync(tmpSetup);
+                const string needle = "if [[ \"$DROP\" -eq 0 ]]; then";
+                const string mutantGate = "if [[ \"$MIGRATE\" -eq 1 && \"$DROP\" -eq 0 ]]; then";
+                Ok("d615-mutant-gate-present-in-tmp", origTmp.Contains(needle, StringComparison.Ordinal));
+                var mutant = origTmp.Replace(needle, mutantGate, StringComparison.Ordinal);
+                Ok("d615-mutant-applied-in-tmp",
+                    mutant != origTmp && mutant.Contains(mutantGate, StringComparison.Ordinal));
+                await File.WriteAllTextAsync(tmpSetup, mutant);
+
+                var dbMut = "ff_kit_d615_mut";
+                var m1 = await RunSetupScript(tmpSetup, root, dbMut, host, port, pw, force: true, noMigrate: false, dropFirst: true);
+                Ok("d615-mutant-fresh-rc0", m1.Rc == 0, $"rc={m1.Rc}");
+                await DeleteNewestIdsAsync(dbMut, port, 3);
+                var m2 = await RunSetupScript(tmpSetup, root, dbMut, host, port, pw, force: true, noMigrate: true, dropFirst: false);
+                Ok("d615-mutant-escapes-no-migrate-refuse",
+                    m2.Rc == 0,
+                    $"rc={m2.Rc} (tmp mutant must skip DEC-608 under --no-migrate)");
+
+                var real = await File.ReadAllTextAsync(setupPath);
+                Ok("d615-real-setup-untouched",
+                    real.Contains(needle, StringComparison.Ordinal)
+                    && !real.Contains(mutantGate, StringComparison.Ordinal));
+                var again = await RunSetup(root, "ff_kit_d615_e49", host, port, pw, force: true, noMigrate: true, dropFirst: false);
+                Ok("d615-real-still-refuses-after-tmp-mutant",
+                    again.Rc != 0 && again.Log.Contains("DEC-608", StringComparison.Ordinal),
+                    $"rc={again.Rc}");
+            }
+            finally
+            {
+                try { Directory.Delete(tmpDb, recursive: true); } catch { /* best-effort */ }
+            }
+
+            // fix5.5 F4: rebuild-hint placeholder checks (Dec608RebuildHint.cs; /tmp mutant only).
+            var (hPass, hFail) = await Dec608RebuildHint.RunCoreAsync();
+            pass += hPass;
+            fail += hFail;
         }
-        finally
+        catch (Exception ex)
         {
-            try { Directory.Delete(tmpDb, recursive: true); } catch { /* best-effort */ }
+            fail++;
+            Console.WriteLine($"FAIL dec662-superuser-connection :: {ex.GetType().Name}: {ex.Message}");
         }
-
-        // fix5.5 F4: rebuild-hint placeholder checks (Dec608RebuildHint.cs; /tmp mutant only).
-        var (hPass, hFail) = await Dec608RebuildHint.RunCoreAsync();
-        pass += hPass;
-        fail += hFail;
 
         // DEC-629/630: WARNING text on --force --drop rebuild hint (docs + mutant).
         if (Dec629RebuildWarning.RunDocs() != 0) fail++;

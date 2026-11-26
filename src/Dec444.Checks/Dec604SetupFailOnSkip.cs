@@ -43,82 +43,91 @@ public static class Dec604SetupFailOnSkip
         var dbSkip = "ff_kit_d604_skip";
         var pw = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
 
-        // (2) Clean fresh setup → rc 0
-        var clean = await RunSetup(root, dbClean, host, port, pw, drop: false);
-        Ok("clean-setup-rc0", clean.Rc == 0, $"rc={clean.Rc} tail={Tail(clean.Log, 240)}");
-        Ok("clean-setup-no-skip-warning",
-            !clean.Log.Contains("DEC-517 SKIP", StringComparison.Ordinal),
-            "unexpected SKIP on fresh install");
-
-        // (1) Product SKIP path via synthetic --migrations (N3): tip SQL + probe + WARNING.
-        // DEC-608 refuses Dec517 history-delete (subset), so harness uses --migrations instead.
-        var first = await RunSetup(root, dbSkip, host, port, pw, drop: false);
-        Ok("skip-path-first-install-rc0", first.Rc == 0, $"rc={first.Rc} tail={Tail(first.Log, 200)}");
-        var synth = WriteSyntheticSkipMigrations(root);
+        // DEC-662: connection / setup failures must be FAIL lines, never an unhandled exception (rc 134).
         try
         {
-            var second = await RunSetup(root, dbSkip, host, port, pw, drop: false, forceOnly: true, migrationsPath: synth);
-            Ok("skip-path-reforce-nonzero",
-                second.Rc != 0,
-                $"rc={second.Rc} (want non-zero)");
-            Ok("skip-path-reforce-mentions-dec604",
-                second.Log.Contains("DEC-604", StringComparison.Ordinal)
-                && second.Log.Contains("DEC-517 SKIP", StringComparison.Ordinal),
-                Tail(second.Log, 400));
-            Ok("skip-path-reforce-message-rolled-back",
-                second.Log.Contains("rolled back", StringComparison.Ordinal),
-                Tail(second.Log, 200));
-            Ok("skip-path-reforce-probe-absent",
-                !await ProbePresentAsync(dbSkip, port),
-                "ff_dec604_probe must not remain after ROLLBACK");
-            // Same DB again: SKIP must still fire (probe was rolled back).
-            var third = await RunSetup(root, dbSkip, host, port, pw, drop: false, forceOnly: true, migrationsPath: synth);
-            Ok("skip-path-second-reforce-nonzero",
-                third.Rc != 0
-                && third.Log.Contains("DEC-517 SKIP", StringComparison.Ordinal)
-                && third.Log.Contains("DEC-604", StringComparison.Ordinal),
-                $"rc={third.Rc} tail={Tail(third.Log, 300)}");
-            Ok("skip-path-second-probe-absent", !await ProbePresentAsync(dbSkip, port));
+            // (2) Clean fresh setup → rc 0
+            var clean = await RunSetup(root, dbClean, host, port, pw, drop: false);
+            Ok("clean-setup-rc0", clean.Rc == 0, $"rc={clean.Rc} tail={Tail(clean.Log, 240)}");
+            Ok("clean-setup-no-skip-warning",
+                !clean.Log.Contains("DEC-517 SKIP", StringComparison.Ordinal),
+                "unexpected SKIP on fresh install");
 
-            // Mutant: remove DEC-604 check from setup.sh → same synthetic SKIP must exit 0 + commit probe.
-            var orig = await File.ReadAllTextAsync(setupPath);
+            // (1) Product SKIP path via synthetic --migrations (N3): tip SQL + probe + WARNING.
+            // DEC-608 refuses Dec517 history-delete (subset), so harness uses --migrations instead.
+            var first = await RunSetup(root, dbSkip, host, port, pw, drop: false);
+            Ok("skip-path-first-install-rc0", first.Rc == 0, $"rc={first.Rc} tail={Tail(first.Log, 200)}");
+            var synth = WriteSyntheticSkipMigrations(root);
             try
             {
-                const string blockStart = "  # DEC-604: any DEC-517 SKIP warning means setup must fail";
-                const string blockEnd = "  # DEC-604-end";
-                var i = orig.IndexOf(blockStart, StringComparison.Ordinal);
-                var j = i >= 0 ? orig.IndexOf(blockEnd, i, StringComparison.Ordinal) : -1;
-                string mutant;
-                if (i >= 0 && j > i)
-                    mutant = orig[..i] + "  # MUTANT: DEC-604 check removed\n" + orig[(j + blockEnd.Length)..];
-                else
-                    mutant = orig;
-                Ok("mutant-dec604-applied",
-                    mutant != orig
-                    && !mutant.Contains("dec604_rollback_on_skip=1", StringComparison.Ordinal),
-                    "mutant must clear dec604_rollback_on_skip=1");
-                await File.WriteAllTextAsync(setupPath, mutant);
-                var dbMut = "ff_kit_d604_mut";
-                var m1 = await RunSetup(root, dbMut, host, port, pw, drop: false);
-                Ok("mutant-first-rc0", m1.Rc == 0, $"rc={m1.Rc}");
-                var m2 = await RunSetup(root, dbMut, host, port, pw, drop: false, forceOnly: true, migrationsPath: synth);
-                var skipSeen = m2.Log.Contains("DEC-517 SKIP", StringComparison.Ordinal);
-                Ok("mutant-skip-seen-on-reforce", skipSeen, Tail(m2.Log, 300));
-                Ok("mutant-dec604-killed",
-                    skipSeen && m2.Rc == 0 && !m2.Log.Contains("DEC-604: refusing setup", StringComparison.Ordinal),
-                    $"rc={m2.Rc} (mutant must let SKIP through with rc 0)");
-                Ok("mutant-probe-committed",
-                    await ProbePresentAsync(dbMut, port),
-                    "mutant must COMMIT the harness probe");
+                var second = await RunSetup(root, dbSkip, host, port, pw, drop: false, forceOnly: true, migrationsPath: synth);
+                Ok("skip-path-reforce-nonzero",
+                    second.Rc != 0,
+                    $"rc={second.Rc} (want non-zero)");
+                Ok("skip-path-reforce-mentions-dec604",
+                    second.Log.Contains("DEC-604", StringComparison.Ordinal)
+                    && second.Log.Contains("DEC-517 SKIP", StringComparison.Ordinal),
+                    Tail(second.Log, 400));
+                Ok("skip-path-reforce-message-rolled-back",
+                    second.Log.Contains("rolled back", StringComparison.Ordinal),
+                    Tail(second.Log, 200));
+                Ok("skip-path-reforce-probe-absent",
+                    !await ProbePresentAsync(dbSkip, port),
+                    "ff_dec604_probe must not remain after ROLLBACK");
+                // Same DB again: SKIP must still fire (probe was rolled back).
+                var third = await RunSetup(root, dbSkip, host, port, pw, drop: false, forceOnly: true, migrationsPath: synth);
+                Ok("skip-path-second-reforce-nonzero",
+                    third.Rc != 0
+                    && third.Log.Contains("DEC-517 SKIP", StringComparison.Ordinal)
+                    && third.Log.Contains("DEC-604", StringComparison.Ordinal),
+                    $"rc={third.Rc} tail={Tail(third.Log, 300)}");
+                Ok("skip-path-second-probe-absent", !await ProbePresentAsync(dbSkip, port));
+
+                // Mutant: remove DEC-604 check from setup.sh → same synthetic SKIP must exit 0 + commit probe.
+                var orig = await File.ReadAllTextAsync(setupPath);
+                try
+                {
+                    const string blockStart = "  # DEC-604: any DEC-517 SKIP warning means setup must fail";
+                    const string blockEnd = "  # DEC-604-end";
+                    var i = orig.IndexOf(blockStart, StringComparison.Ordinal);
+                    var j = i >= 0 ? orig.IndexOf(blockEnd, i, StringComparison.Ordinal) : -1;
+                    string mutant;
+                    if (i >= 0 && j > i)
+                        mutant = orig[..i] + "  # MUTANT: DEC-604 check removed\n" + orig[(j + blockEnd.Length)..];
+                    else
+                        mutant = orig;
+                    Ok("mutant-dec604-applied",
+                        mutant != orig
+                        && !mutant.Contains("dec604_rollback_on_skip=1", StringComparison.Ordinal),
+                        "mutant must clear dec604_rollback_on_skip=1");
+                    await File.WriteAllTextAsync(setupPath, mutant);
+                    var dbMut = "ff_kit_d604_mut";
+                    var m1 = await RunSetup(root, dbMut, host, port, pw, drop: false);
+                    Ok("mutant-first-rc0", m1.Rc == 0, $"rc={m1.Rc}");
+                    var m2 = await RunSetup(root, dbMut, host, port, pw, drop: false, forceOnly: true, migrationsPath: synth);
+                    var skipSeen = m2.Log.Contains("DEC-517 SKIP", StringComparison.Ordinal);
+                    Ok("mutant-skip-seen-on-reforce", skipSeen, Tail(m2.Log, 300));
+                    Ok("mutant-dec604-killed",
+                        skipSeen && m2.Rc == 0 && !m2.Log.Contains("DEC-604: refusing setup", StringComparison.Ordinal),
+                        $"rc={m2.Rc} (mutant must let SKIP through with rc 0)");
+                    Ok("mutant-probe-committed",
+                        await ProbePresentAsync(dbMut, port),
+                        "mutant must COMMIT the harness probe");
+                }
+                finally
+                {
+                    await File.WriteAllTextAsync(setupPath, orig);
+                }
             }
             finally
             {
-                await File.WriteAllTextAsync(setupPath, orig);
+                try { File.Delete(synth); } catch { /* best-effort */ }
             }
         }
-        finally
+        catch (Exception ex)
         {
-            try { File.Delete(synth); } catch { /* best-effort */ }
+            fail++;
+            Console.WriteLine($"FAIL dec662-superuser-connection :: {ex.GetType().Name}: {ex.Message}");
         }
 
         Console.WriteLine($"dec604: pass={pass} fail={fail}");
