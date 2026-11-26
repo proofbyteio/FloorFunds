@@ -1186,7 +1186,13 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         // scopes SELECT via partner_admin_select_assigned / actor_can_partner.
         // DEC-275: CA may GET partner of own client only (locked Partner); foreign → 404.
         // DEC-493: own partner → my_partner ≥ View; other records → partners ≥ View.
-        if (!who.MayManageLocations) throw Err(403, "forbidden");
+        // DEC-639/640: Supervisor (no MayManageLocations) blocked on create-page GET must audit
+        // level_denied — do not 403 before the level check.
+        if (!who.MayManageLocations)
+        {
+            await WriteLevelDeniedAsync(who, ScreenLevels.Partners, "view", ScreenLevels.View);
+            throw Err(403, "forbidden");
+        }
         if (ParseId(id) is not { } partnerId || partnerId == Guid.Empty) throw Err(404, "not_found");
         if (who.IsPartnerAdmin && !who.Grant.AssignedPartners.Contains(partnerId))
             throw Err(404, "not_found");
@@ -1500,7 +1506,12 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
         // F9 / DEC-241: SA sees all; PA reads clients of assigned partner(s) only.
         // DEC-275: CA reads only assigned own client(s) for the locked Location Client field (no Client screen).
         // DEC-489 / DEC-493: Clients list gated by clients ≥ View; CA may list own client(s) via my_client only (UX-R2-1/F-PO-R2-4).
-        if (!who.MayManageLocations) throw Err(403, "forbidden");
+        // DEC-639/640: Supervisor create-page client list must audit level_denied on refuse.
+        if (!who.MayManageLocations)
+        {
+            await WriteLevelDeniedAsync(who, ScreenLevels.Clients, "view", ScreenLevels.View);
+            throw Err(403, "forbidden");
+        }
         if (who.IsClientAdmin)
         {
             if (!who.Grant.Meets(ScreenLevels.Clients, ScreenLevels.View)

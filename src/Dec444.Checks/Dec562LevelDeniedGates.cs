@@ -40,6 +40,9 @@ public static class Dec562LevelDeniedGates
             api.Contains("await DenyAsync(who, \"not_admin\"", StringComparison.Ordinal)
             && api.Contains("WriteLevelDeniedAsync", StringComparison.Ordinal));
 
+        // DEC-639/640: Supervisor create-page partner/client GETs audit (no Program.cs change).
+        if (Dec639SupervisorCreateAudit.RunDocs() != 0) fail++;
+
         Console.WriteLine($"dec562-docs: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;
     }
