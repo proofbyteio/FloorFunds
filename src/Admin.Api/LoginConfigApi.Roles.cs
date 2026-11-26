@@ -56,7 +56,10 @@ public sealed partial class LoginConfigApi
     static string NormalizeRoleReason(JsonElement el, bool required)
     {
         if (el.ValueKind != JsonValueKind.String) return required ? throw Err(422, "reason_required") : "";
-        var t = (el.GetString() ?? "").Trim();
+        var raw = el.GetString() ?? "";
+        var t = raw.Trim();
+        // DEC-642: spaces-only reason is refused on CREATE/RENAME (and PUT), not treated as empty.
+        if (raw.Length > 0 && t.Length == 0) throw Err(422, "reason_required");
         if (t.Length == 0 && required) throw Err(422, "reason_required");
         return t;
     }

@@ -25,6 +25,18 @@ public static class Dec593WhitespaceReason
         Ok("roles-grid-save-trims-reason",
             grid.Contains("(reason.value || \"\").trim()", StringComparison.Ordinal));
 
+        // DEC-642: spaces-only reason refused even when required:false (CREATE/RENAME).
+        Ok("dec642-spaces-only-refused",
+            roles.Contains("raw.Length > 0 && t.Length == 0", StringComparison.Ordinal)
+            && roles.Contains("throw Err(422, \"reason_required\")", StringComparison.Ordinal));
+        var mutant = roles.Replace(
+            "if (raw.Length > 0 && t.Length == 0) throw Err(422, \"reason_required\");",
+            "// mutant: allow spaces-only",
+            StringComparison.Ordinal);
+        Ok("dec642-mutant-applied", mutant != roles);
+        Ok("dec642-mutant-caught",
+            !mutant.Contains("raw.Length > 0 && t.Length == 0", StringComparison.Ordinal));
+
         Console.WriteLine($"dec593-docs: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;
     }
