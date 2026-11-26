@@ -204,18 +204,9 @@ public static class Dec615NoMigrateHistoryRefuse
 
     static async Task ExecPsql(string port, string db, string sql)
     {
-        var psi = new ProcessStartInfo("sudo",
-            ["-u", "postgres", "psql", "-p", port, "-d", db, "-v", "ON_ERROR_STOP=1", "-c", sql])
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        using var proc = Process.Start(psi)!;
-        var stderr = await proc.StandardError.ReadToEndAsync();
-        await proc.WaitForExitAsync();
-        if (proc.ExitCode != 0)
-            throw new InvalidOperationException($"psql failed rc={proc.ExitCode}: {stderr}");
+        var (rc, _, stderr) = await Dec653Superuser.ExecSqlAsync(port, db, sql);
+        if (rc != 0)
+            throw new InvalidOperationException($"psql failed rc={rc}: {stderr}");
     }
 
     static async Task<string> FingerprintAsync(string db, string port)
@@ -264,16 +255,9 @@ public static class Dec615NoMigrateHistoryRefuse
 
     static async Task<string> ScalarAsync(string port, string db, string sql)
     {
-        var psi = new ProcessStartInfo("sudo",
-            ["-u", "postgres", "psql", "-p", port, "-d", db, "-tA", "-c", sql])
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        using var proc = Process.Start(psi)!;
-        var stdout = await proc.StandardOutput.ReadToEndAsync();
-        await proc.WaitForExitAsync();
+        var (rc, stdout, stderr) = await Dec653Superuser.ExecSqlAsync(port, db, sql, tuplesOnly: true);
+        if (rc != 0)
+            throw new InvalidOperationException($"scalar psql failed rc={rc}: {stderr}");
         return stdout.Trim();
     }
 
@@ -304,7 +288,7 @@ public static class Dec615NoMigrateHistoryRefuse
         if (force) psi.ArgumentList.Add("--force");
         if (noMigrate) psi.ArgumentList.Add("--no-migrate");
         psi.ArgumentList.Add("--superuser-cmd");
-        psi.ArgumentList.Add($"sudo -u postgres psql -p {port}");
+        psi.ArgumentList.Add(Dec653Superuser.Cmd(port));
         // Omit --admin-host so setup keeps the default local socket (empty argv is dropped
         // by some hosts and has hung a piped psql -f -).
         psi.Environment["FF_DB_PASSWORD"] = pw;
@@ -323,18 +307,9 @@ public static class Dec615NoMigrateHistoryRefuse
     {
         async Task Exec(string sql)
         {
-            var psi = new ProcessStartInfo("sudo",
-                ["-u", "postgres", "psql", "-p", port, "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c", sql])
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
-            using var proc = Process.Start(psi)!;
-            var stderr = await proc.StandardError.ReadToEndAsync();
-            await proc.WaitForExitAsync();
-            if (proc.ExitCode != 0)
-                throw new InvalidOperationException($"DropKitAsync failed rc={proc.ExitCode} sql={sql} stderr={stderr}");
+            var (rc, _, stderr) = await Dec653Superuser.ExecSqlAsync(port, "postgres", sql);
+            if (rc != 0)
+                throw new InvalidOperationException($"DropKitAsync failed rc={rc} sql={sql} stderr={stderr}");
         }
         await Exec(
             $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{db}' AND pid <> pg_backend_pid();");

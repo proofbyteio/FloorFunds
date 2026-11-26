@@ -11,6 +11,9 @@ public static class Dec604SetupFailOnSkip
 {
     public static async Task<int> RunAsync()
     {
+        // DEC-653 docs + mutant (no Program.cs change).
+        if (Dec653Superuser.RunDocs() != 0) return 1;
+
         var pass = 0;
         var fail = 0;
         void Ok(string name, bool cond, string? detail = null)
@@ -162,7 +165,7 @@ DO $w$ BEGIN RAISE WARNING 'DEC-517 SKIP harness probe'; END $w$;
             psi.ArgumentList.Add(migrationsPath);
         }
         psi.ArgumentList.Add("--superuser-cmd");
-        psi.ArgumentList.Add($"sudo -u postgres psql -p {port}");
+        psi.ArgumentList.Add(Dec653Superuser.Cmd(port));
         psi.ArgumentList.Add("--admin-host");
         psi.ArgumentList.Add("");
         psi.Environment["FF_DB_PASSWORD"] = pw;
@@ -179,25 +182,16 @@ DO $w$ BEGIN RAISE WARNING 'DEC-517 SKIP harness probe'; END $w$;
     /// <summary>
     /// N4: DROP DATABASE cannot share a multi-statement -c with prior commands that open
     /// an implicit transaction. Separate statements; fail loudly if any step fails.
+    /// DEC-653: uses FF_SUPERUSER_CMD / Dec653Superuser (no hardcoded postgres OS user).
     /// </summary>
     static async Task DropKitAsync(string db, string port)
     {
         async Task Exec(string sql)
         {
-            var psi = new ProcessStartInfo("sudo",
-                ["-u", "postgres", "psql", "-p", port, "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-c", sql])
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
-            using var proc = Process.Start(psi)!;
-            var stdout = await proc.StandardOutput.ReadToEndAsync();
-            var stderr = await proc.StandardError.ReadToEndAsync();
-            await proc.WaitForExitAsync();
-            if (proc.ExitCode != 0)
+            var (rc, stdout, stderr) = await Dec653Superuser.ExecSqlAsync(port, "postgres", sql);
+            if (rc != 0)
                 throw new InvalidOperationException(
-                    $"DropKitAsync failed rc={proc.ExitCode} sql={sql} stderr={stderr} stdout={stdout}");
+                    $"DropKitAsync failed rc={rc} sql={sql} stderr={stderr} stdout={stdout}");
         }
 
         await Exec(
@@ -216,16 +210,8 @@ DO $w$ BEGIN RAISE WARNING 'DEC-517 SKIP harness probe'; END $w$;
     static async Task<bool> ProbePresentAsync(string db, string port)
     {
         var sql = "SELECT to_regclass('public.ff_dec604_probe') IS NOT NULL";
-        var psi = new ProcessStartInfo("sudo",
-            ["-u", "postgres", "psql", "-p", port, "-d", db, "-tA", "-c", sql])
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        using var proc = Process.Start(psi)!;
-        var stdout = await proc.StandardOutput.ReadToEndAsync();
-        await proc.WaitForExitAsync();
+        var (rc, stdout, _) = await Dec653Superuser.ExecSqlAsync(port, db, sql, tuplesOnly: true);
+        if (rc != 0) return false;
         return stdout.Trim() is "t" or "true";
     }
 
