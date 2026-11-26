@@ -25,6 +25,8 @@ public static class CaMyClientList
             && api.Contains("!who.Grant.Meets(ScreenLevels.Clients", StringComparison.Ordinal));
 
         Console.WriteLine($"ca-my-client-list-docs: pass={pass} fail={fail}");
+        // DEC-627: wrong DEC-524 citation on ListOrgClients (hooked here; no Program.cs change).
+        if (Dec627Comment.RunDocs() != 0) fail++;
         return fail == 0 ? 0 : 1;
     }
 

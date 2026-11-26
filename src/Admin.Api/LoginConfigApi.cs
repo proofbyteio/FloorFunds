@@ -1499,7 +1499,7 @@ public sealed partial class LoginConfigApi(AdminApiOptions opt, NpgsqlDataSource
     {
         // F9 / DEC-241: SA sees all; PA reads clients of assigned partner(s) only.
         // DEC-275: CA reads only assigned own client(s) for the locked Location Client field (no Client screen).
-        // DEC-489 / DEC-493: Clients list gated by clients ≥ View; CA may list own client(s) via my_client only (DEC-524/F-PO-R2-4).
+        // DEC-489 / DEC-493: Clients list gated by clients ≥ View; CA may list own client(s) via my_client only (UX-R2-1/F-PO-R2-4).
         if (!who.MayManageLocations) throw Err(403, "forbidden");
         if (who.IsClientAdmin)
         {
