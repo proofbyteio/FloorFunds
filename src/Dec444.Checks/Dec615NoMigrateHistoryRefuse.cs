@@ -97,6 +97,9 @@ public static class Dec615NoMigrateHistoryRefuse
         pass += hPass;
         fail += hFail;
 
+        // DEC-629/630: WARNING text on --force --drop rebuild hint (docs + mutant).
+        if (Dec629RebuildWarning.RunDocs() != 0) fail++;
+
         Console.WriteLine($"dec615: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;
     }

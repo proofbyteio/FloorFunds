@@ -33,6 +33,16 @@ public static class Dec608RebuildHint
         Ok("f4-hint-does-not-echo-superuser-cmd-var",
             !HintEchoesSuperuserCmd(setup));
 
+        // DEC-629 / DEC-630: rebuild suggestion must carry this WARNING exactly.
+        const string WarnExact = "WARNING: this permanently deletes the database and all its data.";
+        Ok("dec629-rebuild-msg-helper",
+            setup.Contains("dec608_rebuild_msg()", StringComparison.Ordinal)
+            && setup.Contains(WarnExact, StringComparison.Ordinal));
+        Ok("dec629-refuse-paths-use-rebuild-msg",
+            Regex.IsMatch(setup, @"\$\(dec608_rebuild_msg\)")
+            && !Regex.IsMatch(setup,
+                @"Nothing was changed\. Rebuild: \$\(dec608_rebuild_cmd\)"));
+
         var port = Environment.GetEnvironmentVariable("FF_DB_PORT") ?? "";
         var host = Environment.GetEnvironmentVariable("FF_DB_HOST") ?? "127.0.0.1";
         if (!Regex.IsMatch(port, "^[0-9]+$") || port is "5432" or "5611" or "5651" or "8068" or "8069")
@@ -59,6 +69,9 @@ public static class Dec608RebuildHint
         Ok("f4-hint-sentinel-absent",
             !refused.Log.Contains(Sentinel, StringComparison.Ordinal),
             "sentinel leaked into setup stdout/stderr");
+        Ok("dec629-warning-in-refuse-log",
+            refused.Log.Contains(WarnExact, StringComparison.Ordinal),
+            Tail(refused.Log, 400));
 
         // Mutant on /tmp copy only: restore echoing $SUPERUSER_CMD. Named product
         // checks must fail against that copy; live refuse must leak the sentinel.

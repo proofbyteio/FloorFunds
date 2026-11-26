@@ -177,6 +177,11 @@ dec608_rebuild_cmd() {
     "$HOST" "$PORT" "'<your-superuser-command>'" "$DB" "$ROLE"
 }
 
+# DEC-629 / DEC-630: every --force --drop rebuild suggestion carries this WARNING exactly.
+dec608_rebuild_msg() {
+  printf 'WARNING: this permanently deletes the database and all its data. Rebuild: %s' "$(dec608_rebuild_cmd)"
+}
+
 # DEC-608 / F4 / DEC-615: before ANY role password reset, role change, or DB step, compare
 # history to this tip's migrations.sql id set (not --migrations override). Runs even with
 # --no-migrate (with or without --force). Superuser read only — nothing is changed on refuse.
@@ -204,7 +209,7 @@ if [[ "$DROP" -eq 0 ]]; then
     set -e
     if [[ "$have_rc" -ne 0 ]]; then
       rm -f "$tip_ids_file" "$hist_ids_file" "$hist_err_file"
-      echo "This database's migration history could not be read (DEC-608). Refusing rather than treating it as fresh. Nothing was changed. Rebuild: $(dec608_rebuild_cmd)" >&2
+      echo "This database's migration history could not be read (DEC-608). Refusing rather than treating it as fresh. Nothing was changed. $(dec608_rebuild_msg)" >&2
       exit 5
     fi
     if [[ "$(tr -d '[:space:]' <<<"$have_hist")" == "t" ]]; then
@@ -215,13 +220,13 @@ if [[ "$DROP" -eq 0 ]]; then
       set -e
       if [[ "$hist_rc" -ne 0 ]]; then
         rm -f "$tip_ids_file" "$hist_ids_file" "$hist_err_file"
-        echo "This database's migration history could not be read (DEC-608). Refusing rather than treating it as fresh. Nothing was changed. Rebuild: $(dec608_rebuild_cmd)" >&2
+        echo "This database's migration history could not be read (DEC-608). Refusing rather than treating it as fresh. Nothing was changed. $(dec608_rebuild_msg)" >&2
         exit 5
       fi
       # Unexpected non-id output → refuse (do not treat as fresh).
       if grep -qvE '^[A-Za-z0-9_]+$' "$hist_ids_file" 2>/dev/null; then
         rm -f "$tip_ids_file" "$hist_ids_file" "$hist_err_file"
-        echo "This database's migration history could not be read (unexpected output) (DEC-608). Refusing rather than treating it as fresh. Nothing was changed. Rebuild: $(dec608_rebuild_cmd)" >&2
+        echo "This database's migration history could not be read (unexpected output) (DEC-608). Refusing rather than treating it as fresh. Nothing was changed. $(dec608_rebuild_msg)" >&2
         exit 5
       fi
       sed -i '/^$/d' "$hist_ids_file"
@@ -234,15 +239,15 @@ if [[ "$DROP" -eq 0 ]]; then
     unknown_n="$(comm -13 "$tip_ids_file" "$hist_ids_file" | wc -l | tr -d ' ')"
     if [[ "$missing_n" -gt 0 && "$unknown_n" -gt 0 ]]; then
       rm -f "$tip_ids_file" "$hist_ids_file" "$hist_err_file"
-      echo "This database has a mixed migration history (missing tip ids and unknown newer ids). In-place upgrade or downgrade is not supported (DEC-608). Nothing was changed. Rebuild: $(dec608_rebuild_cmd)" >&2
+      echo "This database has a mixed migration history (missing tip ids and unknown newer ids). In-place upgrade or downgrade is not supported (DEC-608). Nothing was changed. $(dec608_rebuild_msg)" >&2
       exit 5
     elif [[ "$unknown_n" -gt 0 ]]; then
       rm -f "$tip_ids_file" "$hist_ids_file" "$hist_err_file"
-      echo "This database was built by a newer version. In-place downgrade is not supported (DEC-608). Nothing was changed. Rebuild: $(dec608_rebuild_cmd)" >&2
+      echo "This database was built by a newer version. In-place downgrade is not supported (DEC-608). Nothing was changed. $(dec608_rebuild_msg)" >&2
       exit 5
     elif [[ "$missing_n" -gt 0 ]]; then
       rm -f "$tip_ids_file" "$hist_ids_file" "$hist_err_file"
-      echo "This database was built by an older version. Upgrading in place is not supported (DEC-608). Nothing was changed. Rebuild: $(dec608_rebuild_cmd)" >&2
+      echo "This database was built by an older version. Upgrading in place is not supported (DEC-608). Nothing was changed. $(dec608_rebuild_msg)" >&2
       exit 5
     fi
     echo "DEC-608/611: history equals tip ($tip_n ids); kit pieces may reapply."
