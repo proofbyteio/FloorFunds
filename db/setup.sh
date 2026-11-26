@@ -239,7 +239,7 @@ if [[ "$DROP" -eq 0 ]]; then
     unknown_n="$(comm -13 "$tip_ids_file" "$hist_ids_file" | wc -l | tr -d ' ')"
     if [[ "$missing_n" -gt 0 && "$unknown_n" -gt 0 ]]; then
       rm -f "$tip_ids_file" "$hist_ids_file" "$hist_err_file"
-      echo "This database has a mixed migration history (missing tip ids and unknown newer ids). In-place upgrade or downgrade is not supported (DEC-608). Nothing was changed. $(dec608_rebuild_msg)" >&2
+      echo "This database has a mixed migration history (it is missing some of this version's migrations and has others this version doesn't know). In-place upgrade or downgrade is not supported (DEC-608). Nothing was changed. $(dec608_rebuild_msg)" >&2
       exit 5
     elif [[ "$unknown_n" -gt 0 ]]; then
       rm -f "$tip_ids_file" "$hist_ids_file" "$hist_err_file"
