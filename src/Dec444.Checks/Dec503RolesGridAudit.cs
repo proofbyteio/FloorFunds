@@ -29,6 +29,9 @@ public static class Dec503RolesGridAudit
             roles.Contains("throw Err(400, \"bad_levels\")", StringComparison.Ordinal)
             && !roles.Contains("invalid input syntax", StringComparison.Ordinal));
 
+        // DEC-648..651: named 422 codes + UI exact strings (no Program.cs change).
+        if (Dec648NamedRoleErrors.RunDocs() != 0) fail++;
+
         Console.WriteLine($"dec503-docs: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;
     }

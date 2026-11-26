@@ -34,10 +34,13 @@ public sealed partial class LoginConfigApi
         // not ex.Detail — Npgsql redacts DETAIL when Include Error Detail is off.
         if (ex.SqlState == "22P02")
             throw Err(400, "bad_levels");
+        // DEC-648..651: pass through named rule codes (reason_length, level_above_max, name_taken).
         if (ex.SqlState is "22023" or "23514" or "23503")
         {
-            var m = ex.MessageText;
-            throw Err(422, m is { Length: > 0 and < 64 } && m == "name_taken" ? m : "invalid");
+            var m = ex.MessageText ?? "";
+            if (m is "name_taken" or "reason_length" or "level_above_max")
+                throw Err(422, m);
+            throw Err(422, "invalid");
         }
     }
 

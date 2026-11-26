@@ -83,11 +83,13 @@ export function roleRefusalMessage(code, ctx = {}) {
       // DEC-480 / DEC-483: use EXISTING stored name when the API (or UI pre-check) supplies it.
       return roleNameTakenMessage(ctx.existingName != null ? ctx.existingName : role);
     case "stronger_than_pa":
-      return `Your changes weren't saved because they break a rule. ${role} would give more access than Partner Admin. Lower its levels, then save.`;
+      // DEC-648..651: exact owner wording.
+      return "A role cannot have more access than Partner Admin.";
     case "deactivate_children":
       return "Your changes weren't saved because they break a rule. Partners or Clients have Delete, but Locations doesn't. Deactivating a partner also deactivates its clients and locations, so Delete there needs Delete on Locations too.";
     case "reason_length":
-      return "Enter a reason of at least 10 characters.";
+      // DEC-648..651
+      return "Please enter a reason of at least 10 characters.";
     case "name_length":
       return "Enter a role name of 2 to 100 characters.";
     case "version_conflict":
@@ -104,6 +106,8 @@ export function roleRefusalMessage(code, ctx = {}) {
     case "role_inactive":
       return `${role} is deactivated. Activate it before changing its access.`;
     case "level_above_max":
+      // DEC-648..651
+      return "Please choose a valid permission level for every row.";
     case "bad_levels":
     case "unknown_screen":
     case "bad_role_id":
