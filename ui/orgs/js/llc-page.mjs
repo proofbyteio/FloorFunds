@@ -144,16 +144,19 @@ function errorKey(r) {
 }
 
 // ---------- rendering ----------
-/** DEC-587 / V11-PARTNERNAME: partner chip shows GET /orgs/partners/{id} name; id fallback. */
+/** DEC-587 / DEC-625 / DEC-626: partner chip never shows the raw partner id.
+ * While the name loads or if the fetch fails, the chip is exactly "Partner Admin".
+ * On 200 with a name: "Partner Admin: {name}". */
 async function fillPartnerChipName(partnerId, nameEl) {
   if (!nameEl || !partnerId) return;
   try {
     const r = await api("GET", `/orgs/partners/${encodeURIComponent(partnerId)}`, { timeoutMs: getTimeout() });
     if (r.status === 200 && r.body?.name) {
-      nameEl.textContent = r.body.name;
-      nameEl.title = `${r.body.name} (${partnerId})`;
+      nameEl.textContent = `Partner Admin: ${r.body.name}`;
+      nameEl.title = r.body.name;
     }
-  } catch { /* keep id in chip */ }
+    // non-200 / missing name: leave exactly "Partner Admin"
+  } catch { /* leave exactly "Partner Admin" */ }
 }
 
 function setChip(kind, partnerId) {
@@ -161,11 +164,9 @@ function setChip(kind, partnerId) {
   if (!t) { show($("role-chip"), false); return; }
   const el = $("role-chip-text");
   if (kind === "partner") {
-    const id = document.createElement("span"); id.className = "mono"; id.id = "role-chip-partner";
-    id.textContent = partnerId ?? "";
-    id.title = partnerId ?? "";
-    el.replaceChildren(document.createTextNode(`${t}: `), id);
-    void fillPartnerChipName(partnerId, id);
+    // DEC-625/626: never put partnerId in the chip; start as exactly "Partner Admin".
+    text(el, t);
+    void fillPartnerChipName(partnerId, el);
   } else text(el, t);
   show($("role-chip"), true);
 }
