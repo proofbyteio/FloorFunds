@@ -101,6 +101,8 @@ public static class Dec615NoMigrateHistoryRefuse
         if (Dec629RebuildWarning.RunDocs() != 0) fail++;
         // DEC-636: mixed-history refusal bracket wording.
         if (Dec636MixedHistoryBracket.RunDocs() != 0) fail++;
+        // DEC-661: K1 EXISTS refusal also carries the WARNING (docs + mutant).
+        if (Dec661K1Warning.RunDocs() != 0) fail++;
 
         Console.WriteLine($"dec615: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;

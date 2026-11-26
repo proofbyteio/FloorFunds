@@ -24,12 +24,16 @@ public static class Dec629RebuildWarning
                 @"dec608_rebuild_msg\(\)\s*\{[^}]*WARNING: this permanently deletes the database and all its data\.",
                 RegexOptions.Singleline));
 
-        // Mutant: drop the WARNING helper body — product check must fail.
+        // Mutant: drop the WARNING from rebuild_msg only (K1 may still carry DEC-661 WARNING).
         var mutant = Regex.Replace(setup,
             @"dec608_rebuild_msg\(\)\s*\{[\s\S]*?\n\}",
             "dec608_rebuild_msg() {\n  printf 'Rebuild: %s' \"$(dec608_rebuild_cmd)\"\n}");
-        Ok("dec629-mutant-applied", mutant != setup && !mutant.Contains(WarnExact, StringComparison.Ordinal));
-        Ok("dec629-mutant-caught", !mutant.Contains(WarnExact, StringComparison.Ordinal));
+        static bool RebuildMsgHasWarning(string text) =>
+            Regex.IsMatch(text,
+                @"dec608_rebuild_msg\(\)\s*\{[^}]*WARNING: this permanently deletes the database and all its data\.",
+                RegexOptions.Singleline);
+        Ok("dec629-mutant-applied", mutant != setup && !RebuildMsgHasWarning(mutant));
+        Ok("dec629-mutant-caught", !RebuildMsgHasWarning(mutant));
 
         Console.WriteLine($"dec629-docs: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;

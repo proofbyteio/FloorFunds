@@ -168,7 +168,8 @@ if grep -q '^REFUSE ' <<<"$PRE"; then
 fi
 if grep -q '^EXISTS ' <<<"$PRE" && [[ "$FORCE" -eq 0 ]]; then
   sed -n 's/^EXISTS /Already exists (created by the kit): /p' <<<"$PRE" >&2
-  echo "Refused: re-run with --force to update the kit's own objects (add --drop to recreate the DB). Nothing was changed." >&2; exit 5
+  # DEC-661 / DEC-630: K1 --force/--drop hint carries the same WARNING (byte for byte).
+  echo "Refused: re-run with --force to update the kit's own objects (add --drop to recreate the DB). WARNING: this permanently deletes the database and all its data. Nothing was changed." >&2; exit 5
 fi
 
 # DEC-608 rebuild hint: full command shape; --superuser-cmd is a fixed placeholder (never the real value).
