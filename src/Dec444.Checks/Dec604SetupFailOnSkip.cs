@@ -127,7 +127,8 @@ public static class Dec604SetupFailOnSkip
         catch (Exception ex)
         {
             fail++;
-            Console.WriteLine($"FAIL dec662-superuser-connection :: {ex.GetType().Name}: {ex.Message}");
+            Console.WriteLine(
+                $"FAIL dec663-superuser-connection step={Dec653Superuser.LastStep} :: {ex.GetType().Name}: {ex.Message}");
         }
 
         Console.WriteLine($"dec604: pass={pass} fail={fail}");
@@ -200,7 +201,7 @@ DO $w$ BEGIN RAISE WARNING 'DEC-517 SKIP harness probe'; END $w$;
             var (rc, stdout, stderr) = await Dec653Superuser.ExecSqlAsync(port, "postgres", sql);
             if (rc != 0)
                 throw new InvalidOperationException(
-                    $"DropKitAsync failed rc={rc} sql={sql} stderr={stderr} stdout={stdout}");
+                    $"DropKitAsync failed step={Dec653Superuser.LastStep} rc={rc} sql={sql} stderr={stderr} stdout={stdout}");
         }
 
         await Exec(

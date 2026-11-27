@@ -103,7 +103,8 @@ public static class Dec615NoMigrateHistoryRefuse
         catch (Exception ex)
         {
             fail++;
-            Console.WriteLine($"FAIL dec662-superuser-connection :: {ex.GetType().Name}: {ex.Message}");
+            Console.WriteLine(
+                $"FAIL dec663-superuser-connection step={Dec653Superuser.LastStep} :: {ex.GetType().Name}: {ex.Message}");
         }
 
         // DEC-629/630: WARNING text on --force --drop rebuild hint (docs + mutant).
@@ -320,7 +321,8 @@ public static class Dec615NoMigrateHistoryRefuse
         {
             var (rc, _, stderr) = await Dec653Superuser.ExecSqlAsync(port, "postgres", sql);
             if (rc != 0)
-                throw new InvalidOperationException($"DropKitAsync failed rc={rc} sql={sql} stderr={stderr}");
+                throw new InvalidOperationException(
+                    $"DropKitAsync failed step={Dec653Superuser.LastStep} rc={rc} sql={sql} stderr={stderr}");
         }
         await Exec(
             $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{db}' AND pid <> pg_backend_pid();");
