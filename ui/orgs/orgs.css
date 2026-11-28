@@ -36,8 +36,8 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-#role-chip-text,
-#role-chip-partner {
+/* DEC-669: ellipsis targets #role-chip-text (proposal b). Dead partner-span rule removed (DEC-625/626). */
+#role-chip-text {
   min-width: 0;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -46,7 +46,7 @@
   #role-chip {
     max-width: calc(100vw - 2rem);
   }
-  #role-chip-partner {
+  #role-chip-text {
     display: inline-block;
     max-width: 9rem;
     overflow: hidden;

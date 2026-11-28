@@ -198,6 +198,11 @@ public static class Dec608RebuildHint
         string root, string setupScript, string db, string host, string port, string pw,
         bool force, bool noMigrate, bool dropFirst, string superuserCmd)
     {
+        // DEC-676: refuse before any setup.sh work if the superuser step reached another cluster.
+        var (same, sameDetail) = await Dec653Superuser.EnsureSameServerAsync(port);
+        if (!same)
+            return (1, sameDetail);
+
         if (dropFirst)
             await DropKitAsync(db, port);
         var psi = new ProcessStartInfo("bash", [])

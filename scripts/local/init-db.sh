@@ -46,7 +46,7 @@ fi
 
 exists="$("${PSQL_SUPER[@]}" -tAc "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'" | tr -d '[:space:]')"
 if [[ "$exists" == "1" && "$RESET" -ne 1 ]]; then
-  echo "Refused: database $DB_NAME already exists. Re-run with --reset to drop and recreate it (kit-marked only via setup.sh --force --drop)." >&2
+  echo "Refused: database $DB_NAME already exists. Re-run with --reset to drop and recreate it (kit-marked only via setup.sh --force --drop). WARNING: this permanently deletes the database and all its data." >&2
   exit 5
 fi
 

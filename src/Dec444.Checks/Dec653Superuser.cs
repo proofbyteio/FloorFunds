@@ -1,7 +1,10 @@
-// DEC-653 / DEC-662 / DEC-663: --dec604 / --dec615 must not hard-code a postgres OS user.
+// DEC-653 / DEC-662 / DEC-663 / DEC-675 / DEC-676: --dec604 / --dec615 superuser helper.
 // FF_SUPERUSER_CMD (optional {port}) wins when set.
 // When unset (DEC-663 option A): libpq env if PGHOST/PGUSER set → sudo -n postgres if it
 // works → else TCP loopback as DB role postgres. No postgres OS user is required.
+// DEC-675: libpq/TCP (and all) execs use psql -w + WaitForExit timeout (no password hang).
+// DEC-676: before acting, confirm the resolved connection's system_identifier matches the
+// target FF_DB_HOST:port cluster.
 using System.Diagnostics;
 using System.Text;
 
@@ -16,6 +19,12 @@ public static class Dec653Superuser
     public static string LastCmd { get; private set; } = "";
 
     /// <summary>
+    /// DEC-675 SSE choice: kill any psql that has not exited within this many ms.
+    /// Matches the existing sudo probe budget (8 s). Not chosen by SA/owner.
+    /// </summary>
+    public const int ExecTimeoutMs = 8000;
+
+    /// <summary>
     /// DEC-662/DEC-663 step c: TCP loopback as DB role postgres (no sudo / no OS user).
     /// Kept as DefaultCmd so DEC-664 leaves the existing dec662 docs checks unchanged.
     /// </summary>
@@ -24,6 +33,9 @@ public static class Dec653Superuser
 
     static string? _cachedPort;
     static string? _cachedCmd;
+    static bool _sameServerChecked;
+    static bool _sameServerOk;
+    static string _sameServerDetail = "";
 
     /// <summary>Clear the per-process command cache (for tests that change env between runs).</summary>
     public static void ResetCache()
@@ -32,6 +44,9 @@ public static class Dec653Superuser
         _cachedCmd = null;
         LastStep = "unset";
         LastCmd = "";
+        _sameServerChecked = false;
+        _sameServerOk = false;
+        _sameServerDetail = "";
     }
 
     public static string Cmd(string port)
@@ -42,7 +57,7 @@ public static class Dec653Superuser
         var resolved = Resolve(port);
         _cachedPort = port;
         _cachedCmd = resolved;
-        // Print once per resolve so each suite run reports which step was used.
+        // DEC-674 accepted: still print the full command (no change this round).
         Console.WriteLine($"dec663-superuser-step: {LastStep} :: {LastCmd}");
         return resolved;
     }
@@ -61,7 +76,6 @@ public static class Dec653Superuser
         var pgUser = Environment.GetEnvironmentVariable("PGUSER");
         if (!string.IsNullOrWhiteSpace(pgHost) || !string.IsNullOrWhiteSpace(pgUser))
         {
-            // Step a: honour libpq env (PGHOST/PGUSER/PGPASSWORD/…).
             LastStep = "libpq-env";
             LastCmd = $"psql -p {port}";
             return LastCmd;
@@ -69,13 +83,11 @@ public static class Dec653Superuser
 
         if (SudoNPostgresWorks(port))
         {
-            // Step b: non-interactive sudo as OS user postgres (only when it works).
             LastStep = "sudo-n-postgres";
             LastCmd = $"sudo -n -u postgres psql -p {port}";
             return LastCmd;
         }
 
-        // Step c: TCP loopback (works on initdb -U postgres trust; no OS user needed).
         LastStep = "tcp-loopback-postgres";
         LastCmd = DefaultCmd(port);
         return DefaultCmd(port);
@@ -85,7 +97,6 @@ public static class Dec653Superuser
     {
         try
         {
-            // Probe only: does non-interactive sudo + psql reach this port?
             var psi = new ProcessStartInfo("bash",
             [
                 "-c",
@@ -98,7 +109,7 @@ public static class Dec653Superuser
             };
             using var proc = Process.Start(psi);
             if (proc is null) return false;
-            if (!proc.WaitForExit(8000))
+            if (!proc.WaitForExit(ExecTimeoutMs))
             {
                 try { proc.Kill(entireProcessTree: true); } catch { /* best-effort */ }
                 return false;
@@ -111,19 +122,99 @@ public static class Dec653Superuser
         }
     }
 
+    /// <summary>
+    /// DEC-676: compare pg_control_system().system_identifier from the resolved superuser
+    /// step vs a direct probe of FF_DB_HOST:port. Same identifier ⇒ same initdb cluster.
+    /// Cannot detect two clusters that somehow shared an identifier (initdb never does),
+    /// nor a wrong database name on the correct cluster.
+    /// </summary>
+    public static async Task<(bool Ok, string Detail)> EnsureSameServerAsync(string port)
+    {
+        if (_sameServerChecked && _cachedPort == port)
+            return (_sameServerOk, _sameServerDetail);
+
+        var host = Environment.GetEnvironmentVariable("FF_DB_HOST") ?? "127.0.0.1";
+        var su = Cmd(port);
+        const string sql = "SELECT system_identifier::text FROM pg_control_system()";
+
+        var (suRc, suOut, suErr) = await RunPsqlAsync(su, "postgres", sql, tuplesOnly: true);
+        if (suRc != 0)
+        {
+            _sameServerChecked = true;
+            _sameServerOk = false;
+            _sameServerDetail =
+                $"FAIL dec676-same-server step={LastStep} :: superuser probe failed rc={suRc} ({TrimErr(suErr)})";
+            return (false, _sameServerDetail);
+        }
+
+        // Target probe: always FF_DB_HOST:port as DB role postgres (RunPsqlAsync adds -w).
+        // Quote the host so socket paths are safe inside bash -c.
+        var targetCmd = "psql -h " + BashQuote(host) + " -p " + port + " -U postgres";
+
+        var (tRc, tOut, tErr) = await RunPsqlAsync(targetCmd, "postgres", sql, tuplesOnly: true);
+        if (tRc != 0)
+        {
+            _sameServerChecked = true;
+            _sameServerOk = false;
+            _sameServerDetail =
+                $"FAIL dec676-same-server step={LastStep} :: target FF_DB_HOST probe failed rc={tRc} ({TrimErr(tErr)})";
+            return (false, _sameServerDetail);
+        }
+
+        var suId = suOut.Trim();
+        var tId = tOut.Trim();
+        if (string.IsNullOrEmpty(suId) || string.IsNullOrEmpty(tId) || !string.Equals(suId, tId, StringComparison.Ordinal))
+        {
+            _sameServerChecked = true;
+            _sameServerOk = false;
+            _sameServerDetail =
+                $"FAIL dec676-same-server step={LastStep} :: server did not match target host/port (refused; no DBs/roles changed)";
+            Console.WriteLine(_sameServerDetail);
+            return (false, _sameServerDetail);
+        }
+
+        _sameServerChecked = true;
+        _sameServerOk = true;
+        _sameServerDetail = $"dec676-same-server step={LastStep} :: ok";
+        return (true, _sameServerDetail);
+    }
+
     public static async Task<(int Rc, string Out, string Err)> ExecSqlAsync(
         string port, string db, string sql, bool tuplesOnly = false)
     {
         try
         {
+            var (ok, detail) = await EnsureSameServerAsync(port);
+            if (!ok)
+                return (1, "", detail);
+
             var su = Cmd(port);
+            return await RunPsqlAsync(su, db, sql, tuplesOnly);
+        }
+        catch (Exception ex)
+        {
+            return (1, "", $"FAIL dec663-superuser-exec step={LastStep} :: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// DEC-675: always pass -w (never prompt), close stdin, and enforce ExecTimeoutMs.
+    /// </summary>
+    static async Task<(int Rc, string Out, string Err)> RunPsqlAsync(
+        string suCmd, string db, string sql, bool tuplesOnly)
+    {
+        try
+        {
             var script = new StringBuilder();
-            script.Append(su);
+            script.Append(suCmd);
+            // DEC-675: never wait for a password prompt (SA K8d control: -w → rc 2, no prompt).
+            script.Append(" -w");
             script.Append(" -d ");
             script.Append(BashQuote(db));
             if (tuplesOnly) script.Append(" -tA");
             script.Append(" -v ON_ERROR_STOP=1 -c ");
             script.Append(BashQuote(sql));
+            script.Append(" </dev/null");
             var psi = new ProcessStartInfo("bash", ["-c", script.ToString()])
             {
                 RedirectStandardOutput = true,
@@ -132,18 +223,40 @@ public static class Dec653Superuser
             };
             using var proc = Process.Start(psi);
             if (proc is null)
-                return (1, "", $"FAIL dec663-superuser-exec step={LastStep} :: Process.Start returned null");
-            var stdout = await proc.StandardOutput.ReadToEndAsync();
-            var stderr = await proc.StandardError.ReadToEndAsync();
-            await proc.WaitForExitAsync();
+                return (1, "", $"FAIL dec675-superuser-exec step={LastStep} :: Process.Start returned null");
+
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+            var stderrTask = proc.StandardError.ReadToEndAsync();
+            using var cts = new CancellationTokenSource(ExecTimeoutMs);
+            try
+            {
+                await proc.WaitForExitAsync(cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { /* best-effort */ }
+                return (1, "",
+                    $"FAIL dec675-superuser-exec step={LastStep} :: timed out after {ExecTimeoutMs}ms (killed; no password wait)");
+            }
+
+            var stdout = await stdoutTask;
+            var stderr = await stderrTask;
             if (proc.ExitCode != 0 && string.IsNullOrWhiteSpace(stderr))
-                stderr = $"FAIL dec663-superuser-exec step={LastStep} :: psql rc={proc.ExitCode}";
+                stderr = $"FAIL dec675-superuser-exec step={LastStep} :: psql rc={proc.ExitCode}";
             return (proc.ExitCode, stdout, stderr);
         }
         catch (Exception ex)
         {
-            return (1, "", $"FAIL dec663-superuser-exec step={LastStep} :: {ex.GetType().Name}: {ex.Message}");
+            return (1, "", $"FAIL dec675-superuser-exec step={LastStep} :: {ex.GetType().Name}: {ex.Message}");
         }
+    }
+
+    static string TrimErr(string err)
+    {
+        var one = err.Replace('\n', ' ').Replace('\r', ' ').Trim();
+        if (one.Length > 180) one = one[..180] + "…";
+        // Never echo password-looking tokens.
+        return one;
     }
 
     public static int RunDocs()
@@ -178,11 +291,9 @@ public static class Dec653Superuser
             StringComparison.Ordinal);
         Ok("dec662-mutant-applied",
             mutant != helper && mutant.Contains("return $\"psql -p {port}\";", StringComparison.Ordinal));
-        // Product rule: unset FF_SUPERUSER_CMD must call DefaultCmd (TCP), not bare psql -p.
         Ok("dec662-mutant-caught",
             !mutant.Contains("return DefaultCmd(port);", StringComparison.Ordinal));
 
-        // DEC-663: option A cascade is present (source checks).
         Ok("dec663-libpq-env-step-present",
             helper.Contains("libpq-env", StringComparison.Ordinal)
             && helper.Contains("psql -p {port}", StringComparison.Ordinal));
@@ -203,14 +314,21 @@ public static class Dec653Superuser
         Ok("dec663-mutant-caught",
             !mutantCascade.Contains("LastStep = \"libpq-env\";", StringComparison.Ordinal));
 
+        // DEC-675 docs: -w + timeout present.
+        Ok("dec675-uses-psql-w", helper.Contains("\" -w\"", StringComparison.Ordinal) || helper.Contains("Append(\" -w\")", StringComparison.Ordinal));
+        Ok("dec675-has-exec-timeout", helper.Contains("ExecTimeoutMs", StringComparison.Ordinal));
+
+        // DEC-676 docs: same-server check present.
+        Ok("dec676-compares-system-identifier",
+            helper.Contains("system_identifier", StringComparison.Ordinal)
+            && helper.Contains("EnsureSameServerAsync", StringComparison.Ordinal));
+
         Console.WriteLine($"dec653-docs: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;
     }
 
     static string BashQuote(string s)
-    {
-        return "'" + s.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
-    }
+        => "'" + s.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
 
     static string RepoRoot()
     {

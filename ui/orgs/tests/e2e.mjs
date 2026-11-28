@@ -151,7 +151,7 @@ await step("PB other partner", async () => {
 });
 await step("PA partner-edit", async () => {
   await open(page("pa", H.l1));
-  ok("PA view: chip 'Partner Admin: <partner id>' (TLD 11:57, V11-PARTNERNAME), history visible, no server card", await txt("#role-chip-text") === `Partner Admin: ${H.partner_a}` && await txt("#role-chip-partner") === H.partner_a && await vis("#card-history") && !(await vis("#card-connection")));
+  ok("PA view: chip 'Partner Admin' / 'Partner Admin: {name}' (DEC-668), history visible, no server card", (t => t === "Partner Admin" || (t.startsWith("Partner Admin: ") && !t.includes(H.partner_a)))(await txt("#role-chip-text")) && await vis("#card-history") && !(await vis("#card-connection")));
   await click("#btn-change");
   ok("partner-edit: MFA aria-disabled, focusable, hint 'Only a Super Admin can turn this off.'", await attr("#mfa", "aria-disabled") === "true" && !(await ev(`document.querySelector("#mfa").disabled`))
     && await txt("#mfa-hint") === "Only a Super Admin can turn this off." && (await attr("#mfa", "aria-describedby")).includes("mfa-hint") && await ev(`document.body.dataset.partnerState`) === "partner-edit");
@@ -1018,7 +1018,7 @@ await step("P6d re-entry / saved landing / cross-page guard", async () => {
 });
 await step("PA partner-create", async () => {
   await open(`/as/pa/orgs/${H.partner_a}/locations/new`);
-  ok("partner-create: chip 'Partner Admin: <URL partner id>', MFA locked, no reason field, no downgrade banner", await txt("#role-chip-text") === `Partner Admin: ${H.partner_a}` && await attr("#mfa", "aria-disabled") === "true" && !(await vis("#f-reason")) && !(await vis("#banner-downgrade"))
+  ok("partner-create: chip 'Partner Admin' / 'Partner Admin: {name}' (DEC-668), MFA locked, no reason field, no downgrade banner", (t => t === "Partner Admin" || (t.startsWith("Partner Admin: ") && !t.includes(H.partner_a)))(await txt("#role-chip-text")) && await attr("#mfa", "aria-disabled") === "true" && !(await vis("#f-reason")) && !(await vis("#banner-downgrade"))
     && await ev(`document.body.dataset.partnerState`) === "partner-create" && await txt("#mfa-hint") === "Only a Super Admin can turn this off.");
   await type("#lname", "UI Cage 6"); await mouseClick("#m-entra"); await type("#dname", "UI Casino A"); await type("#tenant", H.t_free); await save();
   await until(`document.body.dataset.state === "saved"`);

@@ -113,6 +113,11 @@ public static class Dec615NoMigrateHistoryRefuse
         if (Dec636MixedHistoryBracket.RunDocs() != 0) fail++;
         // DEC-661: K1 EXISTS refusal also carries the WARNING (docs + mutant).
         if (Dec661K1Warning.RunDocs() != 0) fail++;
+        // DEC-679: init-db.sh --reset WARNING (docs only; fail-only hook).
+        if (Dec679InitDbResetWarning.RunDocs() != 0) fail++;
+        // DEC-675 / DEC-676 live checks (fail-only; own pass counts; need env ports).
+        if (await Dec675PasswordNoHang.RunAsync() != 0) fail++;
+        if (await Dec676WrongClusterRefuse.RunAsync() != 0) fail++;
 
         Console.WriteLine($"dec615: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;
@@ -282,6 +287,11 @@ public static class Dec615NoMigrateHistoryRefuse
         string setupScript, string root, string db, string host, string port, string pw,
         bool force, bool noMigrate, bool dropFirst)
     {
+        // DEC-676: refuse before any setup.sh work if the superuser step reached another cluster.
+        var (same, sameDetail) = await Dec653Superuser.EnsureSameServerAsync(port);
+        if (!same)
+            return (1, sameDetail);
+
         if (dropFirst)
             await DropKitAsync(db, port);
         var psi = new ProcessStartInfo("bash", [])
