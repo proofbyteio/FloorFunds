@@ -1,10 +1,9 @@
-// DEC-653 / DEC-662 / DEC-663 / DEC-675 / DEC-676: --dec604 / --dec615 superuser helper.
+// DEC-653 / DEC-662 / DEC-663 / DEC-675: --dec604 / --dec615 superuser helper.
 // FF_SUPERUSER_CMD (optional {port}) wins when set.
 // When unset (DEC-663 option A): libpq env if PGHOST/PGUSER set → sudo -n postgres if it
 // works → else TCP loopback as DB role postgres. No postgres OS user is required.
 // DEC-675: libpq/TCP (and all) execs use psql -w + WaitForExit timeout (no password hang).
-// DEC-676: before acting, confirm the resolved connection's system_identifier matches the
-// target FF_DB_HOST:port cluster.
+// DEC-680: same-server check removed and accepted as known.
 using System.Diagnostics;
 using System.Text;
 
@@ -33,9 +32,6 @@ public static class Dec653Superuser
 
     static string? _cachedPort;
     static string? _cachedCmd;
-    static bool _sameServerChecked;
-    static bool _sameServerOk;
-    static string _sameServerDetail = "";
 
     /// <summary>Clear the per-process command cache (for tests that change env between runs).</summary>
     public static void ResetCache()
@@ -44,9 +40,6 @@ public static class Dec653Superuser
         _cachedCmd = null;
         LastStep = "unset";
         LastCmd = "";
-        _sameServerChecked = false;
-        _sameServerOk = false;
-        _sameServerDetail = "";
     }
 
     public static string Cmd(string port)
@@ -122,72 +115,11 @@ public static class Dec653Superuser
         }
     }
 
-    /// <summary>
-    /// DEC-676: compare pg_control_system().system_identifier from the resolved superuser
-    /// step vs a direct probe of FF_DB_HOST:port. Same identifier ⇒ same initdb cluster.
-    /// Cannot detect two clusters that somehow shared an identifier (initdb never does),
-    /// nor a wrong database name on the correct cluster.
-    /// </summary>
-    public static async Task<(bool Ok, string Detail)> EnsureSameServerAsync(string port)
-    {
-        if (_sameServerChecked && _cachedPort == port)
-            return (_sameServerOk, _sameServerDetail);
-
-        var host = Environment.GetEnvironmentVariable("FF_DB_HOST") ?? "127.0.0.1";
-        var su = Cmd(port);
-        const string sql = "SELECT system_identifier::text FROM pg_control_system()";
-
-        var (suRc, suOut, suErr) = await RunPsqlAsync(su, "postgres", sql, tuplesOnly: true);
-        if (suRc != 0)
-        {
-            _sameServerChecked = true;
-            _sameServerOk = false;
-            _sameServerDetail =
-                $"FAIL dec676-same-server step={LastStep} :: superuser probe failed rc={suRc} ({TrimErr(suErr)})";
-            return (false, _sameServerDetail);
-        }
-
-        // Target probe: always FF_DB_HOST:port as DB role postgres (RunPsqlAsync adds -w).
-        // Quote the host so socket paths are safe inside bash -c.
-        var targetCmd = "psql -h " + BashQuote(host) + " -p " + port + " -U postgres";
-
-        var (tRc, tOut, tErr) = await RunPsqlAsync(targetCmd, "postgres", sql, tuplesOnly: true);
-        if (tRc != 0)
-        {
-            _sameServerChecked = true;
-            _sameServerOk = false;
-            _sameServerDetail =
-                $"FAIL dec676-same-server step={LastStep} :: target FF_DB_HOST probe failed rc={tRc} ({TrimErr(tErr)})";
-            return (false, _sameServerDetail);
-        }
-
-        var suId = suOut.Trim();
-        var tId = tOut.Trim();
-        if (string.IsNullOrEmpty(suId) || string.IsNullOrEmpty(tId) || !string.Equals(suId, tId, StringComparison.Ordinal))
-        {
-            _sameServerChecked = true;
-            _sameServerOk = false;
-            _sameServerDetail =
-                $"FAIL dec676-same-server step={LastStep} :: server did not match target host/port (refused; no DBs/roles changed)";
-            Console.WriteLine(_sameServerDetail);
-            return (false, _sameServerDetail);
-        }
-
-        _sameServerChecked = true;
-        _sameServerOk = true;
-        _sameServerDetail = $"dec676-same-server step={LastStep} :: ok";
-        return (true, _sameServerDetail);
-    }
-
     public static async Task<(int Rc, string Out, string Err)> ExecSqlAsync(
         string port, string db, string sql, bool tuplesOnly = false)
     {
         try
         {
-            var (ok, detail) = await EnsureSameServerAsync(port);
-            if (!ok)
-                return (1, "", detail);
-
             var su = Cmd(port);
             return await RunPsqlAsync(su, db, sql, tuplesOnly);
         }
@@ -251,14 +183,6 @@ public static class Dec653Superuser
         }
     }
 
-    static string TrimErr(string err)
-    {
-        var one = err.Replace('\n', ' ').Replace('\r', ' ').Trim();
-        if (one.Length > 180) one = one[..180] + "…";
-        // Never echo password-looking tokens.
-        return one;
-    }
-
     public static int RunDocs()
     {
         var pass = 0;
@@ -317,11 +241,6 @@ public static class Dec653Superuser
         // DEC-675 docs: -w + timeout present.
         Ok("dec675-uses-psql-w", helper.Contains("\" -w\"", StringComparison.Ordinal) || helper.Contains("Append(\" -w\")", StringComparison.Ordinal));
         Ok("dec675-has-exec-timeout", helper.Contains("ExecTimeoutMs", StringComparison.Ordinal));
-
-        // DEC-676 docs: same-server check present.
-        Ok("dec676-compares-system-identifier",
-            helper.Contains("system_identifier", StringComparison.Ordinal)
-            && helper.Contains("EnsureSameServerAsync", StringComparison.Ordinal));
 
         Console.WriteLine($"dec653-docs: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;

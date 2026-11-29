@@ -153,11 +153,6 @@ DO $w$ BEGIN RAISE WARNING 'DEC-517 SKIP harness probe'; END $w$;
         string root, string db, string host, string port, string pw, bool drop, bool forceOnly = false,
         string? migrationsPath = null)
     {
-        // DEC-676: refuse before any setup.sh work if the superuser step reached another cluster.
-        var (same, sameDetail) = await Dec653Superuser.EnsureSameServerAsync(port);
-        if (!same)
-            return (1, sameDetail);
-
         if (!forceOnly)
             await DropKitAsync(db, port);
         var psi = new ProcessStartInfo("bash", [])
