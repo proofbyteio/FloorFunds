@@ -3,7 +3,14 @@
 // the whole Npgsql pool, so one bad client request degrades every other request.
 //
 //   --roles-malformed-docs   source gates + mutant (no database needed)
-//   --roles-malformed        same + HTTP cases when ADMIN_API_BASE and SA_TOKEN are set
+//   --roles-malformed        same + HTTP cases. Needs ADMIN_API_BASE and one way to sign in as Super Admin:
+//                              SA_TOKEN           a bearer token, when ADMIN_API_BASE is the Admin API itself
+//                              ADMIN_API_COOKIE   the admin shell's session cookie (name=value, e.g. admin_shell=...),
+//                                                 when ADMIN_API_BASE is the shell (http://127.0.0.1:5099). The shell
+//                                                 keeps the token server-side, replaces Authorization with it, and
+//                                                 proxies /api, so SA_TOKEN may be left unset.
+//                            Sign in as local_sa in a browser, then copy the admin_shell cookie value from the
+//                            browser's developer tools (it is HttpOnly, so a page script cannot read it).
 using System.Net.Http.Headers;
 using System.Text;
 
@@ -56,11 +63,13 @@ public static class RolesMalformedBody
         var docs = RunDocs();
         var baseUrl = Environment.GetEnvironmentVariable("ADMIN_API_BASE") ?? "";
         var saTok = Environment.GetEnvironmentVariable("SA_TOKEN") ?? "";
-        if (string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(saTok))
+        var cookie = Environment.GetEnvironmentVariable("ADMIN_API_COOKIE") ?? "";
+        if (string.IsNullOrWhiteSpace(baseUrl) || (string.IsNullOrWhiteSpace(saTok) && string.IsNullOrWhiteSpace(cookie)))
         {
-            Console.WriteLine("SKIP roles-malformed-http: set ADMIN_API_BASE and SA_TOKEN");
+            Console.WriteLine("SKIP roles-malformed-http: set ADMIN_API_BASE and SA_TOKEN or ADMIN_API_COOKIE");
             return docs;
         }
+        var auth = new Auth(saTok.Trim(), cookie.Trim());
 
         var pass = 0;
         var fail = 0;
@@ -94,7 +103,7 @@ public static class RolesMalformedBody
 
         foreach (var c in cases)
         {
-            var (status, body) = await SendRaw(http, saTok, c.Method, c.Path, c.Body);
+            var (status, body) = await SendRaw(http, auth, c.Method, c.Path, c.Body);
             Ok($"{c.Name}-422-{c.Error}",
                 status == 422 && body.Contains($"\"{c.Error}\"", StringComparison.Ordinal),
                 $"status={status} body={body}");
@@ -103,7 +112,7 @@ public static class RolesMalformedBody
         // A request that used to take the 500 path also cleared the connection pool; the next request must be unaffected.
         using (var req = new HttpRequestMessage(HttpMethod.Get, "api/roles"))
         {
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", saTok);
+            auth.Apply(req);
             using var res = await http.SendAsync(req);
             Ok("roles-list-still-200-after-bad-bodies", (int)res.StatusCode == 200, $"status={(int)res.StatusCode}");
         }
@@ -112,10 +121,20 @@ public static class RolesMalformedBody
         return fail == 0 && docs == 0 ? 0 : 1;
     }
 
-    static async Task<(int Status, string Body)> SendRaw(HttpClient http, string tok, HttpMethod method, string path, string body)
+    /// <summary>How the check signs in: a bearer token, a session cookie, or both. Either is enough on its own.</summary>
+    sealed record Auth(string Token, string Cookie)
+    {
+        public void Apply(HttpRequestMessage req)
+        {
+            if (Token.Length > 0) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
+            if (Cookie.Length > 0) req.Headers.TryAddWithoutValidation("Cookie", Cookie);
+        }
+    }
+
+    static async Task<(int Status, string Body)> SendRaw(HttpClient http, Auth auth, HttpMethod method, string path, string body)
     {
         using var req = new HttpRequestMessage(method, path);
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tok);
+        auth.Apply(req);
         req.Content = new StringContent(body, Encoding.UTF8, "application/json");
         using var res = await http.SendAsync(req);
         return ((int)res.StatusCode, await res.Content.ReadAsStringAsync());
