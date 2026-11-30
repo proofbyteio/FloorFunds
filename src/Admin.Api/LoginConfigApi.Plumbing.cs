@@ -128,12 +128,24 @@ public sealed partial class LoginConfigApi
     /// </summary>
     public const string RequestIdHeader = RequestEnvelope.Header;
 
+    // A request holds one pooled connection for its whole transaction and, while still holding it, opens a second short one: the denial
+    // audit row (WriteLevelDeniedAsync, WriteDeniedAsync, which must commit even though the request rolls back), LocationPartnerAsync
+    // and ThrowNameTakenAsync. Never more than two at once. If every pooled connection is held by a request waiting for its second,
+    // none can finish: each waits out the acquire timeout and fails with a 500, and the denial it was about to record is never written.
+    // Admitting at most half the pool's size makes that impossible (N requests x 2 connections <= pool size); the rest wait here.
+    readonly SemaphoreSlim requestGate = new(RequestSlots(db));
+    static readonly TimeSpan RequestGateWait = TimeSpan.FromSeconds(10);
+
+    /// <summary>Requests allowed to hold database connections at once: half the pool, so each can take its second connection.</summary>
+    static int RequestSlots(NpgsqlDataSource ds) => Math.Max(1, new NpgsqlConnectionStringBuilder(ds.ConnectionString).MaxPoolSize / 2);
+
     async Task<IResult> Run(HttpContext ctx, Func<Caller, NpgsqlConnection, NpgsqlTransaction, Task<IResult>> f)
     {
         var requestId = RequestEnvelope.Id(ctx);
         ctx.Response.Headers.CacheControl = "no-store";
         NpgsqlConnection? c = null;
         NpgsqlTransaction? tx = null;
+        var gated = false;
         try
         {
             IssuedSession issued;
@@ -156,6 +168,13 @@ public sealed partial class LoginConfigApi
                 return Results.StatusCode(503);
             }
             var id = issued.Identity;
+            if (!await requestGate.WaitAsync(RequestGateWait, ctx.RequestAborted))
+            {
+                log.LogWarning("admin-api busy: no request slot within {Seconds} s: 503, request_id={RequestId}", (int)RequestGateWait.TotalSeconds, requestId);
+                ctx.Response.Headers.RetryAfter = "5";
+                return Results.StatusCode(503);
+            }
+            gated = true;
             c = await db.OpenConnectionAsync(ctx.RequestAborted);
             tx = await c.BeginTransactionAsync(ctx.RequestAborted);
             try { await BeginRequestAsync(c, tx, issued.SessionToken); }
@@ -219,6 +238,7 @@ public sealed partial class LoginConfigApi
         {
             if (tx is not null) await tx.DisposeAsync();
             if (c is not null) await c.DisposeAsync();
+            if (gated) requestGate.Release();   // only after the connection is back in the pool
         }
     }
 

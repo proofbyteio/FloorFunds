@@ -115,7 +115,9 @@ public sealed record AdminApiOptions
         if (SigningKeys.Count > 0)
             throw new InvalidOperationException("the host does not hold signing keys");
         if (!File.Exists(AuditSchemaPath)) throw new InvalidOperationException("audit-events.schema.json not found (Audit:SchemaPath)");
-        _ = new NpgsqlConnectionStringBuilder(ConnectionString);
+        // A request holds one pooled connection and briefly needs a second (denial audit row, partner lookup): a pool of 1 can never serve it.
+        if (new NpgsqlConnectionStringBuilder(ConnectionString).MaxPoolSize < 2)
+            throw new InvalidOperationException("ADMIN_API_CONNECTION_STRING: Maximum Pool Size must be at least 2 (a request needs two connections at once)");
         if (BodyReadTimeout <= TimeSpan.Zero || BodyReadTimeout > TimeSpan.FromSeconds(60)) throw new InvalidOperationException("BodyReadTimeout must be in (0, 60] s");
         if (ReasonMinLength < ReasonFloor || ReasonMaxLength > ReasonCeiling || ReasonMinLength > ReasonMaxLength)
             throw new InvalidOperationException($"config LoginConfig:ReasonMinLength / LoginConfig:ReasonMaxLength must satisfy {ReasonFloor} <= min <= max <= {ReasonCeiling} (DB CHECK llcc_reason)");
