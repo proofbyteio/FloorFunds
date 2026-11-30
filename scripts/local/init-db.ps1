@@ -33,7 +33,8 @@ function New-LocalPassword {
 $psql = Get-Command psql -ErrorAction SilentlyContinue
 if (-not $psql) { Write-Error 'psql not on PATH. Install PostgreSQL client tools (winget install PostgreSQL.PostgreSQL).'; exit 3 }
 
-$exists = (& psql -h $DbHost -p $Port -U $Superuser -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$Db'").Trim()
+# Wrapped in a string: psql prints nothing when the DB is absent, and $null.Trim() throws.
+$exists = "$(& psql -h $DbHost -p $Port -U $Superuser -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$Db'")".Trim()
 if ($exists -eq '1' -and -not $Reset) {
   Write-Error "Refused: database $Db already exists. Re-run with -Reset to drop and recreate (kit-marked only)."
   exit 5

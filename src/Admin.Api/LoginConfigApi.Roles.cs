@@ -67,6 +67,25 @@ public sealed partial class LoginConfigApi
         return t;
     }
 
+    /// <summary>
+    /// Reads a role request body as a JSON object. Too large = 413; anything that is not a well-formed object
+    /// (malformed, empty, duplicate keys, undecodable string, deeper than DocOpts allows) = 422 invalid_json.
+    /// Goes through <see cref="ParseObject"/> so no parse failure can escape as an unhandled exception (500).
+    /// </summary>
+    async Task<JsonElement> ReadRoleBodyAsync(HttpContext ctx)
+    {
+        var read = await ReadBodyAsync(ctx);
+        if (read.TooLarge) throw Err(413, "body_too_large");
+        return ParseObject(read.Bytes) ?? throw Err(422, "invalid_json");
+    }
+
+    /// <summary>A JSON integer property. Wrong type, fractional or out of range = false (TryGetInt32 itself throws on non-numbers).</summary>
+    static bool TryRoleInt(JsonElement root, string name, out int value)
+    {
+        value = 0;
+        return root.TryGetProperty(name, out var el) && el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out value);
+    }
+
     static JsonObject ParseRoleLevels(JsonElement levelsEl)
     {
         if (levelsEl.ValueKind != JsonValueKind.Object)
@@ -181,13 +200,8 @@ public sealed partial class LoginConfigApi
         await EnsureSuperAdmin(who, ScreenLevels.Edit);
         if (!who.IsSuper) throw Err(403, "forbidden");
         if (string.IsNullOrWhiteSpace(roleId) || roleId.Length > 64) throw Err(404, "not_found");
-        var read = await ReadBodyAsync(ctx);
-        if (read.TooLarge) throw Err(413, "body_too_large");
-        if (read.Bytes is null) throw Err(422, "invalid_json");
-        using var doc = JsonDocument.Parse(read.Bytes, DocOpts);
-        if (doc.RootElement.ValueKind != JsonValueKind.Object) throw Err(422, "invalid_json");
-        var root = doc.RootElement;
-        if (!root.TryGetProperty("version", out var verEl) || !verEl.TryGetInt32(out var version))
+        var root = await ReadRoleBodyAsync(ctx);
+        if (!TryRoleInt(root, "version", out var version))
             throw Err(422, "version_required");
         if (!root.TryGetProperty("reason", out var reasonEl))
             throw Err(422, "reason_required");
@@ -214,12 +228,7 @@ public sealed partial class LoginConfigApi
     {
         // DEC-616: audit action "create" at Edit need (2). Schema enum already allows "create".
         await EnsureSuperAdmin(who, ScreenLevels.Edit, "create");
-        var read = await ReadBodyAsync(ctx);
-        if (read.TooLarge) throw Err(413, "body_too_large");
-        if (read.Bytes is null) throw Err(422, "invalid_json");
-        using var doc = JsonDocument.Parse(read.Bytes, DocOpts);
-        if (doc.RootElement.ValueKind != JsonValueKind.Object) throw Err(422, "invalid_json");
-        var root = doc.RootElement;
+        var root = await ReadRoleBodyAsync(ctx);
         var name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
         var reason = root.TryGetProperty("reason", out var r) ? NormalizeRoleReason(r, required: false) : "";
         try
@@ -243,13 +252,8 @@ public sealed partial class LoginConfigApi
     {
         await EnsureSuperAdmin(who, ScreenLevels.Edit);
         if (string.IsNullOrWhiteSpace(roleId) || roleId.Length > 64) throw Err(404, "not_found");
-        var read = await ReadBodyAsync(ctx);
-        if (read.TooLarge) throw Err(413, "body_too_large");
-        if (read.Bytes is null) throw Err(422, "invalid_json");
-        using var doc = JsonDocument.Parse(read.Bytes, DocOpts);
-        if (doc.RootElement.ValueKind != JsonValueKind.Object) throw Err(422, "invalid_json");
-        var root = doc.RootElement;
-        if (!root.TryGetProperty("version", out var verEl) || !verEl.TryGetInt32(out var version))
+        var root = await ReadRoleBodyAsync(ctx);
+        if (!TryRoleInt(root, "version", out var version))
             throw Err(422, "version_required");
         var name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
         var reason = root.TryGetProperty("reason", out var r) ? NormalizeRoleReason(r, required: false) : "";
@@ -277,13 +281,8 @@ public sealed partial class LoginConfigApi
         // Partner/client activate and deactivate both use Delete (EnsureLevelAndLocationsDelete).
         await EnsureSuperAdmin(who, ScreenLevels.Delete);
         if (string.IsNullOrWhiteSpace(roleId) || roleId.Length > 64) throw Err(404, "not_found");
-        var read = await ReadBodyAsync(ctx);
-        if (read.TooLarge) throw Err(413, "body_too_large");
-        if (read.Bytes is null) throw Err(422, "invalid_json");
-        using var doc = JsonDocument.Parse(read.Bytes, DocOpts);
-        if (doc.RootElement.ValueKind != JsonValueKind.Object) throw Err(422, "invalid_json");
-        var root = doc.RootElement;
-        if (!root.TryGetProperty("version", out var verEl) || !verEl.TryGetInt32(out var version))
+        var root = await ReadRoleBodyAsync(ctx);
+        if (!TryRoleInt(root, "version", out var version))
             throw Err(422, "version_required");
         if (!root.TryGetProperty("active", out var actEl) || (actEl.ValueKind is not JsonValueKind.True and not JsonValueKind.False))
             throw Err(422, "active_required");
