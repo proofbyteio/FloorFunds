@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../KitAdmin/KitAdmin.cs" Link="KitAdmin.cs" />
+    <Compile Include="../Dec444.Checks/ApiSource.cs" Link="ApiSource.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Admin.Api/Admin.Api.csproj" />

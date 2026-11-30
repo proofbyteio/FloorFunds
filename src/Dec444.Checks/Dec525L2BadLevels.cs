@@ -15,7 +15,7 @@ public static class Dec525L2BadLevels
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var roles = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "LoginConfigApi.Roles.cs"));
+        var roles = ApiSource.Roles(RepoRoot());
         Ok("parse-checks-number-kind-before-trygetint32",
             roles.Contains("ValueKind != JsonValueKind.Number", StringComparison.Ordinal)
             && roles.Contains("TryGetInt32", StringComparison.Ordinal)

@@ -13,7 +13,7 @@ public static class Dec503RolesGridAudit
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var roles = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "LoginConfigApi.Roles.cs"));
+        var roles = ApiSource.Roles(RepoRoot());
 
         Ok("ensure-super-admin-writes-level-denied",
             roles.Contains("EnsureSuperAdmin", StringComparison.Ordinal)

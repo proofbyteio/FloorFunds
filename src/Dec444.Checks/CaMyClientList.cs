@@ -16,7 +16,7 @@ public static class CaMyClientList
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var api = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "LoginConfigApi.cs"));
+        var api = ApiSource.Handlers(RepoRoot());
 
         Ok("list-clients-ca-my-client-fallback",
             api.Contains("ScreenLevels.MyClient", StringComparison.Ordinal)

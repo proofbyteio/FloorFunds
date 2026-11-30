@@ -13,7 +13,7 @@ public static class Dec627Comment
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var api = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "LoginConfigApi.cs"));
+        var api = ApiSource.Handlers(RepoRoot());
         var listIdx = api.IndexOf("ListOrgClientsAsync", StringComparison.Ordinal);
         Ok("list-org-clients-present", listIdx >= 0);
         var slice = listIdx >= 0 ? api.Substring(listIdx, Math.Min(600, api.Length - listIdx)) : "";

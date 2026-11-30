@@ -17,8 +17,8 @@ static class ReleaseChecks
 
         var root = RepoRoot();
         var host = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "AdminApiHost.cs"));
-        var api = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "LoginConfigApi.cs"));
-        var rolesApi = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "LoginConfigApi.Roles.cs"));
+        var api = ApiSource.Handlers(root);
+        var rolesApi = ApiSource.Roles(root);
         var shell = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "shell.js"));
         var gridUi = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "roles-grid.mjs"));
         var permSql = File.ReadAllText(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec449RolePermission.sql"));

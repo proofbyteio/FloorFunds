@@ -37,7 +37,7 @@ static class CaLocationWrites403
             Console.Error.WriteLine("refuse: LoginConfigApi.cs / AdminApiHost.cs not found");
             return 2;
         }
-        var api = File.ReadAllText(apiPath);
+        var api = ApiSource.Handlers(RepoRoot());
         var host = File.ReadAllText(hostPath);
 
         // DEC-452: CA still reads; this line must stay unchanged.

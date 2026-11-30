@@ -16,7 +16,7 @@ public static class Dec524AccessChanged
         }
 
         var root = RepoRoot();
-        var api = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "LoginConfigApi.cs"));
+        var api = ApiSource.Handlers(root);
         var auth = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "AdminAuth.cs"));
         var shell = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "shell.js"));
         var handoff = File.ReadAllText(Path.Combine(root, "src", "Login.StandIn", "Handoff.cs"));

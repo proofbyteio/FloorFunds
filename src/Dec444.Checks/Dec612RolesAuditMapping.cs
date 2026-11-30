@@ -35,8 +35,7 @@ public static class Dec612RolesAuditMapping
         }
 
         var root = RepoRoot();
-        var rolesPath = Path.Combine(root, "src", "Admin.Api", "LoginConfigApi.Roles.cs");
-        var roles = await File.ReadAllTextAsync(rolesPath);
+        var roles = ApiSource.Roles(root);
 
         // Source pin (second layer): EnsureSuperAdmin need within ~300 chars of the method name
         // (bounded so Put cannot falsely match Create's Edit).

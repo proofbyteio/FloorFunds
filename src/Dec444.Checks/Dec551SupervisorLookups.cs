@@ -41,7 +41,7 @@ public static class Dec551SupervisorLookups
         }
         Ok("no-existing-supervisor-lookup-403-asserts", true);
 
-        var api = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "LoginConfigApi.cs"));
+        var api = ApiSource.Handlers(root);
         var host = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "AdminApiHost.cs"));
         var detail = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "org-detail.mjs"));
 
