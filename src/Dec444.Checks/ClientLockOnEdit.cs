@@ -53,7 +53,7 @@ public static class ClientLockOnEdit
             return 2;
         }
 
-        var api = File.ReadAllText(apiPath);
+        var api = ApiSource.Handlers(RepoRoot());
         var shell = File.ReadAllText(shellPath);
         var form = File.ReadAllText(formPath);
 

@@ -362,7 +362,7 @@ static class Req064Suite
 
             var options = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "AdminApiOptions.cs"));
             var auth = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "AdminAuth.cs"));
-            var api = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "LoginConfigApi.cs"));
+            var api = Dec444.Checks.ApiSource.Handlers(RepoRoot());
             var outbox = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "AuditOutbox.cs"));
             Check("admin-api-create-inserts-location", api.Contains("INSERT INTO auth.location (location_id, partner_id, slug, name) VALUES ($1, $2, $3, $4)", StringComparison.Ordinal));
             Check("admin-api-create-inserts-location-login-config", api.Contains("INSERT INTO auth.location_login_config (", StringComparison.Ordinal));

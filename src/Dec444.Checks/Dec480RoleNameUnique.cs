@@ -23,7 +23,7 @@ public static class Dec480RoleNameUnique
         var root = RepoRoot();
         var sql = File.ReadAllText(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec480RoleNameUnique.sql"));
         var mig = File.ReadAllText(Path.Combine(root, "db", "migrations.sql"));
-        var apiRoles = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "LoginConfigApi.Roles.cs"));
+        var apiRoles = ApiSource.Roles(root);
         var copyCs = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "RoleNameTakenCopy.cs"));
         var copyJs = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "role-name-taken.mjs"));
         var grid = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "roles-grid.mjs"));

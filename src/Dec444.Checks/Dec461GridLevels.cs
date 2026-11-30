@@ -20,7 +20,7 @@ public static class Dec461GridLevels
         }
 
         var resolver = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "AssignmentResolver.cs"));
-        var api = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "LoginConfigApi.cs"));
+        var api = ApiSource.Handlers(RepoRoot());
         var mig = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Auth.Data", "Migrations", "Dec461ScreenLevelForWire.sql"));
 
         Ok("resolver-reads-screen-level-for-wire",

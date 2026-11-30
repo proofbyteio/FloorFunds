@@ -16,7 +16,7 @@ public static class Dec562LevelDeniedGates
         }
 
         var root = RepoRoot();
-        var api = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "LoginConfigApi.cs"));
+        var api = ApiSource.Handlers(root);
 
         // PUT login-config gate (~LoginMethodWrite): level_denied then DenyAsync.
         Ok("put-login-config-writes-level-denied",
