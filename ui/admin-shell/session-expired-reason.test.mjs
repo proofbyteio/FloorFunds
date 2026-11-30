@@ -61,10 +61,12 @@ check("non-expired-401-goes-to-signin-without-reason", location.went === "/signi
 // Mutant: drop the expiry sentence from Handoff.
 const file = join(repo, "src/Login.StandIn/Handoff.cs");
 const src = readFileSync(file, "utf8");
-const mutated = src.replace(
+// The needle spans lines with "\n"; match against LF text so it also applies on a CRLF checkout. The original bytes are written back below.
+const srcLf = src.replace(/\r\n/g, "\n");
+const mutated = srcLf.replace(
   'reason == "expired"\n                ? $"""<p class="card__subtitle" data-testid="session-expired-sentence">For security, {E(Ui.ProductName)} asks for your sign-in again.</p>"""\n                : "";',
   'reason == "expired"\n                ? ""\n                : "";');
-check("expiry-sentence-mutant-applied", mutated !== src);
+check("expiry-sentence-mutant-applied", mutated !== srcLf);
 writeFileSync(file, mutated);
 const still = readFileSync(file, "utf8");
 const killed = !still.includes("asks for your sign-in again");

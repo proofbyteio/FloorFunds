@@ -17,11 +17,11 @@ public static class Dec524AccessChanged
 
         var root = RepoRoot();
         var api = ApiSource.Handlers(root);
-        var auth = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "AdminAuth.cs"));
-        var shell = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "shell.js"));
-        var handoff = File.ReadAllText(Path.Combine(root, "src", "Login.StandIn", "Handoff.cs"));
-        var server = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "server.mjs"));
-        var issuer = File.ReadAllText(Path.Combine(root, "src", "Auth.Issuer", "Program.cs"));
+        var auth = ApiSource.ReadLf(Path.Combine(root, "src", "Admin.Api", "AdminAuth.cs"));
+        var shell = ApiSource.ReadLf(Path.Combine(root, "ui", "admin-shell", "shell.js"));
+        var handoff = ApiSource.ReadLf(Path.Combine(root, "src", "Login.StandIn", "Handoff.cs"));
+        var server = ApiSource.ReadLf(Path.Combine(root, "ui", "admin-shell", "server.mjs"));
+        var issuer = ApiSource.ReadLf(Path.Combine(root, "src", "Auth.Issuer", "Program.cs"));
 
         Ok("is-access-changed-helper",
             api.Contains("IsAccessChanged", StringComparison.Ordinal)

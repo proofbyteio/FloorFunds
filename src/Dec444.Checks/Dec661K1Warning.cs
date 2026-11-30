@@ -20,7 +20,7 @@ public static class Dec661K1Warning
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var setup = File.ReadAllText(Path.Combine(RepoRoot(), "db", "setup.sh"));
+        var setup = ApiSource.ReadLf(Path.Combine(RepoRoot(), "db", "setup.sh"));
         // Isolate the K1 EXISTS / --force refusal (not the DEC-608 rebuild_msg paths).
         var k1Idx = setup.IndexOf("add --drop to recreate the DB", StringComparison.Ordinal);
         Ok("dec661-k1-drop-mention-present", k1Idx >= 0);

@@ -17,7 +17,7 @@ public static class Dec629RebuildWarning
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var setup = File.ReadAllText(Path.Combine(RepoRoot(), "db", "setup.sh"));
+        var setup = ApiSource.ReadLf(Path.Combine(RepoRoot(), "db", "setup.sh"));
         Ok("dec629-warning-exact-in-setup", setup.Contains(WarnExact, StringComparison.Ordinal));
         Ok("dec629-rebuild-msg-wraps-cmd",
             Regex.IsMatch(setup,

@@ -99,7 +99,11 @@ const fontFiles = {
   "ui/theme/apple-touch-icon.png": "4c5ff5af68095839d9c4a13169fc0bd6656b8b807204076781801ec48e97d48e",
 };
 for (const [rel, want] of Object.entries(fontFiles)) {
-  const got = createHash("sha256").update(readFileSync(join(root, rel))).digest("hex");
+  // Text files are hashed with LF line endings (the pinned values are of the committed files; a Windows checkout with core.autocrlf=true
+  // has CRLF). Binary files (woff2, png, ico) are hashed as they are.
+  const raw = readFileSync(join(root, rel));
+  const bytes = /\.(txt|svg)$/i.test(rel) ? Buffer.from(raw.toString("utf8").replace(/\r\n/g, "\n")) : raw;
+  const got = createHash("sha256").update(bytes).digest("hex");
   check("sha256-" + rel.split("/").pop(), got === want, got);
 }
 check("inter-font-face-swap", tokens.includes('font-family: Inter') && tokens.includes("font-display: swap") && tokens.includes('url("fonts/InterVariable.woff2")') && tokens.includes('url("fonts/InterVariable-Italic.woff2")'));
@@ -174,7 +178,7 @@ try {
 }
 
 try {
-  const text = tokenBytes.toString("utf8").replace("    scale: none;\n", "");
+  const text = tokenBytes.toString("utf8").replace(/\r\n/g, "\n").replace("    scale: none;\n", "");
   writeFileSync(tokensPath, text);
   const out = await runChild();
   check("mutant-reduced-motion-guard-killed", out.includes("FAIL scale-absent-under-reduced-motion"));

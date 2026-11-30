@@ -21,7 +21,7 @@ public static class Dec679InitDbResetWarning
         }
 
         var path = Path.Combine(RepoRoot(), "scripts", "local", "init-db.sh");
-        var text = File.ReadAllText(path);
+        var text = ApiSource.ReadLf(path);
         Ok("dec679-warning-exact", text.Contains(WarnExact, StringComparison.Ordinal));
         Ok("dec679-line-has-reset-and-warning",
             text.Contains("Re-run with --reset to drop and recreate it", StringComparison.Ordinal)

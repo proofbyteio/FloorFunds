@@ -15,7 +15,7 @@ public static class Dec648NamedRoleErrors
 
         var root = RepoRoot();
         var roles = ApiSource.Roles(root);
-        var grid = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "roles-grid.mjs"));
+        var grid = ApiSource.ReadLf(Path.Combine(root, "ui", "admin-shell", "roles-grid.mjs"));
 
         Ok("map-role-ex-passes-reason-length",
             roles.Contains("m is \"name_taken\" or \"reason_length\" or \"level_above_max\"", StringComparison.Ordinal));

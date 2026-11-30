@@ -18,7 +18,7 @@ public static class Dec636MixedHistoryBracket
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var setup = File.ReadAllText(Path.Combine(RepoRoot(), "db", "setup.sh"));
+        var setup = ApiSource.ReadLf(Path.Combine(RepoRoot(), "db", "setup.sh"));
         Ok("dec636-mixed-bracket-exact", setup.Contains(ExactBracket, StringComparison.Ordinal));
         Ok("dec636-old-bracket-gone", !setup.Contains(OldBracket, StringComparison.Ordinal));
         // DEC-633 newer/older wording unchanged.

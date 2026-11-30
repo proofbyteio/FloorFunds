@@ -54,8 +54,8 @@ public static class ClientLockOnEdit
         }
 
         var api = ApiSource.Handlers(RepoRoot());
-        var shell = File.ReadAllText(shellPath);
-        var form = File.ReadAllText(formPath);
+        var shell = ApiSource.ReadLf(shellPath);
+        var form = ApiSource.ReadLf(formPath);
 
         var putIdx = api.IndexOf("public Task<IResult> PutOrgLocationAsync(", StringComparison.Ordinal);
         Ok("put-org-location-method-present", putIdx >= 0);

@@ -22,10 +22,10 @@ public static class Dec516RoleNameWhitespace
         }
 
         var root = RepoRoot();
-        var sql517 = File.ReadAllText(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec517SignoutConstraints.sql"));
-        var sql480 = File.ReadAllText(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec480RoleNameUnique.sql"));
-        var mig = File.ReadAllText(Path.Combine(root, "db", "migrations.sql"));
-        var setup = File.ReadAllText(Path.Combine(root, "db", "setup.sh"));
+        var sql517 = ApiSource.ReadLf(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec517SignoutConstraints.sql"));
+        var sql480 = ApiSource.ReadLf(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec480RoleNameUnique.sql"));
+        var mig = ApiSource.ReadLf(Path.Combine(root, "db", "migrations.sql"));
+        var setup = ApiSource.ReadLf(Path.Combine(root, "db", "setup.sh"));
 
         Ok("dec480-untouched-old-compare",
             sql480.Contains("WHERE lower(btrim(r.name)) = lower(btrim(p_name))", StringComparison.Ordinal)

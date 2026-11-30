@@ -15,7 +15,7 @@ public static class Dec471ViewUntick
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var ui = File.ReadAllText(Path.Combine(RepoRoot(), "ui", "admin-shell", "roles-grid.mjs"));
+        var ui = ApiSource.ReadLf(Path.Combine(RepoRoot(), "ui", "admin-shell", "roles-grid.mjs"));
 
         Ok("view-untick-returns-zero",
             Regex.IsMatch(ui, @"// DEC-471: View off[\s\S]*?if \(col === 1\) return 0"));

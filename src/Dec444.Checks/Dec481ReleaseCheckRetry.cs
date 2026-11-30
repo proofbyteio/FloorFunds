@@ -15,8 +15,8 @@ public static class Dec481ReleaseCheckRetry
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var ui = File.ReadAllText(Path.Combine(RepoRoot(), "ui", "admin-shell", "roles-grid.mjs"));
-        var theme = File.ReadAllText(Path.Combine(RepoRoot(), "ui", "admin-shell", "theme.css"));
+        var ui = ApiSource.ReadLf(Path.Combine(RepoRoot(), "ui", "admin-shell", "roles-grid.mjs"));
+        var theme = ApiSource.ReadLf(Path.Combine(RepoRoot(), "ui", "admin-shell", "theme.css"));
 
         Ok("uses-existing-banner-error",
             ui.Contains("banner banner--error", StringComparison.Ordinal)

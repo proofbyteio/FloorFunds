@@ -15,8 +15,8 @@ public static class Dec472ThemeRestyle
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var ui = File.ReadAllText(Path.Combine(RepoRoot(), "ui", "admin-shell", "roles-grid.mjs"));
-        var css = File.ReadAllText(Path.Combine(RepoRoot(), "ui", "admin-shell", "shell.css"));
+        var ui = ApiSource.ReadLf(Path.Combine(RepoRoot(), "ui", "admin-shell", "roles-grid.mjs"));
+        var css = ApiSource.ReadLf(Path.Combine(RepoRoot(), "ui", "admin-shell", "shell.css"));
 
         Ok("secondary-buttons-themed-classes",
             Regex.Matches(ui, @"className:\s*""button button--secondary btn-secondary""").Count >= 3

@@ -21,12 +21,12 @@ public static class Dec480RoleNameUnique
         }
 
         var root = RepoRoot();
-        var sql = File.ReadAllText(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec480RoleNameUnique.sql"));
-        var mig = File.ReadAllText(Path.Combine(root, "db", "migrations.sql"));
+        var sql = ApiSource.ReadLf(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec480RoleNameUnique.sql"));
+        var mig = ApiSource.ReadLf(Path.Combine(root, "db", "migrations.sql"));
         var apiRoles = ApiSource.Roles(root);
-        var copyCs = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "RoleNameTakenCopy.cs"));
-        var copyJs = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "role-name-taken.mjs"));
-        var grid = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "roles-grid.mjs"));
+        var copyCs = ApiSource.ReadLf(Path.Combine(root, "src", "Admin.Api", "RoleNameTakenCopy.cs"));
+        var copyJs = ApiSource.ReadLf(Path.Combine(root, "ui", "admin-shell", "role-name-taken.mjs"));
+        var grid = ApiSource.ReadLf(Path.Combine(root, "ui", "admin-shell", "roles-grid.mjs"));
 
         Ok("migration-advisory-lock",
             sql.Contains("pg_advisory_xact_lock(87201480, 480)", StringComparison.Ordinal)

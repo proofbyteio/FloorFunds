@@ -574,6 +574,8 @@ test("imported contract files stay byte-identical", () => {
   for (const [path, hash] of Object.entries(expected)) {
     const full = join(root, path);
     assert.equal(statSync(full).isFile(), true, path);
-    assert.equal(createHash("sha256").update(readFileSync(full)).digest("hex"), hash, path);
+    // Hash with LF line endings: the pinned values are of the committed files; a Windows checkout (core.autocrlf=true) has CRLF.
+    const lf = readFileSync(full, "utf8").replace(/\r\n/g, "\n");
+    assert.equal(createHash("sha256").update(lf).digest("hex"), hash, path);
   }
 });

@@ -8,7 +8,8 @@ const file = join(dirname(fileURLToPath(import.meta.url)), "country-rules.json")
 const bytes = readFileSync(file);
 const doc = JSON.parse(bytes.toString("utf8"));
 const rowsCompact = JSON.stringify(doc.rows);
-const fileSha = createHash("sha256").update(bytes).digest("hex");
+// Hash the text with LF line endings: the pinned value is of the committed file, and a Windows checkout (core.autocrlf=true) has CRLF.
+const fileSha = createHash("sha256").update(bytes.toString("utf8").replace(/\r\n/g, "\n")).digest("hex");
 const rowsSha = createHash("sha256").update(rowsCompact).digest("hex");
 
 const FILE_SHA256 = "cc95aa68a103b97fcfe881064e77af278921aee842c66dda7abc2c22e0210f0d";

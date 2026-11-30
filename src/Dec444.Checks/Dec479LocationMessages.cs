@@ -27,8 +27,8 @@ public static class Dec479LocationMessages
 
         var root = RepoRoot();
         var api = ApiSource.Handlers(root);
-        var defaults = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "dec241-defaults.mjs"));
-        var shell = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "shell.js"));
+        var defaults = ApiSource.ReadLf(Path.Combine(root, "ui", "admin-shell", "dec241-defaults.mjs"));
+        var shell = ApiSource.ReadLf(Path.Combine(root, "ui", "admin-shell", "shell.js"));
 
         Ok("server-create-inactive-partner", api.Contains(CreateInactivePartner, StringComparison.Ordinal));
         Ok("server-create-inactive-client",

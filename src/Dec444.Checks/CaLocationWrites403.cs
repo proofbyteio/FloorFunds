@@ -38,7 +38,7 @@ static class CaLocationWrites403
             return 2;
         }
         var api = ApiSource.Handlers(RepoRoot());
-        var host = File.ReadAllText(hostPath);
+        var host = ApiSource.ReadLf(hostPath);
 
         // DEC-452: CA still reads; this line must stay unchanged.
         Ok("may-manage-locations-still-includes-client-admin",

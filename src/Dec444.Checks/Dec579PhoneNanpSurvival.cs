@@ -21,9 +21,9 @@ public static class Dec579PhoneNanpSurvival
         }
 
         var root = RepoRoot();
-        var sql517 = File.ReadAllText(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec517SignoutConstraints.sql"));
-        var sql574 = File.ReadAllText(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec574PhoneNanp.sql"));
-        var mig = File.ReadAllText(Path.Combine(root, "db", "migrations.sql"));
+        var sql517 = ApiSource.ReadLf(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec517SignoutConstraints.sql"));
+        var sql574 = ApiSource.ReadLf(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec574PhoneNanp.sql"));
+        var mig = ApiSource.ReadLf(Path.Combine(root, "db", "migrations.sql"));
 
         Ok("dec517-has-no-nanp-checks",
             !sql517.Contains("partner_phone_nanp", StringComparison.Ordinal)
@@ -84,7 +84,7 @@ public static class Dec579PhoneNanpSurvival
         }
 
         var root = RepoRoot();
-        var sql574 = File.ReadAllText(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec574PhoneNanp.sql"));
+        var sql574 = ApiSource.ReadLf(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec574PhoneNanp.sql"));
 
         await using var c = new NpgsqlConnection(ddlCs);
         await c.OpenAsync();
