@@ -15,7 +15,7 @@ public static class Dec576LoginConfigOnCreateGate
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var api = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "LoginConfigApi.cs"));
+        var api = ApiSource.Handlers(RepoRoot());
 
         // DEC-592: LoginMethodWrite gate is before ParseLocationBodyAsync (see Dec592LoginConfigGateOrder).
         Ok("gate-present",

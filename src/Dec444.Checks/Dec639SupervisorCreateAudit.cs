@@ -13,7 +13,7 @@ public static class Dec639SupervisorCreateAudit
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var api = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "LoginConfigApi.cs"));
+        var api = ApiSource.Handlers(RepoRoot());
 
         Ok("dec639-get-partner-audits-before-403",
             HasAuditBeforeForbidden(api, "GetOrgPartnerAsync", "ScreenLevels.Partners"));

@@ -16,7 +16,7 @@ public static class PaPartnerListCreateForms
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var api = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "LoginConfigApi.cs"));
+        var api = ApiSource.Handlers(RepoRoot());
 
         Ok("list-partners-pa-my-partner-fallback",
             api.Contains("ListOrgPartnersAsync", StringComparison.Ordinal)

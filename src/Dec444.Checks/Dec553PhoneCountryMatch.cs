@@ -90,7 +90,7 @@ public static class Dec553PhoneCountryMatch
                 $"phone={addr?.PhoneE164} errs=[{string.Join("; ", errs.Select(e => e.Field + "=" + e.Code))}]");
         }
 
-        var api = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "LoginConfigApi.cs"));
+        var api = ApiSource.Handlers(RepoRoot());
         var val = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "OrgFormValidation.cs"));
         Ok("source-dec553-mismatch-gate",
             val.Contains("phoneCountryMismatch", StringComparison.Ordinal)

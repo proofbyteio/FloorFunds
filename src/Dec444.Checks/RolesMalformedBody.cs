@@ -30,7 +30,7 @@ public static class RolesMalformedBody
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var roles = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "LoginConfigApi.Roles.cs"));
+        var roles = ApiSource.Roles(RepoRoot());
 
         int Count(string src, string needle) =>
             (src.Length - src.Replace(needle, "", StringComparison.Ordinal).Length) / needle.Length;

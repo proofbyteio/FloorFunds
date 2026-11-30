@@ -14,7 +14,7 @@ public static class Dec648NamedRoleErrors
         }
 
         var root = RepoRoot();
-        var roles = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "LoginConfigApi.Roles.cs"));
+        var roles = ApiSource.Roles(root);
         var grid = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "roles-grid.mjs"));
 
         Ok("map-role-ex-passes-reason-length",

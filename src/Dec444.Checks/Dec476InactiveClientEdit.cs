@@ -21,7 +21,7 @@ public static class Dec476InactiveClientEdit
         }
 
         var root = RepoRoot();
-        var api = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "LoginConfigApi.cs"));
+        var api = ApiSource.Handlers(root);
         var defaults = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "dec241-defaults.mjs"));
         var shell = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "shell.js"));
 

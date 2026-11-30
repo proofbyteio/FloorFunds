@@ -1,5 +1,5 @@
 // DEC-452 / DEC-455: documentation test — CA location write 403 gates stay in LoginConfigApi.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,7 +13,16 @@ function check(name, ok, detail) {
   }
 }
 
-const api = readFileSync(join(repo, "src/Admin.Api/LoginConfigApi.cs"), "utf8");
+// Core handlers = LoginConfigApi.cs plus any other LoginConfigApi.*.cs partial except the roles one, with LF line endings.
+const apiDir = join(repo, "src/Admin.Api");
+const api = [
+  "LoginConfigApi.cs",
+  ...readdirSync(apiDir)
+    .filter((f) => /^LoginConfigApi\..+\.cs$/.test(f) && f !== "LoginConfigApi.Roles.cs")
+    .sort(),
+]
+  .map((f) => readFileSync(join(apiDir, f), "utf8").replace(/\r\n/g, "\n"))
+  .join("\n");
 const host = readFileSync(join(repo, "src/Admin.Api/AdminApiHost.cs"), "utf8");
 
 check(
