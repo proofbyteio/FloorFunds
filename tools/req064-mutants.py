@@ -81,6 +81,16 @@ def patch(path, old, new):
         raise SystemExit(f"pattern missing in {path}: {old[:100]!r}")
     file.write_text(text.replace(old, new, 1))
 
+# The Admin API handlers are one partial class spread over src/Admin.Api/LoginConfigApi*.cs. A mutation names the code to
+# change, not the file: patch_api finds the one partial that contains it, and API_FILES restores every partial afterwards.
+API_FILES = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "src" / "Admin.Api").glob("LoginConfigApi*.cs"))
+
+def patch_api(old, new):
+    holders = [f for f in API_FILES if old in (ROOT / f).read_text()]
+    if len(holders) != 1:
+        raise SystemExit(f"pattern must be in exactly one LoginConfigApi*.cs file, found {len(holders)}: {old[:100]!r}")
+    patch(holders[0], old, new)
+
 def run(name, cmd, build=None):
     if build:
         br = subprocess.run(build, cwd=ROOT, env=ENV, capture_output=True, text=True)
@@ -343,14 +353,14 @@ CREATE TRIGGER admin_assignment_last_sa
 
     # m10 both layers: C# partner check off, and the moved predicate returns true
     def m10_apply():
-        patch("src/Admin.Api/LoginConfigApi.cs",
+        patch_api(
               'if (who.IsPartnerAdmin && !who.Grant.AssignedPartners.Contains(real)) throw Err(404, "not_found");',
               'if (false && who.IsPartnerAdmin && !who.Grant.AssignedPartners.Contains(real)) throw Err(404, "not_found");')
         mutate_body("auth.actor_can_location(uuid, uuid)",
                     "SELECT auth.actor_is_global()\n          OR auth.actor_can_partner(p_partner)\n          OR auth.actor_has_location(p_location)",
                     "SELECT true", True)
     def m10_restore():
-        git_checkout("src/Admin.Api/LoginConfigApi.cs")
+        git_checkout(*API_FILES)
         restore_fn("auth.actor_can_location(uuid, uuid)")
     cycle("m10-drop-partner-filter", m10_apply, m10_restore, REQ, REQ_BUILD)
 
@@ -659,17 +669,17 @@ CREATE TRIGGER admin_assignment_last_sa
     cycle("access-jti-is-newhandle", jti_handle, lambda: git_checkout("src/Login.StandIn/Tokens.cs"), REQ, STANDIN_BUILD)
 
     def expiry_403():
-        patch("src/Admin.Api/LoginConfigApi.cs",
+        patch_api(
               'ex.MessageText is "session_expired" or "session_denied"',
               'ex.MessageText is "session_expired"')
-        patch("src/Admin.Api/LoginConfigApi.cs",
+        patch_api(
               """            catch (SessionClosedException)
             {
                 return Closed(ctx);
             }
 """,
               "")
-    cycle("closed-session-split", expiry_403, lambda: git_checkout("src/Admin.Api/LoginConfigApi.cs"), REQ, REQ_BUILD)
+    cycle("closed-session-split", expiry_403, lambda: git_checkout(*API_FILES), REQ, REQ_BUILD)
 
     def shell_skip():
         patch("ui/admin-shell/shell.js",
@@ -686,7 +696,7 @@ CREATE TRIGGER admin_assignment_last_sa
           lambda: replace_fn(OPEN, "AND FALSE", "AND p_iat <= c.revoked_before"), REQ)
 
     def bounds_skip():
-        patch("src/Admin.Api/LoginConfigApi.cs",
+        patch_api(
               """            catch (PostgresException ex) when (IsClosedSession(ex))
             {
                 await tx2.RollbackAsync();
@@ -697,7 +707,7 @@ CREATE TRIGGER admin_assignment_last_sa
                 await tx2.RollbackAsync();
                 throw new ClosedSession();
             }""")
-    cycle("bounds-retry-ignores-closed-session", bounds_skip, lambda: git_checkout("src/Admin.Api/LoginConfigApi.cs"), REQ, REQ_BUILD)
+    cycle("bounds-retry-ignores-closed-session", bounds_skip, lambda: git_checkout(*API_FILES), REQ, REQ_BUILD)
 
     def status_before():
         replace_fn(OPEN,
@@ -1013,7 +1023,7 @@ if __name__ == "__main__":
         git_checkout(
             "src/Admin.Api/AssignmentResolver.cs",
             "src/Admin.Api/AdminAuth.cs",
-            "src/Admin.Api/LoginConfigApi.cs",
+            *API_FILES,
             "src/Admin.Api/AdminApiHost.cs",
             "src/Catalog.Read/CatalogSessionSql.cs",
             "src/Auth.Data/Migrations/CatalogMasterData.Grants.sql",

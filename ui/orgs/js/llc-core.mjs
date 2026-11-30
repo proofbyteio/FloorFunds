@@ -224,7 +224,7 @@ export function locationOutcome(r) {
 export const CONTRACT_ERROR_CODES = Object.freeze(["unauthenticated", "forbidden", "not_found", "precondition_required", "if_match_invalid",
   "concurrency_conflict", "malformed_body", "payload_too_large", "request_timeout", "validation_failed", "not_super_admin", "reason_required"]);
 /** [TLD 2026-11-05 16:00] Authoritative rejections: the status + error code pairs that Admin.Api's location PUT / POST handlers
- * (src/Admin.Api/LoginConfigApi.cs PutAsync / CreateAsync) throw before their transaction commits, so nothing in the
+ * (src/Admin.Api/LoginConfigApi.SignInConfig.cs PutAsync, LoginConfigApi.Locations.cs PostAsync) throw before their transaction commits, so nothing in the
  * location config was written (a denial audit row may be). Any other 4xx / 5xx, or a known code under another status, is UNKNOWN. */
 export const WRITE_REJECTIONS = Object.freeze({
   PUT: Object.freeze({ 400: ["if_match_invalid", "malformed_body", "reason_required"], 403: ["forbidden", "not_super_admin"], 404: ["not_found"],
