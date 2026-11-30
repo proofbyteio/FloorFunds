@@ -199,9 +199,19 @@ public sealed partial class LoginConfigApi
             await SafeRollback(c, tx);
             return AccessChanged(ctx);
         }
+        catch (Exception x) when (CallerGone(x, ctx))
+        {
+            // The caller reset or dropped the connection mid-request, or sent a body Kestrel refused. That is the caller's doing, not
+            // the database's: no Error line and no pool clear (one dropped client must not cost every other request its connection).
+            // The transaction is rolled back when it is disposed below; SafeRollback is skipped because its own failure path clears the pool.
+            log.LogDebug("admin-api caller went away: {Type} request_id={RequestId}", x.GetType().Name, requestId);
+            return Results.StatusCode(x is BadHttpRequestException bad ? bad.StatusCode : 499);
+        }
         catch (Exception x)
         {
-            if (c is not null) { try { NpgsqlConnection.ClearPool(c); } catch { } }
+            // Idle connections are dropped only when this one is probably unusable (I/O or protocol failure, a PostgreSQL connection or
+            // shutdown error). Any other unexpected exception is a bug in this process, not a reason to reconnect everyone.
+            if (c is not null && ConnectionMaybeBroken(x)) { try { NpgsqlConnection.ClearPool(c); } catch { } }
             log.LogError("admin-api request failed: {Type} {SqlState} request_id={RequestId}", x.GetType().Name, (x as PostgresException)?.SqlState, requestId);
             return Results.StatusCode(500);
         }
@@ -222,6 +232,20 @@ public sealed partial class LoginConfigApi
             return token with { AdminType = "partner", PartnerId = null };
         return token;
     }
+
+    /// <summary>The caller went away or sent something Kestrel refused: a rejected or unreadable body, or a cancelled request that surfaced as a cancellation or I/O error.</summary>
+    static bool CallerGone(Exception x, HttpContext ctx) =>
+        x is BadHttpRequestException
+        || (ctx.RequestAborted.IsCancellationRequested
+            && (x is OperationCanceledException || x.InnerException is OperationCanceledException || x is IOException || x.InnerException is IOException));
+
+    /// <summary>True when the database connection itself may be unusable: an I/O, socket or protocol failure, or a PostgreSQL connection (class 08) or operator-shutdown (57P) error.</summary>
+    static bool ConnectionMaybeBroken(Exception x) => x switch
+    {
+        PostgresException pe => pe.SqlState is { } s && (s.StartsWith("08", StringComparison.Ordinal) || s.StartsWith("57P", StringComparison.Ordinal)),
+        NpgsqlException or IOException or System.Net.Sockets.SocketException or TimeoutException => true,
+        _ => false,
+    };
 
     static async Task SafeRollback(NpgsqlConnection? c, NpgsqlTransaction? tx)
     {
