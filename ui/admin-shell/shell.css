@@ -17,7 +17,7 @@
   gap: 0.5rem;
   min-width: 0;
   text-decoration: none;
-  color: var(--foreground, #f0ede8);
+  color: var(--foreground);
   padding: 8px 8px 16px;
 }
 .shell__nav .admin-lockup__mark {
@@ -30,7 +30,7 @@
   font-weight: 600;
   font-size: 1rem;
   line-height: 1.5;
-  color: #f0ede8;
+  color: var(--foreground);
   max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -83,7 +83,7 @@
   cursor: default;
   pointer-events: none;
   border: none;
-  background: var(--color-surface-raised, rgba(255, 255, 255, 0.06));
+  background: var(--color-surface-raised);
   color: var(--text-muted, var(--color-text-muted));
   padding: 4px 10px;
   border-radius: var(--radius-sm, 6px);
@@ -96,7 +96,7 @@
   height: 32px;
   padding: 0 14px;
   border-radius: 999px;
-  border: 1px solid var(--border-control, var(--primary, #d1b26f));
+  border: 1px solid var(--border-control, var(--primary));
   background: transparent;
   color: var(--foreground, var(--color-text));
   font-size: var(--font-size-sm, 0.875rem);
@@ -191,9 +191,8 @@ select.field__input {
   --partner-card-width: 720px;
   --partner-grid-gap-x: 12px;
   --partner-grid-gap-y: 12px;
-  --error-summary-bg: #1c1010;
-  --error-summary-border: #e44236;
-  --partner-error: #e44236;
+  --error-summary-border: var(--error);
+  --partner-error: var(--error);
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   width: 100%;
@@ -216,7 +215,7 @@ select.field__input {
   line-height: 1.3;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--primary, #d1b26f);
+  color: var(--primary);
 }
 .partner-form .grid {
   display: grid;
@@ -291,11 +290,11 @@ select.field__input {
 }
 .partner-form .field input:disabled,
 .partner-form .field select:disabled {
-  color: var(--disabled-text, #9ca3af);
+  color: var(--disabled-text);
   cursor: not-allowed;
   opacity: 0.7;
-  border-color: #6b6458;
-  background-color: #101010;
+  border-color: var(--border-muted);
+  background-color: var(--control-bg-readonly);
   background-image: none;
 }
 .partner-form .hint {
@@ -439,7 +438,7 @@ select.field__input {
   height: 44px;
   padding: 0 20px;
   border-radius: 999px;
-  border: 1px solid var(--border-control, var(--primary, #d1b26f));
+  border: 1px solid var(--border-control, var(--primary));
   background: transparent;
   color: var(--foreground, var(--color-text));
   text-decoration: none;
@@ -550,9 +549,8 @@ select.field__input {
   --client-card-width: 720px;
   --client-grid-gap-x: 12px;
   --client-grid-gap-y: 12px;
-  --error-summary-bg: #1c1010;
-  --error-summary-border: #e44236;
-  --client-error: #e44236;
+  --error-summary-border: var(--error);
+  --client-error: var(--error);
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   width: 100%;
@@ -574,7 +572,7 @@ select.field__input {
   line-height: 1.3;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--primary, #d1b26f);
+  color: var(--primary);
 }
 .client-form .grid {
   display: grid;
@@ -648,11 +646,11 @@ select.field__input {
 }
 .client-form .field input:disabled,
 .client-form .field select:disabled {
-  color: var(--disabled-text, #9ca3af);
+  color: var(--disabled-text);
   cursor: not-allowed;
   opacity: 0.7;
-  border-color: #6b6458;
-  background-color: #101010;
+  border-color: var(--border-muted);
+  background-color: var(--control-bg-readonly);
   background-image: none;
 }
 .client-form .hint,
@@ -796,7 +794,7 @@ select.field__input {
   height: 44px;
   padding: 0 20px;
   border-radius: 999px;
-  border: 1px solid var(--border-control, var(--primary, #d1b26f));
+  border: 1px solid var(--border-control, var(--primary));
   background: transparent;
   color: var(--foreground, var(--color-text));
   text-decoration: none;
@@ -804,16 +802,16 @@ select.field__input {
   font-weight: 500;
   white-space: nowrap;
 }
-/* Read-only Partner dropdown chrome (Client NOTES APPROVED: solid #6b6458, chevron #9ca3af, #101010, rx6, 36px). */
+/* Read-only Partner dropdown chrome (Client NOTES APPROVED: solid --border-muted, chevron --text-muted, --control-bg-readonly, rx6, 36px). */
 .client-form .readonly-value {
   display: flex;
   align-items: center;
   height: 36px;
   min-height: 36px;
   padding: 0 12px;
-  border: 1px solid #6b6458;
+  border: 1px solid var(--border-muted);
   border-radius: 6px;
-  background-color: #101010;
+  background-color: var(--control-bg-readonly);
   color: var(--foreground, var(--color-text));
   font-size: var(--text-sm, 0.875rem);
   white-space: nowrap;
@@ -906,9 +904,8 @@ select.field__input {
   --location-card-width: 720px;
   --location-grid-gap-x: 12px;
   --location-grid-gap-y: 12px;
-  --error-summary-bg: #1c1010;
-  --error-summary-border: #e44236;
-  --location-error: #e44236;
+  --error-summary-border: var(--error);
+  --location-error: var(--error);
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   width: 100%;
@@ -930,7 +927,7 @@ select.field__input {
   line-height: 1.3;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--primary, #d1b26f);
+  color: var(--primary);
 }
 .location-form .grid {
   display: grid;
@@ -1005,11 +1002,11 @@ select.field__input {
 }
 .location-form .field input:disabled,
 .location-form .field select:disabled {
-  color: var(--disabled-text, #9ca3af);
+  color: var(--disabled-text);
   cursor: not-allowed;
   opacity: 0.7;
-  border-color: #6b6458;
-  background-color: #101010;
+  border-color: var(--border-muted);
+  background-color: var(--control-bg-readonly);
   background-image: none;
 }
 .location-form .hint,
@@ -1153,7 +1150,7 @@ select.field__input {
   height: 44px;
   padding: 0 20px;
   border-radius: 999px;
-  border: 1px solid var(--border-control, var(--primary, #d1b26f));
+  border: 1px solid var(--border-control, var(--primary));
   background: transparent;
   color: var(--foreground, var(--color-text));
   text-decoration: none;
@@ -1168,9 +1165,9 @@ select.field__input {
   height: 36px;
   min-height: 36px;
   padding: 0 12px;
-  border: 1px solid #6b6458;
+  border: 1px solid var(--border-muted);
   border-radius: 6px;
-  background-color: #101010;
+  background-color: var(--control-bg-readonly);
   color: var(--foreground, var(--color-text));
   font-size: var(--text-sm, 0.875rem);
   white-space: nowrap;
@@ -1346,7 +1343,7 @@ table.data th, table.data td {
 }
 table.data thead th {
   height: 40px;
-  background: #111111;
+  background: var(--surface-sunken);
   font-weight: 500;
   font-size: 13px;
   color: var(--text-muted, var(--color-text-muted));
@@ -1370,7 +1367,7 @@ th[aria-sort="descending"] .th-sort { color: var(--foreground, var(--color-text)
 .col-status { width: 150px; }
 .col-parent { width: 34%; }
 tr.row-link { cursor: pointer; }
-tr.row-link:hover td { background: var(--hover-bg, #27241d); }
+tr.row-link:hover td { background: var(--hover-bg); }
 tr.row-link a {
   color: var(--foreground, var(--color-text));
   text-decoration: none;
@@ -1403,8 +1400,8 @@ tr.no-results td {
   border-radius: 50%;
   background: currentColor;
 }
-.badge--active { color: #2fb37a; border-color: #2fb37a; background: #0f1a14; }
-.badge--inactive { color: var(--text-muted, #9ca3af); border-color: #6b6458; background: #151515; }
+.badge--active { color: var(--status-active); border-color: var(--status-active); background: var(--status-active-bg); }
+.badge--inactive { color: var(--text-muted); border-color: var(--border-muted); background: var(--status-inactive-bg); }
 
 .pager {
   display: flex;
@@ -1436,11 +1433,11 @@ tr.no-results td {
   text-decoration: none;
 }
 .pg[aria-current="page"] {
-  background: var(--primary, #d1b26f);
-  color: var(--text-on-primary, #0a0a0a);
-  border-color: var(--primary, #d1b26f);
+  background: var(--primary);
+  color: var(--text-on-primary);
+  border-color: var(--primary);
 }
-.pg[aria-disabled="true"] { color: var(--disabled-text, #9ca3af); border-color: #6b6458; cursor: not-allowed; }
+.pg[aria-disabled="true"] { color: var(--disabled-text); border-color: var(--border-muted); cursor: not-allowed; }
 .pg-ellipsis {
   display: inline-flex;
   align-items: center;
@@ -1485,9 +1482,9 @@ tr.no-results td {
   height: var(--control-height-button, 40px);
   padding: 0 20px;
   border-radius: var(--radius-button, 9999px);
-  border: 1px solid var(--error, #e44236);
+  border: 1px solid var(--error);
   background: transparent;
-  color: #f07a70;
+  color: var(--danger-text);
   font-family: inherit;
   font-size: var(--text-sm, 0.875rem);
   font-weight: 500;
@@ -1495,7 +1492,7 @@ tr.no-results td {
   white-space: nowrap;
   cursor: pointer;
 }
-.btn-danger:hover { background: #1a0f0e; }
+.btn-danger:hover { background: var(--danger-hover-bg); }
 .btn-disabled {
   display: inline-flex;
   align-items: center;
@@ -1503,9 +1500,9 @@ tr.no-results td {
   height: var(--control-height-button, 40px);
   padding: 0 20px;
   border-radius: var(--radius-button, 9999px);
-  border: 1px solid #6b6458;
+  border: 1px solid var(--border-muted);
   background: transparent;
-  color: #9ca3af;
+  color: var(--text-muted);
   font-family: inherit;
   font-size: var(--text-sm, 0.875rem);
   font-weight: 500;
@@ -1519,10 +1516,10 @@ tr.no-results td {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  border: 1px solid #5c4f31;
-  border-left: 3px solid var(--primary, #d1b26f);
+  border: 1px solid var(--note-border);
+  border-left: 3px solid var(--primary);
   border-radius: var(--radius-control, var(--radius-sm));
-  background: #1a1812;
+  background: var(--note-bg);
   color: var(--foreground, var(--color-text));
   font-size: var(--text-sm, 0.875rem);
   line-height: 1.45;
@@ -1533,7 +1530,7 @@ tr.no-results td {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(0, 0, 0, 0.66);
+  background: var(--scrim);
   display: grid;
   place-items: center;
   padding: 16px;
@@ -1541,11 +1538,11 @@ tr.no-results td {
 .dialog {
   width: 100%;
   max-width: 440px;
-  background: var(--surface, #141414);
+  background: var(--surface);
   border: 1px solid var(--hairline, var(--color-border));
   border-radius: 16px;
   padding: 24px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--dialog-shadow);
 }
 .dialog h2 { margin: 0 0 8px; font-size: 18px; font-weight: 600; color: var(--foreground, var(--color-text)); }
 .dialog p { margin: 0 0 20px; font-size: var(--text-sm, 0.875rem); line-height: 1.5; color: var(--text-muted, var(--color-text-muted)); }
@@ -1608,7 +1605,7 @@ tr.no-results td {
     display: flex;
     gap: 18px;
     padding: 0 14px;
-    background: #111111;
+    background: var(--surface-sunken);
     border-bottom: 1px solid var(--hairline, var(--color-border));
   }
   table.data thead th {
@@ -1661,14 +1658,14 @@ tr.no-results td {
   padding: 10px 14px;
   border-radius: var(--radius-control, 8px);
   border: 1px solid var(--hairline, var(--color-border));
-  background: var(--input-bg, #1a1a1a);
+  background: var(--input-bg);
   color: var(--foreground, var(--color-text));
   font: inherit;
   font-size: var(--text-sm, 0.875rem);
   cursor: pointer;
 }
 .la-picker-item:hover, .la-picker-item:focus-visible {
-  border-color: var(--primary, #d1b26f);
+  border-color: var(--primary);
   outline: none;
 }
 
@@ -1681,7 +1678,7 @@ tr.no-results td {
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--primary, #d1b26f);
+  color: var(--primary);
   font: inherit;
   cursor: pointer;
 }
@@ -1701,7 +1698,7 @@ tr.no-results td {
   line-height: 1.3;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--primary, #d1b26f);
+  color: var(--primary);
 }
 .detail-card .dl .dt { margin: 0 0 4px; }
 .detail-card .dl .dd { margin: 0 0 12px; overflow-wrap: break-word; word-break: normal; }
@@ -1737,7 +1734,7 @@ tr.no-results td {
   margin: 6px 0 0;
   font-size: var(--text-xs, 0.75rem);
   line-height: 1.35;
-  color: var(--partner-error, #e44236);
+  color: var(--partner-error, var(--error));
   font-weight: 500;
 }
 .clients-load-error .button {
@@ -1782,20 +1779,20 @@ tr.no-results td {
   min-height: 44px;
   height: 44px;
   padding: 0 1rem;
-  border: 1px solid #4a4a4a;
+  border: 1px solid var(--border-neutral);
   border-radius: var(--radius-button, 9999px);
   background: transparent;
-  color: var(--foreground, #f0ede8);
+  color: var(--foreground);
   cursor: pointer;
 }
 .roles-grid__tab.is-selected {
-  background: var(--hover-bg, #27241d);
-  border-color: var(--primary, #d1b26f);
-  color: #fff;
+  background: var(--hover-bg);
+  border-color: var(--primary);
+  color: var(--foreground-strong);
   font-weight: var(--font-weight-semibold, 600);
 }
 .roles-grid__tab:focus-visible {
-  outline: var(--focus-ring-width, 2px) solid var(--focus-ring, #d1b26f);
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
   outline-offset: var(--focus-ring-offset, 2px);
 }
 /* DEC-472 / UX-4: Rename role / Deactivate role / Activate role / + New role — themed secondary pills. */
@@ -1807,9 +1804,9 @@ tr.no-results td {
   height: 44px;
   padding: 0 20px;
   border-radius: var(--radius-button, 9999px);
-  border: 1px solid var(--border-control, #d1b26f);
-  background: var(--secondary-bg, #141414);
-  color: var(--secondary-text, #f0ede8);
+  border: 1px solid var(--border-control);
+  background: var(--secondary-bg);
+  color: var(--secondary-text);
   font-family: var(--font-family, Inter, "Inter Fallback", sans-serif);
   font-weight: var(--font-weight-medium, 500);
   font-size: var(--text-sm, 0.875rem);
@@ -1818,7 +1815,7 @@ tr.no-results td {
 }
 .roles-grid .button.button--secondary.btn-secondary:focus-visible,
 .roles-grid .button.button--primary.btn-primary:focus-visible {
-  outline: var(--focus-ring-width, 2px) solid var(--focus-ring, #d1b26f);
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
   outline-offset: var(--focus-ring-offset, 2px);
 }
 .roles-grid__table {
@@ -1830,7 +1827,7 @@ tr.no-results td {
 .roles-grid__table td {
   text-align: left;
   padding: 0.5rem 0.65rem;
-  border-bottom: 1px solid var(--color-border, #3a3832);
+  border-bottom: 1px solid var(--color-border);
   vertical-align: middle;
 }
 /* DEC-472 / UX-5: any remaining select uses themed control tokens. */
@@ -1840,15 +1837,15 @@ tr.no-results td {
   min-width: 8rem;
   font-family: var(--font-family, Inter, "Inter Fallback", sans-serif);
   font-size: var(--text-sm, 0.875rem);
-  color: var(--foreground, #f0ede8);
-  background: var(--input-bg, #141414);
-  border: 1px solid var(--border-control, #d1b26f);
+  color: var(--foreground);
+  background: var(--input-bg);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control, 0.375rem);
   padding: 0 10px;
 }
 .roles-grid__table select:focus-visible,
 .roles-grid select:focus-visible {
-  outline: var(--focus-ring-width, 2px) solid var(--focus-ring, #d1b26f);
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
   outline-offset: var(--focus-ring-offset, 2px);
 }
 /* DEC-469 / r5: View · Edit · Delete columns (cumulative ladder → integer level). */
@@ -1861,7 +1858,7 @@ tr.no-results td {
   display: block;
   font-weight: 400;
   font-size: 0.72rem;
-  color: var(--text-muted, #9ca3af);
+  color: var(--text-muted);
   line-height: 1.25;
 }
 .roles-grid__perm { text-align: center; }
@@ -1888,45 +1885,45 @@ tr.no-results td {
   width: 20px;
   height: 20px;
   margin: 0;
-  border: 2px solid var(--border-control, #d1b26f);
+  border: 2px solid var(--border-control);
   border-radius: 4px;
-  background: var(--background, #0a0a0a);
+  background: var(--background);
   display: inline-grid;
   place-content: center;
   cursor: pointer;
 }
-.roles-grid__cb:checked { background: var(--primary, #d1b26f); }
+.roles-grid__cb:checked { background: var(--primary); }
 .roles-grid__cb:checked::after {
   content: "";
   width: 10px;
   height: 6px;
-  border-left: 2.5px solid #0a0a0a;
-  border-bottom: 2.5px solid #0a0a0a;
+  border-left: 2.5px solid var(--text-on-primary);
+  border-bottom: 2.5px solid var(--text-on-primary);
   transform: rotate(-45deg) translate(1px, -1px);
 }
 .roles-grid__cb:focus-visible {
-  outline: 2px solid var(--focus-ring, #d1b26f);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 3px;
 }
 .roles-grid__cb--incl,
 .roles-grid__cb--locked {
   cursor: not-allowed;
-  background: var(--hover-bg, #27241d);
+  background: var(--hover-bg);
 }
 .roles-grid__cb--incl:checked::after,
-.roles-grid__cb--locked:checked::after { border-color: var(--primary, #d1b26f); }
+.roles-grid__cb--locked:checked::after { border-color: var(--primary); }
 .roles-grid__cb--locked:not(:checked) {
-  background: #1b1b1b;
-  border-color: #8a8a8a;
+  background: var(--surface-locked);
+  border-color: var(--border-locked);
 }
 .roles-grid__cellnote {
   font-size: 0.7rem;
-  color: var(--text-muted, #9ca3af);
+  color: var(--text-muted);
   line-height: 1.2;
 }
 .roles-grid__na {
   font-size: 0.8rem;
-  color: var(--text-muted, #9ca3af);
+  color: var(--text-muted);
   font-style: italic;
 }
 .roles-grid__holder-list {
@@ -1937,7 +1934,7 @@ tr.no-results td {
   outline: none;
 }
 .roles-grid__holder-list:focus {
-  box-shadow: 0 0 0 2px var(--color-accent, #c4a35a);
+  box-shadow: 0 0 0 2px var(--color-accent);
 }
 .roles-grid__savebar {
   display: flex;
@@ -1946,10 +1943,10 @@ tr.no-results td {
   align-items: flex-start;
   margin-top: 1rem;
   padding: 0.75rem;
-  background: var(--color-surface, #141414);
-  border: 1px solid var(--color-border, #3a3832);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
 }
-/* DEC-462 / DEC-437 / DEC-408 / DEC-537: subtle #27241d pressed tint on save-bar
+/* DEC-462 / DEC-437 / DEC-408 / DEC-537: subtle var(--hover-bg) pressed tint on save-bar
    secondaries; no glow. Specificity must beat DEC-472
    `.roles-grid .button.button--secondary.btn-secondary` (background: secondary-bg)
    or :active never paints on the real grid (fixture-only savebar looked fine). */
@@ -1957,7 +1954,7 @@ tr.no-results td {
 .roles-grid .roles-grid__savebar .button.button--secondary.btn-discard:active,
 .roles-grid__savebar .btn-secondary:active,
 .roles-grid__savebar .btn-discard:active {
-  background: var(--hover-bg, #27241d);
+  background: var(--hover-bg);
   box-shadow: none;
 }
 .roles-grid__savebar .btn-discard:active { transform: none; }
@@ -1968,10 +1965,10 @@ tr.no-results td {
 /* UX-R2-7: disabled Discard must read as disabled (match Save changes). */
 .roles-grid .roles-grid__savebar .btn-discard:disabled,
 .roles-grid .roles-grid__savebar .btn-discard[disabled] {
-  color: var(--disabled-text, #9ca3af);
+  color: var(--disabled-text);
   cursor: not-allowed;
-  border-color: var(--color-border, #3a3832);
-  background: var(--input-bg, #141414);
+  border-color: var(--color-border);
+  background: var(--input-bg);
   opacity: 1;
 }
 .roles-grid__retry,
@@ -1981,7 +1978,7 @@ tr.no-results td {
 }
 .roles-grid__reason-err {
   margin: 4px 0 0;
-  color: var(--partner-error, #e44236);
+  color: var(--partner-error, var(--error));
   font-size: var(--text-sm, 0.875rem);
 }
 /* DEC-472 / UX-5 / UX-13: labelled reason field (not placeholder-only). */
@@ -1996,7 +1993,7 @@ tr.no-results td {
   font-family: var(--font-family, Inter, "Inter Fallback", sans-serif);
   font-weight: var(--font-weight-semibold, 600);
   font-size: var(--text-sm, 0.875rem);
-  color: var(--foreground, #f0ede8);
+  color: var(--foreground);
 }
 .roles-grid__reason {
   display: block;
@@ -2006,22 +2003,22 @@ tr.no-results td {
   resize: vertical;
   font-family: var(--font-family, Inter, "Inter Fallback", sans-serif);
   font-size: var(--text-sm, 0.875rem);
-  color: var(--foreground, #f0ede8);
-  background: var(--input-bg, #141414);
-  border: 1px solid var(--border-control, #d1b26f);
+  color: var(--foreground);
+  background: var(--input-bg);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-control, 0.375rem);
   padding: 8px 10px;
 }
 .roles-grid__reason:focus-visible {
-  outline: var(--focus-ring-width, 2px) solid var(--focus-ring, #d1b26f);
+  outline: var(--focus-ring-width, 2px) solid var(--focus-ring);
   outline-offset: var(--focus-ring-offset, 2px);
 }
 .roles-grid__reason-field .fhint {
   margin: 4px 0 0;
   font-size: 0.8rem;
-  color: var(--text-muted, #9ca3af);
+  color: var(--text-muted);
 }
-.roles-grid__status--err { color: var(--partner-error, #e44236); }
+.roles-grid__status--err { color: var(--partner-error, var(--error)); }
 /* DEC-464: role create/rename dialog fields (r5 dlg); 44px controls. */
 .roles-grid-dialog .field { margin: 0 0 12px; }
 .roles-grid-dialog .fl { display: block; margin-bottom: 4px; font-weight: 600; }
@@ -2036,8 +2033,8 @@ tr.no-results td {
 .roles-grid-dialog .dialog-actions .btn-primary {
   min-height: 44px;
 }
-.roles-grid-dialog__err { color: var(--partner-error, #e44236); margin: 0 0 8px; }
-.roles-grid-dialog__provisional { margin-top: 12px; color: var(--text-muted, #9ca3af); font-size: 0.85rem; }
+.roles-grid-dialog__err { color: var(--partner-error, var(--error)); margin: 0 0 8px; }
+.roles-grid-dialog__provisional { margin-top: 12px; color: var(--text-muted); font-size: 0.85rem; }
 /* DEC-466: blocked holders list — scroll after about 5 rows (DEC-405). */
 .roles-grid-dialog__holders {
   max-height: 11rem;
@@ -2047,7 +2044,7 @@ tr.no-results td {
   outline: none;
 }
 .roles-grid-dialog__holders:focus {
-  box-shadow: 0 0 0 2px var(--color-accent, #c4a35a);
+  box-shadow: 0 0 0 2px var(--color-accent);
 }
 .release-check__list { padding-left: 1.25rem; }
-.release-check__list a { color: var(--foreground, #f0ede8); }
+.release-check__list a { color: var(--foreground); }

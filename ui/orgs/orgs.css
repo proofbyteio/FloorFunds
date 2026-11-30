@@ -20,7 +20,7 @@
   margin: .35rem 0 0;
   font-size: var(--font-size-xs, .75rem);
   line-height: 1.35;
-  color: var(--color-danger, #e44236);
+  color: var(--color-danger);
   font-weight: var(--font-weight-medium, 500);
 }
 .clients-load-error .button {

@@ -112,6 +112,28 @@
   --signin-bg: #0a0a0a;
   --hairline: #ffffff14; /* decorative only; not a 3:1 control border */
 
+  /* Component colors that shell.css used to write as literals. Colors are written only in this file (restyle.test.mjs). */
+  --color-surface-raised: rgba(255, 255, 255, 0.06); /* raised surface (was a literal fallback of an undefined token in shell.css) */
+  --color-accent: #c4a35a; /* accent for focus halos (was a literal fallback of an undefined token in shell.css) */
+  --border-muted: #6b6458; /* muted control border: read-only selects, inactive badge, disabled pager */
+  --control-bg-readonly: #101010; /* read-only select fill */
+  --surface-sunken: #111111; /* sunken panel fill */
+  --error-summary-bg: #1c1010; /* form error summary fill */
+  --error-summary-border: var(--error); /* form error summary border */
+  --status-active: #2fb37a; /* Active badge text and border */
+  --status-active-bg: #0f1a14; /* Active badge fill */
+  --status-inactive-bg: #151515; /* Inactive badge fill */
+  --danger-text: #f07a70; /* danger button text */
+  --danger-hover-bg: #1a0f0e; /* danger button hover fill */
+  --note-border: #5c4f31; /* blocked-note border */
+  --note-bg: #1a1812; /* blocked-note fill */
+  --scrim: rgba(0, 0, 0, 0.66); /* dialog backdrop */
+  --dialog-shadow: 0 24px 64px rgba(0, 0, 0, 0.6); /* dialog elevation */
+  --border-neutral: #4a4a4a; /* neutral control border */
+  --foreground-strong: #fff; /* text on a hovered control */
+  --surface-locked: #1b1b1b; /* locked checkbox fill */
+  --border-locked: #8a8a8a; /* locked checkbox border */
+
   /* DEC-232 CTA gradient and glow — exact values from saved Playerhub sources.
      JS-shell 2p-ru8jk3s5jw.js line 9:
        bg-gradient-to-r from-[#B9893C] to-[#E5C07B] text-black
