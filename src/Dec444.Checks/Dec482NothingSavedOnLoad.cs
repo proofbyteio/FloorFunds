@@ -16,8 +16,8 @@ public static class Dec482NothingSavedOnLoad
         }
 
         var root = RepoRoot();
-        var page = File.ReadAllText(Path.Combine(root, "ui", "orgs", "js", "llc-page.mjs"));
-        var copy = File.ReadAllText(Path.Combine(root, "ui", "orgs", "js", "error-copy.mjs"));
+        var page = ApiSource.ReadLf(Path.Combine(root, "ui", "orgs", "js", "llc-page.mjs"));
+        var copy = ApiSource.ReadLf(Path.Combine(root, "ui", "orgs", "js", "error-copy.mjs"));
 
         Ok("load-forbidden-copy-no-nothing-saved",
             copy.Contains("load_forbidden:", StringComparison.Ordinal)

@@ -20,9 +20,9 @@ public static class Dec468OptionalReasons
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var mig = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Auth.Data", "Migrations", "Dec468OptionalReasons.sql"));
-        var ui = File.ReadAllText(Path.Combine(RepoRoot(), "ui", "admin-shell", "roles-grid.mjs"));
-        var migrationsSql = File.ReadAllText(Path.Combine(RepoRoot(), "db", "migrations.sql"));
+        var mig = ApiSource.ReadLf(Path.Combine(RepoRoot(), "src", "Auth.Data", "Migrations", "Dec468OptionalReasons.sql"));
+        var ui = ApiSource.ReadLf(Path.Combine(RepoRoot(), "ui", "admin-shell", "roles-grid.mjs"));
+        var migrationsSql = ApiSource.ReadLf(Path.Combine(RepoRoot(), "db", "migrations.sql"));
 
         Ok("migration-id-present",
             File.Exists(Path.Combine(RepoRoot(), "src", "Auth.Data", "Migrations", "20261123220000_Dec468OptionalReasons.cs")));
@@ -46,7 +46,7 @@ public static class Dec468OptionalReasons
             && (ui.Contains("Activate still collects a 10–500 reason", StringComparison.Ordinal)
                 || ui.Contains("Activate still collects a 10-500 reason", StringComparison.Ordinal)));
         Ok("dec449-blocks-untouched",
-            !File.ReadAllText(Path.Combine(RepoRoot(), "src", "Auth.Data", "Migrations", "Dec449RolePermission.sql"))
+            !ApiSource.ReadLf(Path.Combine(RepoRoot(), "src", "Auth.Data", "Migrations", "Dec449RolePermission.sql"))
                 .Contains("DEC-468", StringComparison.Ordinal));
 
         Console.WriteLine($"dec468-docs: pass={pass} fail={fail}");

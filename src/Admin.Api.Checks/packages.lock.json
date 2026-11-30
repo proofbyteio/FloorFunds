@@ -2,6 +2,11 @@
   "version": 1,
   "dependencies": {
     "net10.0": {
+      "libphonenumber-csharp": {
+        "type": "Transitive",
+        "resolved": "9.0.43",
+        "contentHash": "lwk6mSQXueLrQx1BU3AM6GDkwvfbCY96AflkOAK9ts6zvMjziVjkc2zAlaLJMfyR0kme/1zqa9cPQIb9y1101A=="
+      },
       "Microsoft.Bcl.Cryptography": {
         "type": "Transitive",
         "resolved": "10.0.2",
@@ -84,7 +89,8 @@
         "dependencies": {
           "Auth.Data": "[1.0.0, )",
           "Catalog.Contracts": "[1.0.0, )",
-          "Microsoft.IdentityModel.JsonWebTokens": "[8.19.2, 8.19.2]"
+          "Microsoft.IdentityModel.JsonWebTokens": "[8.19.2, 8.19.2]",
+          "libphonenumber-csharp": "[9.0.43, 9.0.43]"
         }
       },
       "auth.data": {

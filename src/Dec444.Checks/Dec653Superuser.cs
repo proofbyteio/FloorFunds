@@ -194,9 +194,9 @@ public static class Dec653Superuser
         }
 
         var root = RepoRoot();
-        var helper = File.ReadAllText(Path.Combine(root, "src", "Dec444.Checks", "Dec653Superuser.cs"));
-        var d604 = File.ReadAllText(Path.Combine(root, "src", "Dec444.Checks", "Dec604SetupFailOnSkip.cs"));
-        var d615 = File.ReadAllText(Path.Combine(root, "src", "Dec444.Checks", "Dec615NoMigrateHistoryRefuse.cs"));
+        var helper = ApiSource.ReadLf(Path.Combine(root, "src", "Dec444.Checks", "Dec653Superuser.cs"));
+        var d604 = ApiSource.ReadLf(Path.Combine(root, "src", "Dec444.Checks", "Dec604SetupFailOnSkip.cs"));
+        var d615 = ApiSource.ReadLf(Path.Combine(root, "src", "Dec444.Checks", "Dec615NoMigrateHistoryRefuse.cs"));
         Ok("dec653-dec604-no-hardcoded-sudo-u-postgres",
             !d604.Contains("sudo -u postgres", StringComparison.Ordinal));
         Ok("dec653-dec615-no-hardcoded-sudo-u-postgres",

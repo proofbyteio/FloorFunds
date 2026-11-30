@@ -16,11 +16,11 @@ public static class Dec539HoldCheck
         }
 
         var root = RepoRoot();
-        var sql517 = File.ReadAllText(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec517SignoutConstraints.sql"));
-        var sql461 = File.ReadAllText(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec461ScreenLevelForWire.sql"));
-        var resolver = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "AssignmentResolver.cs"));
-        var mig = File.ReadAllText(Path.Combine(root, "db", "migrations.sql"));
-        var setup = File.ReadAllText(Path.Combine(root, "db", "setup.sh"));
+        var sql517 = ApiSource.ReadLf(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec517SignoutConstraints.sql"));
+        var sql461 = ApiSource.ReadLf(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec461ScreenLevelForWire.sql"));
+        var resolver = ApiSource.ReadLf(Path.Combine(root, "src", "Admin.Api", "AssignmentResolver.cs"));
+        var mig = ApiSource.ReadLf(Path.Combine(root, "db", "migrations.sql"));
+        var setup = ApiSource.ReadLf(Path.Combine(root, "db", "setup.sh"));
 
         Ok("dec461-untouched-keeps-global-shortcut",
             sql461.Contains("actor_is_global()", StringComparison.Ordinal)

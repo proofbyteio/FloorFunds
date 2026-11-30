@@ -15,8 +15,8 @@ public static class Dec469CheckboxColumns
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var ui = File.ReadAllText(Path.Combine(RepoRoot(), "ui", "admin-shell", "roles-grid.mjs"));
-        var css = File.ReadAllText(Path.Combine(RepoRoot(), "ui", "admin-shell", "shell.css"));
+        var ui = ApiSource.ReadLf(Path.Combine(RepoRoot(), "ui", "admin-shell", "roles-grid.mjs"));
+        var css = ApiSource.ReadLf(Path.Combine(RepoRoot(), "ui", "admin-shell", "shell.css"));
 
         Ok("has-view-edit-delete-columns",
             ui.Contains("PERM_COLS", StringComparison.Ordinal)

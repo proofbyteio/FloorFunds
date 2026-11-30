@@ -113,7 +113,7 @@ public static class Dec552NanpPhoneShape
 
         // Source: create + edit bodies all call ParseAddressAsync (shared PhoneNumber path).
         var api = ApiSource.Handlers(RepoRoot());
-        var val = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "OrgFormValidation.cs"));
+        var val = ApiSource.ReadLf(Path.Combine(RepoRoot(), "src", "Admin.Api", "OrgFormValidation.cs"));
         Ok("source-nanp-helper-present",
             val.Contains("NanpPhoneShapeError", StringComparison.Ordinal)
             && val.Contains("DEC-552", StringComparison.Ordinal));

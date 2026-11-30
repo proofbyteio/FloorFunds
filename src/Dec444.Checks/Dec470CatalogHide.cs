@@ -15,7 +15,7 @@ public static class Dec470CatalogHide
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var ui = File.ReadAllText(Path.Combine(RepoRoot(), "ui", "admin-shell", "roles-grid.mjs"));
+        var ui = ApiSource.ReadLf(Path.Combine(RepoRoot(), "ui", "admin-shell", "roles-grid.mjs"));
 
         Ok("hides-catalog-edit-delete",
             ui.Contains("catalogHideWrite", StringComparison.Ordinal)

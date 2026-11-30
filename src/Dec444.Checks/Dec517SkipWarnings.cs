@@ -16,8 +16,8 @@ public static class Dec517SkipWarnings
         }
 
         var root = RepoRoot();
-        var mig = File.ReadAllText(Path.Combine(root, "db", "migrations.sql"));
-        var setup = File.ReadAllText(Path.Combine(root, "db", "setup.sh"));
+        var mig = ApiSource.ReadLf(Path.Combine(root, "db", "migrations.sql"));
+        var setup = ApiSource.ReadLf(Path.Combine(root, "db", "setup.sh"));
 
         // DEC-604 leaves the shipped Dec517 STOP.md citation in place; assert SKIP text + setup refuse.
         Ok("dec517-skip-warnings-still-in-migrations",

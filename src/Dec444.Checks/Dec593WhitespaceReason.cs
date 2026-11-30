@@ -15,7 +15,7 @@ public static class Dec593WhitespaceReason
 
         var root = RepoRoot();
         var roles = ApiSource.Roles(root);
-        var grid = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "roles-grid.mjs"));
+        var grid = ApiSource.ReadLf(Path.Combine(root, "ui", "admin-shell", "roles-grid.mjs"));
 
         Ok("normalize-role-reason-trims",
             roles.Contains("NormalizeRoleReason", StringComparison.Ordinal)

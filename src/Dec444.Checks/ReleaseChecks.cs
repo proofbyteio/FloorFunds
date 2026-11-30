@@ -16,14 +16,14 @@ static class ReleaseChecks
         }
 
         var root = RepoRoot();
-        var host = File.ReadAllText(Path.Combine(root, "src", "Admin.Api", "AdminApiHost.cs"));
+        var host = ApiSource.ReadLf(Path.Combine(root, "src", "Admin.Api", "AdminApiHost.cs"));
         var api = ApiSource.Handlers(root);
         var rolesApi = ApiSource.Roles(root);
-        var shell = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "shell.js"));
-        var gridUi = File.ReadAllText(Path.Combine(root, "ui", "admin-shell", "roles-grid.mjs"));
-        var permSql = File.ReadAllText(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec449RolePermission.sql"));
-        var req064 = File.ReadAllText(Path.Combine(root, "src", "Admin.Api.Checks", "Req064Suite.cs"));
-        var releaseMd = File.ReadAllText(Path.Combine(root, "src", "Dec444.Checks", "RELEASE-CHECKS.md"));
+        var shell = ApiSource.ReadLf(Path.Combine(root, "ui", "admin-shell", "shell.js"));
+        var gridUi = ApiSource.ReadLf(Path.Combine(root, "ui", "admin-shell", "roles-grid.mjs"));
+        var permSql = ApiSource.ReadLf(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec449RolePermission.sql"));
+        var req064 = ApiSource.ReadLf(Path.Combine(root, "src", "Admin.Api.Checks", "Req064Suite.cs"));
+        var releaseMd = ApiSource.ReadLf(Path.Combine(root, "src", "Dec444.Checks", "RELEASE-CHECKS.md"));
 
         // (xi) Req064Suite untouched — no assign/revoke API strings in host.
         Ok("xi-req064suite-present", req064.Contains("no-revoke-or-assign-api", StringComparison.Ordinal));
@@ -83,7 +83,7 @@ static class ReleaseChecks
             permSql.Contains("role_breaks_deactivate_children", StringComparison.Ordinal));
         Ok("x-role-audit", permSql.Contains("auth._role_audit", StringComparison.Ordinal));
         Ok("iii-last-sa-guard-untouched",
-            File.ReadAllText(Path.Combine(root, "db", "migrations.sql"))
+            ApiSource.ReadLf(Path.Combine(root, "db", "migrations.sql"))
                 .Contains("auth._last_sa_guard", StringComparison.Ordinal));
 
         // (v) Sign-in rules page not shipped; existing MFA/fallback SA gates remain.
@@ -132,10 +132,10 @@ static class ReleaseChecks
         Ok("mig-role-permission", File.Exists(Path.Combine(root, "src", "Auth.Data", "Migrations", "20261123132000_Dec449RolePermission.cs")));
         Ok("mig-assignment-fk", File.Exists(Path.Combine(root, "src", "Auth.Data", "Migrations", "20261123133000_Dec449AssignmentRoleFk.cs")));
         Ok("mig-sql-appended",
-            File.ReadAllText(Path.Combine(root, "db", "migrations.sql"))
+            ApiSource.ReadLf(Path.Combine(root, "db", "migrations.sql"))
                 .Contains("20261123133000_Dec449AssignmentRoleFk", StringComparison.Ordinal));
 
-        var definerOwner = File.ReadAllText(Path.Combine(root, "db", "kit", "definer-owner.sql"));
+        var definerOwner = ApiSource.ReadLf(Path.Combine(root, "db", "kit", "definer-owner.sql"));
         Ok("kit-definer-owns-list-roles",
             definerOwner.Contains("auth.list_roles()", StringComparison.Ordinal)
             && definerOwner.Contains("auth.save_role_levels(text, integer, jsonb, text)", StringComparison.Ordinal)

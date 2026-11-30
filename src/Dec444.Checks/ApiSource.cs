@@ -15,7 +15,8 @@ public static class ApiSource
 
     static string ApiDir(string repoRoot) => Path.Combine(repoRoot, "src", "Admin.Api");
 
-    static string ReadLf(string path) => File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal);
+    /// <summary>A text file with LF line endings, whatever the checkout has (core.autocrlf=true gives CRLF on Windows).</summary>
+    public static string ReadLf(string path) => File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal);
 
     /// <summary>The core handlers: LoginConfigApi.cs first, then any other LoginConfigApi.*.cs partial (not Roles) by name.</summary>
     public static string Handlers(string repoRoot)

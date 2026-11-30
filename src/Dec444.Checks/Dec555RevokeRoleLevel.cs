@@ -18,10 +18,10 @@ public static class Dec555RevokeRoleLevel
         }
 
         var root = RepoRoot();
-        var sql517 = File.ReadAllText(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec517SignoutConstraints.sql"));
-        var sql449 = File.ReadAllText(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec449RolePermission.sql"));
-        var mig = File.ReadAllText(Path.Combine(root, "db", "migrations.sql"));
-        var definer = File.ReadAllText(Path.Combine(root, "db", "kit", "definer-owner.sql"));
+        var sql517 = ApiSource.ReadLf(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec517SignoutConstraints.sql"));
+        var sql449 = ApiSource.ReadLf(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec449RolePermission.sql"));
+        var mig = ApiSource.ReadLf(Path.Combine(root, "db", "migrations.sql"));
+        var definer = ApiSource.ReadLf(Path.Combine(root, "db", "kit", "definer-owner.sql"));
 
         Ok("dec517-has-revoke-role-level",
             Regex.IsMatch(sql517, @"REVOKE ALL ON FUNCTION auth\.role_level\(text, text\) FROM %I")
@@ -55,7 +55,7 @@ public static class Dec555RevokeRoleLevel
                 })
                 .Any(p =>
                 {
-                    var t = File.ReadAllText(p);
+                    var t = ApiSource.ReadLf(p);
                     // Direct SQL invocation from C# — not DROP FUNCTION in EF Down().
                     return Regex.IsMatch(t, @"auth\.role_level\s*\(", RegexOptions.IgnoreCase)
                         || Regex.IsMatch(t, @"auth\.role_stronger_than\s*\(", RegexOptions.IgnoreCase);

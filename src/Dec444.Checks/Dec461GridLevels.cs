@@ -19,9 +19,9 @@ public static class Dec461GridLevels
             else { fail++; Console.WriteLine($"FAIL {name}{(detail is null ? "" : " :: " + detail)}"); }
         }
 
-        var resolver = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Admin.Api", "AssignmentResolver.cs"));
+        var resolver = ApiSource.ReadLf(Path.Combine(RepoRoot(), "src", "Admin.Api", "AssignmentResolver.cs"));
         var api = ApiSource.Handlers(RepoRoot());
-        var mig = File.ReadAllText(Path.Combine(RepoRoot(), "src", "Auth.Data", "Migrations", "Dec461ScreenLevelForWire.sql"));
+        var mig = ApiSource.ReadLf(Path.Combine(RepoRoot(), "src", "Auth.Data", "Migrations", "Dec461ScreenLevelForWire.sql"));
 
         Ok("resolver-reads-screen-level-for-wire",
             resolver.Contains("auth.screen_level_for_wire", StringComparison.Ordinal)

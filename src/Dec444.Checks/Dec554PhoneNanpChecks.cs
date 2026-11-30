@@ -20,10 +20,14 @@ public static class Dec554PhoneNanpChecks
         }
 
         var root = RepoRoot();
-        var sql = File.ReadAllText(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec517SignoutConstraints.sql"));
-        var mig = File.ReadAllText(Path.Combine(root, "db", "migrations.sql"));
+        // DEC-574 moved the NOT VALID NANP CHECKs out of Dec517SignoutConstraints.sql into their own migration; this check kept reading
+        // the old file and failed. The NANP CHECKs are asserted against the new file; the old one must still not drop the e164 CHECKs.
+        var sql574 = ApiSource.ReadLf(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec574PhoneNanp.sql"));
+        var sql517 = ApiSource.ReadLf(Path.Combine(root, "src", "Auth.Data", "Migrations", "Dec517SignoutConstraints.sql"));
+        var sql = sql574;
+        var mig = ApiSource.ReadLf(Path.Combine(root, "db", "migrations.sql"));
 
-        Ok("dec517-has-three-nanp-checks",
+        Ok("dec574-has-three-nanp-checks",
             sql.Contains("partner_phone_nanp", StringComparison.Ordinal)
             && sql.Contains("client_phone_nanp", StringComparison.Ordinal)
             && sql.Contains("location_phone_nanp", StringComparison.Ordinal)
@@ -39,9 +43,10 @@ public static class Dec554PhoneNanpChecks
             && mig.Contains("location_phone_e164", StringComparison.Ordinal)
             && mig.Contains("partner_phone_nanp", StringComparison.Ordinal));
         Ok("does-not-drop-e164",
-            !Regex.IsMatch(sql, @"DROP CONSTRAINT\s+partner_phone_e164", RegexOptions.IgnoreCase)
-            && !Regex.IsMatch(sql, @"DROP CONSTRAINT\s+client_phone_e164", RegexOptions.IgnoreCase)
-            && !Regex.IsMatch(sql, @"DROP CONSTRAINT\s+location_phone_e164", RegexOptions.IgnoreCase));
+            new[] { sql574, sql517 }.All(s =>
+                !Regex.IsMatch(s, @"DROP CONSTRAINT\s+partner_phone_e164", RegexOptions.IgnoreCase)
+                && !Regex.IsMatch(s, @"DROP CONSTRAINT\s+client_phone_e164", RegexOptions.IgnoreCase)
+                && !Regex.IsMatch(s, @"DROP CONSTRAINT\s+location_phone_e164", RegexOptions.IgnoreCase)));
 
         Console.WriteLine($"dec554-docs: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;
