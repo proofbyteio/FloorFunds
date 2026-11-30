@@ -74,24 +74,25 @@ public sealed class DbAdminDirectory : IAdminDirectory
     static int Level(IReadOnlyDictionary<string, int> levels, string screen) =>
         levels.TryGetValue(screen, out var n) ? n : 0;
 
+    /// <summary>
+    /// The caller's level on every screen, in ONE statement (one database round trip; it was one per screen, eight in all).
+    /// auth.screen_level_for_wire is called once per screen exactly as before, so its hold-check still runs for each and still
+    /// raises 'forbidden' (42501) if the actor does not hold the role, which the caller turns into a 403. The screen keys are our own
+    /// constants (ScreenLevels.All), passed as one text[] parameter.
+    /// </summary>
     static async Task<Dictionary<string, int>> LoadLevelsAsync(
         NpgsqlConnection connection, NpgsqlTransaction transaction, string roleWire, CancellationToken ct)
     {
-        var map = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var screen in ScreenLevels.All)
-            map[screen] = await ScreenLevelAsync(connection, transaction, roleWire, screen, ct);
-        return map;
-    }
-
-    static async Task<int> ScreenLevelAsync(
-        NpgsqlConnection connection, NpgsqlTransaction transaction, string roleWire, string screen, CancellationToken ct)
-    {
         await using var cmd = new NpgsqlCommand(
-            "SELECT auth.screen_level_for_wire($1, $2)", connection, transaction);
+            "SELECT t.screen, auth.screen_level_for_wire($1, t.screen) FROM unnest($2::text[]) AS t(screen)",
+            connection, transaction);
         cmd.Parameters.Add(new() { Value = roleWire });
-        cmd.Parameters.Add(new() { Value = screen });
-        var scalar = await cmd.ExecuteScalarAsync(ct);
-        return scalar is null or DBNull ? 0 : Convert.ToInt32(scalar);
+        cmd.Parameters.Add(new() { Value = ScreenLevels.All });
+        var map = new Dictionary<string, int>(StringComparer.Ordinal);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            map[reader.GetString(0)] = reader.IsDBNull(1) ? 0 : Convert.ToInt32(reader.GetValue(1));
+        return map;
     }
 }
 
