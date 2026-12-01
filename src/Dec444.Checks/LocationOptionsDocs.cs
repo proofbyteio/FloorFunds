@@ -29,6 +29,13 @@ public static class LocationOptionsDocs
         var nav = Read("src", "Admin.Api", "LoginConfigApi.Nav.cs");
         var host = Read("src", "Admin.Api", "AdminApiHost.cs");
         var sql = Read("src", "Auth.Data", "Migrations", "LocationOptions.sql");
+        // contract 8.16 (v1.1): the follow-up migration that records the sign-in user name on each change.
+        var sql2 = Read("src", "Auth.Data", "Migrations", "LocationOptionsActorName.sql");
+        var claims = Read("contract", "claims.schema.json");
+        var auth = Read("src", "Admin.Api", "AdminAuth.cs");
+        var issuer = Read("src", "Auth.Issuer", "Program.cs");
+        var standin = Read("src", "Login.StandIn", "Tokens.cs");
+        var gate = Read("src", "Catalog.ScratchAuth", "FrozenAdminTokenGate.cs");
         var kit = Read("db", "kit", "definer-owner.sql");
         var script = Read("db", "migrations.sql");
         var csproj = Read("src", "Auth.Data", "Auth.Data.csproj");
@@ -99,7 +106,11 @@ public static class LocationOptionsDocs
             Count(sql, "CREATE OR REPLACE FUNCTION auth.") == 5
             && Count(sql, "SECURITY DEFINER\n  SET search_path = pg_catalog, auth\n") == 5);
         Ok("every-function-is-revoked-from-public", fns.All(f => Has(sql, "REVOKE ALL ON FUNCTION " + f + " FROM PUBLIC;")));
-        Ok("kit-moves-every-function-to-the-definer-role", fns.All(f => Has(kit, "'" + f + "'")));
+        // The write function gained an eleventh argument (the name) in the follow-up migration; the kit names that one.
+        const string Save11 = "auth.save_location_options(uuid, bigint, text, integer, text, integer, integer, integer, jsonb, integer, text)";
+        Ok("kit-moves-every-function-to-the-definer-role",
+            fns.All(f => Has(kit, "'" + (f.StartsWith("auth.save_location_options(", StringComparison.Ordinal) ? Save11 : f) + "'"))
+            && !Has(kit, "jsonb, integer)'"));
         Ok("admin-api-has-no-table-grants",
             Has(sql, "'REVOKE ALL ON TABLE auth.location_options, auth.location_options_change FROM %I', a")
             && Has(kit, "'REVOKE ALL ON TABLE auth.location_options, auth.location_options_change FROM %I', api")
@@ -136,15 +147,65 @@ public static class LocationOptionsDocs
         Ok("migration-class-and-embedded-sql",
             File.Exists(Path.Combine(root, "src", "Auth.Data", "Migrations", "20261130120000_LocationOptions.cs"))
             && Has(csproj, "<EmbeddedResource Include=\"Migrations\\LocationOptions.sql\" />"));
-        Ok("migrations-script-carries-it-last",
-            Count(script, "'20261130120000_LocationOptions'") == 3
-            && script.TrimEnd().EndsWith("VALUES ('20261130120000_LocationOptions', '10.0.14');\n    END IF;\nEND $EF$;\nCOMMIT;", StringComparison.Ordinal));
-        Ok("migrations-script-matches-the-migration-sql", ScriptCarries(script, sql));
+        Ok("migrations-script-carries-both-in-order",
+            Count(script, "'20261130120000_LocationOptions'") == 3 && Count(script, "'20261201120000_LocationOptionsActorName'") == 3
+            && script.TrimEnd().EndsWith("VALUES ('20261201120000_LocationOptionsActorName', '10.0.14');\n    END IF;\nEND $EF$;\nCOMMIT;", StringComparison.Ordinal));
+        Ok("migrations-script-matches-the-migration-sql",
+            ScriptCarries(script, sql, "20261130120000_LocationOptions") && ScriptCarries(script, sql2, "20261201120000_LocationOptionsActorName"));
+
+        // ---- contract 8.16 (v1.1): "Changed by" shows the sign-in user name ----
+        var adminClaims = Slice(claims, "\"access_token_admin\": {", "\"session_kind\": {");
+        Ok("name-migration-class-and-embedded-sql",
+            File.Exists(Path.Combine(root, "src", "Auth.Data", "Migrations", "20261201120000_LocationOptionsActorName.cs"))
+            && Has(csproj, "<EmbeddedResource Include=\"Migrations\\LocationOptionsActorName.sql\" />"));
+        Ok("name-claim-is-optional-bounded-and-admin-only",
+            Count(claims, "\"preferred_username\"") == 1 && Has(adminClaims, "\"preferred_username\": {")
+            && Has(adminClaims, "\"type\": \"string\", \"minLength\": 1, \"maxLength\": 256,")
+            && Has(adminClaims, "\"required\": [\"admin_type\"],"));
+        Ok("stand-in-adds-the-name-to-admin-tokens-only",
+            Has(standin, "if (cl.ContainsKey(\"admin_type\") && AdminUserName(s.Username) is { } name) cl[\"preferred_username\"] = name;")
+            && Count(standin, "\"preferred_username\"") == 1);
+        Ok("token-gate-accepts-the-claim-and-checks-its-shape",
+            Has(gate, "\"preferred_username\",") && Has(gate, "if (!OptionalUserName(payload.RootElement))\n            return false;"));
+        Ok("issuer-passes-the-name-on-and-never-rejects-on-it",
+            Has(issuer, "[\"user_name\"] = accepted.UserName,")
+            && !Has(Slice(issuer, "string? userName = null;", "return new Accepted("), "return null"));
+        Ok("api-identity-carries-the-name",
+            Has(auth, "string Issuer = \"\", string? UserName = null);") && Has(auth, "new AdminIdentity(userId, adminType, partner, iss, userName)"));
+        Ok("name-is-never-used-for-access",
+            !Regex.IsMatch(Read("src", "Admin.Api", "LoginConfigApi.Plumbing.cs") + Read("src", "Admin.Api", "LoginConfigApi.cs"), @"\.UserName\b"));
+        Ok("put-sends-the-name-as-the-eleventh-argument",
+            Has(put, "auth.save_location_options($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)")
+            && Has(put, "up.Parameters.Add(new() { Value = (object?)who.Id.UserName ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });"));
+        Ok("history-returns-the-name", Has(changes, "[\"actor_name\"] = r.IsDBNull(8) ? null : r.GetString(8),"));
+        Ok("name-column-is-nullable-and-bounded",
+            Has(sql2, "ALTER TABLE auth.location_options_change ADD COLUMN IF NOT EXISTS actor_name text NULL;")
+            && Has(sql2, "CHECK (actor_name IS NULL OR (char_length(actor_name) BETWEEN 1 AND 256 AND actor_name !~ '[[:cntrl:]]'));"));
+        Ok("ten-argument-write-is-dropped-not-overloaded",
+            Has(sql2, "DROP FUNCTION IF EXISTS auth.save_location_options(uuid, bigint, text, integer, text, integer, integer, integer, jsonb, integer);"));
+        var save2 = Slice(sql2, "CREATE OR REPLACE FUNCTION auth.save_location_options(", "\n$fn$;");
+        Ok("new-write-keeps-the-super-admin-and-partner-admin-rule",
+            Has(save2, "AND (auth.actor_is_global() OR auth.actor_can_partner(l.partner_id))")
+            && !Has(save2, "actor_can_client") && !Has(save2, "actor_has_location")
+            && Has(save2, "v_actor uuid := auth._request_user();"));
+        Ok("new-write-differs-from-the-old-only-by-the-name", SameButForName(save, save2));
+        Ok("new-write-records-the-name-on-both-change-rows",
+            Count(save2, "INSERT INTO auth.location_options_change (change_id, location_id, at, actor_user_id, actor_name,") == 2
+            && Count(save2, "v_actor, v_name, '") == 2);
+        Ok("new-functions-are-definers-revoked-from-public-and-granted-to-the-api",
+            Count(sql2, "SECURITY DEFINER\n  SET search_path = pg_catalog, auth\n") == 2
+            && Has(sql2, "REVOKE ALL ON FUNCTION " + Save11 + " FROM PUBLIC;")
+            && Has(sql2, "REVOKE ALL ON FUNCTION auth.list_location_options_changes(uuid) FROM PUBLIC;")
+            && Has(sql2, "'GRANT EXECUTE ON FUNCTION " + Save11 + ", auth.list_location_options_changes(uuid) TO %I'"));
+        Ok("history-stays-append-only",
+            !Has(sql2, "UPDATE auth.location_options_change") && !Regex.IsMatch(sql2, @"GRANT[^;]*(UPDATE|DELETE)[^;]*location_options_change"));
+        Ok("page-shows-the-name-and-falls-back-to-the-id", Has(page, "h(\"td\", {}, ch.actor_name || ch.actor_user_id || \"\"),"));
 
         // ---- shell ----
         Ok("shell-route", Has(shell, "(?:/(edit|options))?)?$\"") && Has(shell, "if (r.view === \"options\")")
             && Has(shell, "return kind === \"locations\" ? { nav: kind, view: \"options\", entity, kind, id: m[3] } : { nav: \"\", view: \"denied\" };"));
-        Ok("detail-links-it-only-with-the-nav-key", Has(detail, "if (kind === \"location\" && grant.includes(\"location_options\")) {"));
+        Ok("submenu-links-it-only-with-the-nav-key", Has(shell, "{ id: \"options\", label: \"Location options\", need: \"location_options\", href: (id) => `#/locations/${id}/options`, views: [\"options\"] },")
+    && Has(shell, "if (sub.need && !grant.includes(sub.need)) continue;") && !Has(detail, "/options"));
         Ok("page-follows-the-servers-can-edit", Has(page, "const canEdit = state.can_edit === true;") && Has(page, "if (res.status === 403) return denied();"));
         Ok("page-sends-if-match", Has(page, "\"if-match\": '\"' + String(state.row_version ?? 0) + '\"'"));
 
@@ -185,9 +246,20 @@ public static class LocationOptionsDocs
     }
 
     /// <summary>db/migrations.sql holds the migration SQL line for line (the generator indents each line by four spaces).</summary>
-    static bool ScriptCarries(string script, string sql)
+    /// <summary>The eleven-argument write is the ten-argument one plus the name: nothing else moved.</summary>
+    static bool SameButForName(string before, string after)
     {
-        var at = script.IndexOf("WHERE \"MigrationId\" = '20261130120000_LocationOptions') THEN\n", StringComparison.Ordinal);
+        var undone = after
+            .Replace("  p_maximum_transaction_amount integer,\n  p_actor_name text\n", "  p_maximum_transaction_amount integer\n", StringComparison.Ordinal)
+            .Replace("  v_new bigint;\n  -- contract 8.16: the sign-in user name, display only. NULL when the token carried none.\n  v_name text := nullif(btrim(p_actor_name), '');\n", "  v_new bigint;\n", StringComparison.Ordinal)
+            .Replace("at, actor_user_id, actor_name, change_kind,", "at, actor_user_id, change_kind,", StringComparison.Ordinal)
+            .Replace("v_actor, v_name, '", "v_actor, '", StringComparison.Ordinal);
+        return before.Length > 0 && undone == before && after != before;
+    }
+
+    static bool ScriptCarries(string script, string sql, string migration)
+    {
+        var at = script.IndexOf("WHERE \"MigrationId\" = '" + migration + "') THEN\n", StringComparison.Ordinal);
         if (at < 0) return false;
         var block = script[at..];
         string Flat(string s) => string.Join("\n", s.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0));

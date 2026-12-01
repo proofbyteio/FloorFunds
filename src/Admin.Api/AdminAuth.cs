@@ -8,7 +8,8 @@ namespace Admin.Api;
 /// Authenticated token identity. AdminType and PartnerId are the sign-in claims.
 /// They are not authority. Issuer is the verified iss. The resolver maps (iss, sub) to a user.
 /// </summary>
-public sealed record AdminIdentity(Guid UserId, string AdminType, Guid? PartnerId, string Issuer = "");
+/// <param name="UserName">contract 8.16 (v1.1): the sign-in user name, for display on change history only. Never used for access.</param>
+public sealed record AdminIdentity(Guid UserId, string AdminType, Guid? PartnerId, string Issuer = "", string? UserName = null);
 
 public enum BuiltInRole { None, SuperAdmin, PartnerAdmin, ClientAdmin, LocationAdmin }
 
@@ -111,7 +112,11 @@ public sealed class SessionIssuer(AdminApiOptions o)
             if (root.TryGetProperty("partner_id", out var p) && p.ValueKind == JsonValueKind.String
                 && Guid.TryParseExact(p.GetString(), "D", out var pid))
                 partner = pid;
-            return new IssuedSession(session, new AdminIdentity(userId, adminType, partner, iss));
+            string? userName = null;
+            if (root.TryGetProperty("user_name", out var un) && un.ValueKind == JsonValueKind.String
+                && un.GetString() is { Length: >= 1 and <= 256 } name && !name.Any(char.IsControl))
+                userName = name;
+            return new IssuedSession(session, new AdminIdentity(userId, adminType, partner, iss, userName));
         }
     }
 }
