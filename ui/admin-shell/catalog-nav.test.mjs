@@ -13,18 +13,20 @@ function check(name, ok, detail) {
 
 function el(tag) {
   return {
-    tag, text: "", children: [], className: "", href: "",
+    tag, text: "", children: [], className: "", href: "", hidden: false,
+    classList: { toggle() { return false; }, contains() { return false; }, remove() {}, add() {} },
     set textContent(v) { this.text = String(v); },
     get textContent() { return this.text; },
     append(...xs) { this.children.push(...xs.flat()); },
     replaceChildren(...xs) { this.children = xs.flat(); },
     setAttribute() {},
+    addEventListener() {},
   };
 }
 const main = el("main");
 const navEl = el("nav");
 const listeners = [];
-const loc = { _hash: "#/home", assign() {} };
+const loc = { _hash: "#/home", pathname: "/", assign() {} };
 Object.defineProperty(loc, "hash", {
   get() { return this._hash; },
   set(v) { this._hash = v; for (const fn of listeners) fn(); },
@@ -39,6 +41,7 @@ globalThis.document = {
   createElement: el,
 };
 globalThis.location = loc;
+globalThis.history = { replaceState() {} };
 globalThis.window = { addEventListener(type, fn) { if (type === "hashchange") listeners.push(fn); } };
 globalThis.fetch = async (url) => {
   const path = String(url);
@@ -81,20 +84,28 @@ if (!process.argv.includes("--child")) {
     "grant.OrgCreateEdit;",
   );
   check("create-location-mutant-applied", gated !== navSrc);
-  writeFileSync(navFile, gated);
-  const navMut = spawnSync("dotnet", ["run", "--project", "src/Admin.Api/Admin.Api.csproj", "--no-restore", "--", "--catalog-nav-check"], { cwd: repo, encoding: "utf8" });
-  writeFileSync(navFile, navSrc);
-  const navMutOut = (navMut.stdout || "") + (navMut.stderr || "");
+  let navMutOut = "";
+  try {
+    writeFileSync(navFile, gated);
+    const navMut = spawnSync("dotnet", ["run", "--project", "src/Admin.Api/Admin.Api.csproj", "--no-restore", "--", "--catalog-nav-check"], { cwd: repo, encoding: "utf8" });
+    navMutOut = (navMut.stdout || "") + (navMut.stderr || "");
+  } finally {
+    writeFileSync(navFile, navSrc);
+  }
   check("mutant-catalog-gated-on-create-location-killed", navMutOut.includes("FAIL catalog-nav-hidden-without-permission"), navMutOut.trim().split("\n").slice(-6).join(" | "));
 
   const gateFile = join(repo, "src/Catalog.Contracts/CatalogReadAuthorization.cs");
   const gateSrc = readFileSync(gateFile, "utf8");
   const always = gateSrc.replace("actor is { IsManagementRole: true };", "true;");
   check("true-mutant-applied", always !== gateSrc);
-  writeFileSync(gateFile, always);
-  const readMut = spawnSync("dotnet", ["run", "--project", "src/Catalog.Query.Checks/Catalog.Query.Checks.csproj", "--no-restore", "--", "--catalog-read-check"], { cwd: repo, encoding: "utf8" });
-  writeFileSync(gateFile, gateSrc);
-  const readMutOut = (readMut.stdout || "") + (readMut.stderr || "");
+  let readMutOut = "";
+  try {
+    writeFileSync(gateFile, always);
+    const readMut = spawnSync("dotnet", ["run", "--project", "src/Catalog.Query.Checks/Catalog.Query.Checks.csproj", "--no-restore", "--", "--catalog-read-check"], { cwd: repo, encoding: "utf8" });
+    readMutOut = (readMut.stdout || "") + (readMut.stderr || "");
+  } finally {
+    writeFileSync(gateFile, gateSrc);
+  }
   check("mutant-catalog-gated-on-true-killed", readMutOut.includes("FAIL catalog-api-403-without-permission"), readMutOut.trim().split("\n").slice(-8).join(" | "));
 }
 

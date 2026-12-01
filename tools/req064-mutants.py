@@ -942,27 +942,27 @@ ALTER FUNCTION auth.zz_unlisted_definer() OWNER TO %s;
     cycle_files("ftlb-drop-expiry-sentence", ftb_apply,
                 lambda: git_checkout("src/Login.StandIn/Handoff.cs"), EXPIRED)
 
-    # F-24: revert client to UTF-16 .length
+    # F-24: revert the client scalar count to UTF-16 .length (the rule lives in org-form-rules.mjs)
     def f24_apply():
-        patch("ui/admin-shell/shell.js",
-              'if ([...name].length > 200) return "name_invalid";',
-              'if (name.length > 200) return "name_invalid";')
+        patch("ui/admin-shell/org-form-rules.mjs",
+              'return [...String(value ?? "")].length;',
+              'return String(value ?? "").length;')
     cycle_files("f24-client-utf16-length", f24_apply,
-                lambda: git_checkout("ui/admin-shell/shell.js"), SCALARS)
+                lambda: git_checkout("ui/admin-shell/org-form-rules.mjs"), SCALARS)
 
-    # href-served: create href points at a path the server does not serve
+    # href-served: the list's Create link points at a route the shell does not have
     def href_create_apply():
-        patch("ui/admin-shell/shell.js",
-              'a.href = "/orgs/" + id + "/locations/new";',
-              'a.href = "/orgs/" + id + "/locations/create";')
+        patch("ui/admin-shell/org-list.mjs",
+              'createHash: "#/locations/new",',
+              'createHash: "#/locations/create",')
     cycle_files("href-create-not-served", href_create_apply,
-                lambda: git_checkout("ui/admin-shell/shell.js"), ORGS)
+                lambda: git_checkout("ui/admin-shell/org-list.mjs"), ORGS)
 
-    # href-served: sign-in href broken shape
+    # href-served: the shell no longer routes the served /orgs sign-in path
     def href_signin_apply():
         patch("ui/admin-shell/shell.js",
-              'config.href = "/orgs/" + row.partner_id + "/locations/" + row.location_id + "/sign-in";',
-              'config.href = "/orgs/" + row.partner_id + "/locations/" + row.location_id + "/signin";')
+              '"^/orgs/(" + uuidRe + ")/locations/(" + uuidRe + ")/sign-in/?$"',
+              '"^/orgs/(" + uuidRe + ")/locations/(" + uuidRe + ")/signin/?$"')
     cycle_files("href-signin-not-served", href_signin_apply,
                 lambda: git_checkout("ui/admin-shell/shell.js"), ORGS)
 
@@ -998,8 +998,8 @@ ALTER FUNCTION auth.zz_unlisted_definer() OWNER TO %s;
     expect("f23-catalog-family-route-broken", "FAIL server-serves-catalog")
     expect("ftlb-drop-expiry-sentence", "FAIL expiry-sentence-mutant-applied")
     expect("f24-client-utf16-length", "FAIL utf16-mutant-applied")
-    expect("href-create-not-served", "FAIL every-orgs-href-served-by-live-server")
-    expect("href-signin-not-served", "FAIL every-orgs-href-served-by-live-server")
+    expect("href-create-not-served", "FAIL non-empty-list-create-uses-hash-route")
+    expect("href-signin-not-served", "FAIL deep-link-sign-in-shows-config")
 
     print("MUTANTS_DONE")
     if WARNINGS:

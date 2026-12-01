@@ -1,8 +1,12 @@
-// DEC-237. Location name is required, first, and posted as the existing name field.
+// DEC-237. Location name is required and posted as the existing name field.
+// REQ-068: the form asks for Partner, then Client, then Location name. PQ-329: the name is
+// 2 to 100 Unicode scalars. DEC-258/260: countries, regions, time zones and the postal rule
+// come from GET /api/lookups/*; no country is preselected. Create opens the new detail page.
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { allNodes, el, findNamed, hasHeading, installDom, settle, textsOf } from "./fake-dom.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const validator = join(repo, "src/Admin.Api/LoginConfigInput.cs");
@@ -12,205 +16,153 @@ function check(name, ok, detail) {
   else { failed += 1; console.log("FAIL " + name + (detail ? " :: " + detail : "")); }
 }
 
-function el(tag) {
-  const node = {
-    tag,
-    text: "",
-    children: [],
-    className: "",
-    href: "",
-    name: "",
-    value: "",
-    id: "",
-    type: "",
-    htmlFor: "",
-    required: false,
-    maxLength: -1,
-    disabled: false,
-    options: [],
-    listeners: {},
-    set textContent(v) { this.text = String(v); },
-    get textContent() { return this.text; },
-    append(...xs) {
-      for (const x of xs.flat()) {
-        this.children.push(x);
-        if (x && x.tag === "option") this.options.push(x);
-      }
-    },
-    prepend(x) { this.children.unshift(x); },
-    insertBefore(node, before) {
-      const at = this.children.indexOf(before);
-      if (at < 0) this.children.push(node);
-      else this.children.splice(at, 0, node);
-    },
-    replaceChildren(...xs) { this.children = xs.flat(); this.options = this.children.filter((x) => x && x.tag === "option"); },
-    // DEC-458: reflect name (and store attrs) so findNamed / field lookups work.
-    setAttribute(k, v) {
-      const val = v == null ? "" : String(v);
-      this._attrs = this._attrs || Object.create(null);
-      this._attrs[k] = val;
-      if (k === "name") this.name = val;
-      else if (k === "id") this.id = val;
-      else if (k === "type") this.type = val;
-      else if (k === "value") this.value = val;
-      else if (k === "class" || k === "className") this.className = val;
-      else if (k === "for" || k === "htmlFor") this.htmlFor = val;
-      else if (k === "maxlength" || k === "maxLength") this.maxLength = Number(val);
-      else if (k === "required") this.required = true;
-      else if (k === "disabled") this.disabled = true;
-    },
-    getAttribute(k) { return (this._attrs && this._attrs[k]) ?? null; },
-    addEventListener(type, fn) { this.listeners[type] = fn; },
-    querySelector(sel) {
-      const walk = [this, ...this.children];
-      if (sel === "span") return walk.find((x) => x && x.tag === "span") ?? null;
-      if (sel === ".banner--error") return walk.find((x) => x && String(x.className).includes("banner--error")) ?? null;
-      return null;
-    },
-    remove() {},
-  };
-  return node;
-}
-
+const partner = "11111111-1111-4111-8111-111111111111";
+const clientId = "33333333-3333-4333-8333-333333333333";
+const locationId = "22222222-2222-4222-8222-222222222222";
 const posts = [];
-const locations = [];
-const main = el("main");
-const navEl = el("nav");
-const hashListeners = [];
-const locationObj = {
-  hash: "#/create",
-  assign() {},
-};
-Object.defineProperty(locationObj, "hash", {
-  get() { return this._hash; },
-  set(v) {
-    this._hash = v;
-    for (const fn of hashListeners) fn();
-  },
-});
-locationObj._hash = "#/home";
 
-globalThis.document = {
-  querySelector(sel) {
-    if (sel === "#main") return main;
-    if (sel === "#nav") return navEl;
-    if (sel === "#signed-in" || sel === ".admin-lockup__name") return el("p");
-    return null;
-  },
-  createElement(tag) { return el(tag); },
-};
-globalThis.location = locationObj;
-globalThis.window = { addEventListener(type, fn) { if (type === "hashchange") hashListeners.push(fn); } };
+const main = el("main");
+const { loc } = installDom({
+  fixed: { "#main": main, "#nav": el("nav"), "#signed-in": el("p"), ".admin-lockup__name": el("p") },
+  hash: "#/locations/new",
+});
+
 globalThis.fetch = async (url, opts) => {
-  const path = String(url);
-  if (path === "/api/nav") return json(200, { screens: ["create_location"], product_name: "Northwind" });
-  if (path === "/api/screens/location-partners") return json(200, { partners: ["11111111-1111-4111-8111-111111111111"] });
-  if (path === "/address/country-rules.json") return json(200, { rows: [
-    { country: "US", state: "required", postal: "required" },
-    { country: "CA", state: "required", postal: "required" },
-  ] });
-  if (path === "/api/orgs/locations" && opts && opts.method === "POST") {
-    posts.push(JSON.parse(opts.body));
-    const body = JSON.parse(opts.body);
-    locations.push({ location_id: "22222222-2222-4222-8222-222222222222", partner_id: body.partner_id, name: body.name, slug: "north-desk" });
-    return json(201, { location_id: locations[0].location_id });
+  const u = new URL(String(url), "http://shell.test");
+  const path = u.pathname;
+  const status = u.searchParams.get("status") || "active";
+  const country = u.searchParams.get("country");
+  if (path === "/api/nav") return json(200, { screens: ["create_location", "list_locations"], product_name: "Northwind", role: "Super Admin" });
+  if (path === "/api/orgs/partners") {
+    const items = status === "active" ? [{ partner_id: partner, name: "Acme Partner", status: "active" }] : [];
+    return json(200, { items, total: items.length });
   }
-  if (path === "/api/orgs/locations") return json(200, { locations });
+  if (path === "/api/orgs/clients") {
+    const mine = u.searchParams.get("partner_id") === partner && status === "active";
+    const items = mine ? [{ client_id: clientId, partner_id: partner, name: "Acme Client", status: "active" }] : [];
+    return json(200, { items, total: items.length });
+  }
+  // Same shapes as LoginConfigApi.Lookups: labels carry " (CODE)", which the form strips.
+  if (path === "/api/lookups/countries") return json(200, { countries: [{ code: "CA", label: "Canada (CA)" }, { code: "US", label: "United States (US)" }] });
+  if (path === "/api/lookups/regions") return json(200, { regions: country === "US" ? [{ code: "NV", label: "Nevada (NV)" }] : [{ code: "ON", label: "Ontario (ON)" }] });
+  if (path === "/api/lookups/time-zones") return json(200, { time_zones: country === "US" ? [{ value: "America/Los_Angeles", label: "Pacific (America/Los_Angeles)" }] : [{ value: "America/Toronto", label: "Eastern (America/Toronto)" }] });
+  if (path === "/api/lookups/postal-rule") {
+    return json(200, country === "US"
+      ? { pattern: "^\\d{5}(-\\d{4})?$", max_length: 10, normalize: "us_zip" }
+      : { pattern: "^[A-Z]\\d[A-Z] \\d[A-Z]\\d$", max_length: 7, normalize: "ca_postal" });
+  }
+  if (path === "/api/orgs/locations" && opts && opts.method === "POST") {
+    const body = JSON.parse(opts.body);
+    posts.push(body);
+    return json(201, { location_id: locationId, name: body.name });
+  }
+  if (path === "/api/orgs/locations/" + locationId) {
+    return json(200, { location_id: locationId, name: "North Desk", status: "active", client_id: clientId, client_name: "Acme Client", partner_id: partner, partner_name: "Acme Partner", address: { address_line_1: "1 Main St", city: "Las Vegas", country: "US", region: "NV", postal_code: "89101", phone: "+17025550198", time_zone: "America/Los_Angeles" } });
+  }
+  if (path === "/api/orgs/clients/" + clientId) {
+    return json(200, { client_id: clientId, name: "Acme Client", status: "active", partner_id: partner, partner_name: "Acme Partner" });
+  }
   return json(404, {});
 };
 function json(status, body) {
   return { status, ok: status >= 200 && status < 300, async text() { return JSON.stringify(body); } };
 }
+const tick = () => new Promise((r) => setTimeout(r, 20));
 
 const shell = await import("./shell.js");
-await shell.started;
-await shell.showCreate();
+await settle(shell);
 
-check("blank-location-name-is-rejected-by-the-client", shell.locationNameClientError("  ") === "required");
-check("location-name-limit-is-the-existing-200-scalars", shell.locationNameClientError("n".repeat(201)) === "name_invalid" && shell.locationNameClientError("North Desk") === "");
+check("blank-location-name-is-rejected-by-the-client", shell.locationNameClientError("  ") === "Enter a location name.", shell.locationNameClientError("  "));
+check("location-name-limit-is-2-to-100-scalars",
+  shell.locationNameClientError("n".repeat(101)) === "Location name must be 2 to 100 characters."
+  && shell.locationNameClientError("n") === "Location name must be 2 to 100 characters."
+  && shell.locationNameClientError("n".repeat(100)) === ""
+  && shell.locationNameClientError("North Desk") === "");
 
-const labels = [];
-(function walk(node) {
-  if (!node) return;
-  if (node.tag === "span" && node.className === "field__label") labels.push(node.text);
-  for (const child of node.children ?? []) walk(child);
-})(main);
-check("location-name-is-first", labels[0] === "Location name" && labels[1] === "Address line 1 *", labels.join(" | "));
-const nameInput = (function find(node) {
-  if (!node) return null;
-  if (node.name === "name") return node;
-  for (const child of node.children ?? []) {
-    const hit = find(child);
-    if (hit) return hit;
-  }
-  return null;
-})(main);
-// DEC-351: name HTML maxlength matches the approved 100 (DEC-346); still no placeholder.
-check("location-name-has-no-placeholder", nameInput && nameInput.required === true && !nameInput.placeholder && nameInput.maxLength === 100);
+const form = allNodes(main).find((n) => n.tag === "form");
+check("create-location-form-is-shown", hasHeading(main, "Create location") && Boolean(form));
+const field = (name) => findNamed(form, name);
+const labels = allNodes(form).filter((n) => n.tag === "label").map((n) => n.text);
+check("partner-then-client-then-location-name",
+  labels[0] === "Partner" && labels[1] === "Client" && labels[2] === "Location name" && labels[3] === "Country",
+  labels.join(" | "));
+
+const nameInput = field("name");
+// DEC-351 / DEC-430: 100 Unicode scalars (data-scalar-max); HTML maxlength is 2x; no placeholder.
+check("location-name-has-no-placeholder",
+  nameInput && nameInput.required === true && !nameInput.placeholder
+  && nameInput.dataset.scalarMax === "100" && nameInput.maxLength === 200,
+  `scalarMax=${nameInput?.dataset.scalarMax} maxLength=${nameInput?.maxLength}`);
+
+const partnerSel = field("partner_id");
+const clientSel = field("client_id");
+check("client-picker-waits-for-a-partner", clientSel.disabled === true && clientSel.options.every((o) => !o.value));
+partnerSel.value = partner;
+partnerSel.listeners.change({ target: partnerSel });
+await tick();
+check("client-picker-lists-the-partners-active-clients",
+  clientSel.disabled === false && clientSel.options.filter((o) => o.value).map((o) => o.value + "=" + o.text).join(",") === clientId + "=Acme Client",
+  clientSel.options.map((o) => o.value).join(","));
+clientSel.value = clientId;
 
 nameInput.value = "   ";
-await nameInput.formListeners?.submit?.({ preventDefault() {} });
-const form = (function find(node) {
-  if (!node) return null;
-  if (node.tag === "form") return node;
-  for (const child of node.children ?? []) {
-    const hit = find(child);
-    if (hit) return hit;
-  }
-  return null;
-})(main);
 await form.listeners.submit({ preventDefault() {} });
-check("blank-name-does-not-submit", posts.length === 0, String(posts.length));
+check("blank-name-does-not-submit",
+  posts.length === 0 && textsOf(form).includes("Enter a location name."), String(posts.length));
 
-function findNamed(root, field) {
-  if (!root) return null;
-  if (root.name === field) return root;
-  for (const child of root.children ?? []) {
-    const hit = findNamed(child, field);
-    if (hit) return hit;
-  }
-  return null;
-}
+const country = field("country");
+const region = field("region");
+const postal = field("postal_code");
+const zone = field("time_zone");
+const phone = field("phone");
+const email = field("email");
+check("country-starts-unselected-and-lists-lookup-countries",
+  country?.value === ""
+  && country.options.filter((o) => o.value).map((o) => o.value + "=" + o.text).join(",") === "CA=Canada,US=United States",
+  country?.options?.map((o) => o.value + "=" + o.text).join(","));
+check("region-postal-timezone-wait-for-a-country",
+  region?.disabled === true && postal?.disabled === true && zone?.disabled === true);
+
+country.value = "US";
+country.listeners.change();
+await tick();
+const labelsUs = allNodes(form).filter((n) => n.tag === "label").map((n) => n.text);
+check("state-is-a-required-select-for-us",
+  region.tag === "select" && region.required === true && region.disabled === false
+  && region.options.some((o) => o.value === "NV") && labelsUs.includes("State") && labelsUs.includes("ZIP code"),
+  labelsUs.join(" | "));
+check("timezone-is-a-required-select",
+  zone.tag === "select" && zone.required === true && zone.disabled === false
+  && zone.options.some((o) => o.value === "America/Los_Angeles"));
+check("postal-phone-email-have-scalar-limits",
+  postal.dataset.scalarMax === "10" && postal.maxLength === 20
+  && phone.dataset.scalarMax === "32" && email.dataset.scalarMax === "100" && email.type === "email",
+  `postal=${postal.dataset.scalarMax}/${postal.maxLength} phone=${phone.dataset.scalarMax} email=${email.dataset.scalarMax}/${email.type}`);
+
 nameInput.value = "North Desk";
-for (const field of ["address_line_1", "city", "phone"]) {
-  const input = findNamed(form, field);
-  if (input) input.value = "One";
-}
-const country = findNamed(form, "country");
-check("country-defaults-to-us-and-lists-only-us-ca",
-  country?.value === "US"
-  && country.options.filter((o) => o.value).map((o) => o.value).join(",") === "US,CA",
-  country?.options?.map((o) => o.value).join(","));
-// DEC-428 / PO I-02: fake DOM setAttribute is a no-op, so country may be null;
-// guard so length asserts still run (no assert weakened).
-if (country) {
-  country.value = "US";
-  if (typeof country.listeners?.change === "function") country.listeners.change();
-}
-const region = findNamed(form, "region");
-const postal = findNamed(form, "postal_code");
-const zone = findNamed(form, "time_zone");
-const phone = findNamed(form, "phone");
-const email = findNamed(form, "email");
-check("state-is-a-required-select-for-us", region?.tag === "select" && region.required === true && region.options.some((o) => o.value === "NV"));
-check("timezone-is-a-required-select", zone?.tag === "select" && zone.required === true && zone.options.some((o) => o.value === "America/Los_Angeles"));
-check("postal-phone-email-have-length-limits",
-  postal?.maxLength === 10 && phone?.maxLength === 32 && email?.maxLength === 100 && email?.type === "email",
-  `postal=${postal?.maxLength} phone=${phone?.maxLength} email=${email?.maxLength}/${email?.type}`);
-if (region) region.value = "NV";
-if (postal) postal.value = "89101";
-if (zone) zone.value = "America/Los_Angeles";
+field("address_line_1").value = "1 Main St";
+field("city").value = "Las Vegas";
+region.value = "NV";
+postal.value = "89101";
+zone.value = "America/Los_Angeles";
+phone.value = "7025550198";
 await form.listeners.submit({ preventDefault() {} });
-await shell.started;
-const listed = (function texts(node, acc) {
-  if (!node) return acc;
-  if (node.text) acc.push(node.text);
-  for (const child of node.children ?? []) texts(child, acc);
-  return acc;
-})(main, []);
-check("valid-name-submits-and-shows-in-the-locations-list",
-  posts.length === 1 && posts[0].name === "North Desk" && locationObj.hash === "#/locations" && listed.includes("North Desk"),
-  `posts=${posts.length} hash=${locationObj.hash} texts=${listed.join(",")}`);
+check("valid-form-posts-client-name-and-address",
+  posts.length === 1
+  && posts[0].client_id === clientId
+  && posts[0].name === "North Desk"
+  && posts[0].address?.country === "US"
+  && posts[0].address?.region === "NV"
+  && posts[0].address?.postal_code === "89101"
+  && posts[0].address?.time_zone === "America/Los_Angeles"
+  && posts[0].address?.phone === "+17025550198",
+  JSON.stringify(posts[0] ?? null));
+
+await settle(shell);
+const banners = allNodes(main).filter((n) => String(n.className).includes("banner")).map((n) => textsOf(n).join(": "));
+check("created-location-opens-its-detail-page",
+  loc.hash === "#/locations/" + locationId && hasHeading(main, "North Desk") && banners.some((b) => b.startsWith("Created")),
+  `hash=${loc.hash} banners=${banners.join(" | ")}`);
 
 if (!process.argv.includes("--child")) {
   const good = spawnSync("dotnet", ["run", "--project", "src/Admin.Api/Admin.Api.csproj", "--no-restore", "--", "--name-required-check"], {
@@ -222,12 +174,16 @@ if (!process.argv.includes("--child")) {
   const needle = 'if (!o.TryGetProperty("name", out var nm)) errs.Add(new("name", "required"));';
   const mutated = original.replace(needle, 'if (!o.TryGetProperty("name", out var nm)) { }');
   check("server-required-check-is-present", mutated !== original);
-  writeFileSync(validator, mutated);
-  const built = spawnSync("dotnet", ["run", "--project", "src/Admin.Api/Admin.Api.csproj", "--no-restore", "--", "--name-required-check"], {
-    cwd: repo, encoding: "utf8",
-  });
-  writeFileSync(validator, original);
-  const out = (built.stdout || "") + (built.stderr || "");
+  let out = "";
+  try {
+    writeFileSync(validator, mutated);
+    const built = spawnSync("dotnet", ["run", "--project", "src/Admin.Api/Admin.Api.csproj", "--no-restore", "--", "--name-required-check"], {
+      cwd: repo, encoding: "utf8",
+    });
+    out = (built.stdout || "") + (built.stderr || "");
+  } finally {
+    writeFileSync(validator, original);
+  }
   check("mutant-dropped-name-required-killed", out.includes("FAIL create-rejects-blank-location-name"), out.trim().split("\n").slice(-5).join(" | "));
 }
 
