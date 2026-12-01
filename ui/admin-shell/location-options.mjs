@@ -176,9 +176,9 @@ function historyTable(items) {
     if (ch.change_kind === "create") {
       what.append(h("div", {}, "Options saved for the first time."));
     }
-    const fields = ch.change_kind === "create"
-      ? Object.keys(ch.after || {}).filter((k) => OPTION_LABELS[k])
-      : (ch.changed_fields || []);
+    // Listed in the order of the form (OPTION_LABELS), whatever order the server sent.
+    const named = ch.change_kind === "create" ? Object.keys(ch.after || {}) : (ch.changed_fields || []);
+    const fields = Object.keys(OPTION_LABELS).filter((k) => named.includes(k)).concat(named.filter((k) => !OPTION_LABELS[k] && ch.change_kind !== "create"));
     for (const key of fields) {
       const label = OPTION_LABELS[key] || key;
       const after = showValue(key, ch.after?.[key]);
@@ -189,7 +189,8 @@ function historyTable(items) {
     }
     tr.append(
       h("td", {}, String(ch.at || "").replace("T", " ").replace(/\.\d+Z$/, " UTC").replace(/Z$/, " UTC")),
-      h("td", {}, ch.actor_user_id || ""),
+      // The sign-in user name recorded with the change; older rows have none and show the user id.
+      h("td", {}, ch.actor_name || ch.actor_user_id || ""),
       what,
     );
     tbody.append(tr);

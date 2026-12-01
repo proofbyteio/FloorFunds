@@ -38,8 +38,9 @@ const puts = [];
 
 const main = el("main");
 const chip = el("span");
+const navEl = el("nav");
 const { loc } = installDom({
-  fixed: { "#main": main, "#nav": el("nav"), "#signed-in": el("p"), "#view-only-chip": chip },
+  fixed: { "#main": main, "#nav": navEl, "#signed-in": el("p"), "#view-only-chip": chip },
   hash: "#/locations/" + editable + "/options",
 });
 
@@ -68,7 +69,7 @@ globalThis.fetch = async (url, opts) => {
   if (path === "/api/orgs/locations/" + editable + "/options") return json(200, view(editable, true));
   if (path === "/api/orgs/locations/" + editable + "/options/changes") {
     return json(200, { items: [
-      { change_id: "c2", at: "2026-11-30T10:05:00.000000Z", actor_user_id: "u-1", change_kind: "update", changed_fields: ["customer_age_limit", "allow_player_card_id"],
+      { change_id: "c2", at: "2026-11-30T10:05:00.000000Z", actor_user_id: "u-1", actor_name: "pat.admin", change_kind: "update", changed_fields: ["customer_age_limit", "allow_player_card_id"],
         before: { customer_age_limit: 18, allow_player_card_id: false }, after: { customer_age_limit: 21, allow_player_card_id: true }, row_version: 2 },
       { change_id: "c1", at: "2026-11-30T10:00:00.000000Z", actor_user_id: "u-1", change_kind: "create", changed_fields: [], before: null, after: defaults(), row_version: 1 },
     ] });
@@ -176,6 +177,14 @@ check("change-history-lists-what-changed",
   history.includes("Customer age limit: 18 → 21") && history.includes("Allow player card ID: Off → On")
   && history.includes("Options saved for the first time.") && history.includes("Gaming day start: (blank)"),
   history.join(" | "));
+// contract 8.16: the recorded sign-in user name; the older row has none and shows the user id.
+check("change-history-shows-the-user-name", history.includes("pat.admin") && history.includes("u-1"), history.join(" | "));
+// First-save lines follow the order of the form, whatever order the server sent.
+check("first-save-lines-follow-the-form-order",
+  history.indexOf("Player validation URL: (blank)") >= 0
+  && history.indexOf("Player validation URL: (blank)") < history.indexOf("Beginning receipt number: 1")
+  && history.indexOf("Beginning receipt number: 1") < history.indexOf("Maximum transaction amount: $50000"),
+  history.join(" | "));
 
 // ---------- Client Admin: view only ----------
 nav = { screens: ["list_locations", "location_options"], role: "Client Admin" };
@@ -204,16 +213,35 @@ loc.hash = "#/partners/" + partner + "/options";
 await settle(shell);
 check("options-route-is-locations-only", hasHeading(main, "Access denied"));
 
-// ---------- location detail links the screen only with the nav key ----------
-const optionLinks = () => allNodes(main).filter((n) => n.tag === "a" && n.href === "#/locations/" + editable + "/options");
+// ---------- the screen is a submenu entry under Locations, shown once a location is open ----------
+const subs = () => navEl.children.filter((n) => n.tag === "a" && n.className === "shell__nav-sub");
+const subLabels = () => subs().map((n) => n.textContent).join("|");
+const currentSub = () => subs().filter((n) => n.getAttribute("aria-current") === "true").map((n) => n.textContent).join("|");
+const optionsHref = "#/locations/" + editable + "/options";
+nav = { screens: ["list_locations", "create_location", "location_options"], role: "Partner Admin" };
+loc.hash = "#/locations";
+await settle(shell);
+check("no-submenu-on-the-locations-list", subs().length === 0);
 loc.hash = "#/locations/" + editable;
 await settle(shell);
-check("detail-links-location-options", hasHeading(main, "North Desk") && optionLinks().length === 1);
+check(
+  "submenu-shows-when-a-location-is-open",
+  hasHeading(main, "North Desk") && subLabels() === "Details|Location options" && currentSub() === "Details"
+    && subs()[0].href === "#/locations/" + editable && subs()[1].href === optionsHref
+);
+check("detail-page-has-no-options-button", !allNodes(main).some((n) => n.tag === "a" && n.href === optionsHref));
+const locationsLink = navEl.children.find((n) => n.tag === "a" && n.textContent === "Locations");
+check("submenu-sits-right-under-locations", navEl.children[navEl.children.indexOf(locationsLink) + 1] === subs()[0] && locationsLink.getAttribute("aria-current") === "page");
+loc.hash = optionsHref;
+await settle(shell);
+check("submenu-marks-location-options-current", subLabels() === "Details|Location options" && currentSub() === "Location options");
+loc.hash = "#/clients";
+await settle(shell);
+check("submenu-goes-away-off-locations", subs().length === 0);
 nav = { screens: ["list_locations"], role: "Client Admin" };
 loc.hash = "#/locations";
 await settle(shell);
 loc.hash = "#/locations/" + editable;
 await settle(shell);
-check("detail-hides-the-link-without-view", hasHeading(main, "North Desk") && optionLinks().length === 0);
-
+check("submenu-hides-location-options-without-view", hasHeading(main, "North Desk") && subLabels() === "Details");
 if (failed !== 0) process.exit(1);

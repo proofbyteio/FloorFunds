@@ -21,13 +21,16 @@ void Check(string name, bool ok)
 }
 
 var root = RepoRoot();
-Check("frozen audit schema hash", Hash(Path.Combine(root, "contract", "audit-events.schema.json")) == "ce0b904fcc5069d9e727e62600efabca311c8a407297ed5dbc96f605ae807b1b");
+Check("frozen audit schema hash", Hash(Path.Combine(root, "contract", "audit-events.schema.json")) == "52638078fa89748bc1b919129a1756ad65e252f57b605c4c2dd1f586127706d1");
 Check("frozen errors.md hash", Hash(Path.Combine(root, "contract", "errors.md")) == "dd15977e50be88364fa758c8c8c32618539ddfaed43e31205e4b9b65617cd80b");
-Check("frozen claims schema hash", Hash(Path.Combine(root, "contract", "claims.schema.json")) == "c792c384eebf198db22d61ca241f43bb3efbbfea1c517ea9ccb0f5632a3d6972");
+Check("frozen claims schema hash", Hash(Path.Combine(root, "contract", "claims.schema.json")) == "565817b444b3d137081302686db43bb7308ccda1cdc3d39f942ed813e68fdab0");
+// contract 8.16 (v1.1, owner decision 2026-11-30) moved the claims schema pin (optional preferred_username) and
+// the admin auth pin (the host reads the issuer's user_name). The audit schema and admin auth pins were already
+// behind the committed files before that change and are brought up to date here. Pins are over LF content.
 // REQ-064 moved this pin again. The host recognizes the issuer's closed-session
 // body and still does not verify the JWT. The issuer process does. The behavioral
 // checks below still cover FrozenAdminTokenGate.
-Check("frozen admin token validator hash", Hash(Path.Combine(root, "src", "Admin.Api", "AdminAuth.cs")) == "8319c6e1f0a003f5931c2349a0744bab056dd97183a0c541ae39b1cd5649f5d5");
+Check("frozen admin token validator hash", Hash(Path.Combine(root, "src", "Admin.Api", "AdminAuth.cs")) == "47ffbff0b84322cf2b0117070ded06618f1d6a0359ae07a8b62ab6d05d71ae71");
 Check("accepted catalog transport hash", Hash(Path.Combine(root, "src", "Catalog.Transport", "CatalogHttpTransport.cs")) == "e5004a949dba148706bfdaf525245d429232aff5298e1aac22b66fdf3a07d060");
 
 var scratchText = string.Join("\n", Directory.GetFiles(Path.Combine(root, "src", "Catalog.ScratchAuth"), "*.cs").Select(File.ReadAllText));
@@ -221,6 +224,28 @@ var standIn = Mint(claims => claims["x_standin"] = true);
 Send("GET", "/admin/catalogs/fee_type/entries", null, standIn);
 Check("a signed stand-in marker does not bypass the catalog grant",
     Captured.StatusCode == 403 && Field("code") == "no_management_grant" && Quiet());
+
+// contract 8.16 (v1.1): optional preferred_username on /admin tokens. Display only: it authenticates like any
+// other valid token and grants nothing; a malformed value makes the token invalid.
+var named = Mint(claims => claims["preferred_username"] = "pat.admin");
+Send("GET", "/admin/catalogs/fee_type/entries", null, named);
+Check("a token with preferred_username is authenticated and still has no catalog grant",
+    Captured.StatusCode == 403 && Field("code") == "no_management_grant" && !Captured.Raw.Contains("pat.admin", StringComparison.Ordinal) && Quiet());
+var longest = Mint(claims => claims["preferred_username"] = new string('a', 256));
+Send("GET", "/admin/catalogs/fee_type/entries", null, longest);
+Check("a 256 character preferred_username is accepted", Captured.StatusCode == 403 && Field("code") == "no_management_grant" && Quiet());
+foreach (var (label, value) in new (string, object)[]
+{
+    ("empty", ""), ("257 characters", new string('a', 257)), ("not a string", 7), ("with a control character", "a\nb"),
+})
+{
+    var bad = Mint(claims => claims["preferred_username"] = value);
+    Send("GET", "/admin/catalogs/fee_type/entries", null, bad);
+    Check("a preferred_username that is " + label + " is 401", Denied(Captured.Body, Captured.StatusCode, bad));
+}
+var otherName = Mint(claims => claims["name"] = "Pat Admin");
+Send("GET", "/admin/catalogs/fee_type/entries", null, otherName);
+Check("a name claim other than preferred_username is still 401", Denied(Captured.Body, Captured.StatusCode, otherName));
 
 Console.WriteLine("RESULT pass=" + pass + " fail=" + fail.Count);
 if (fail.Count > 0)

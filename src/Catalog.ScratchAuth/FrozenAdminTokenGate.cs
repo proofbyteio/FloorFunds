@@ -22,6 +22,7 @@ public sealed class FrozenAdminTokenGate
     {
         "iss", "sub", "aud", "exp", "iat", "nbf", "jti", "scope", "client_id", "login_provider",
         "amr", "auth_time", "x_standin", "session_kind", "admin_type", "partner_id", "cachd_client_id", "perm_version",
+        "preferred_username", // contract 8.16 (v1.1): optional, display only
     };
 
     private static readonly HashSet<string> AmrValues = new(StringComparer.Ordinal)
@@ -114,6 +115,8 @@ public sealed class FrozenAdminTokenGate
             return false;
         if (!OptionalUuid(payload.RootElement, "cachd_client_id") || !OptionalCount(payload.RootElement, "perm_version") || !StandIn(payload.RootElement))
             return false;
+        if (!OptionalUserName(payload.RootElement))
+            return false;
         var partnerPresent = payload.RootElement.TryGetProperty("partner_id", out var partner);
         if (adminType.GetString() == "partner")
             return partnerPresent && Uuid(partner, out var partnerId) && partnerId != Guid.Empty;
@@ -159,6 +162,14 @@ public sealed class FrozenAdminTokenGate
     {
         id = Guid.Empty;
         return value.ValueKind == JsonValueKind.String && Guid.TryParseExact(value.GetString(), "D", out id);
+    }
+
+    /// <summary>contract 8.16: absent, or a string of 1 to 256 characters with no control character.</summary>
+    private static bool OptionalUserName(JsonElement payload)
+    {
+        if (!payload.TryGetProperty("preferred_username", out var value))
+            return true;
+        return value.ValueKind == JsonValueKind.String && value.GetString() is { Length: >= 1 and <= 256 } text && !text.Any(char.IsControl);
     }
 
     private static bool OptionalUuid(JsonElement payload, string name)

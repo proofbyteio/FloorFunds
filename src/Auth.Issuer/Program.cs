@@ -141,6 +141,7 @@ async Task Handle(HttpListenerContext ctx)
         ["sub"] = accepted.User.ToString("D"),
         ["admin_type"] = accepted.AdminType,
         ["partner_id"] = accepted.Partner?.ToString("D"),
+        ["user_name"] = accepted.UserName,
     });
     var bytes = Encoding.UTF8.GetBytes(body);
     ctx.Response.StatusCode = 200;
@@ -223,7 +224,13 @@ async Task<Accepted?> TryAccept(string raw)
     var issuedAt = DateTime.SpecifyKind(t.IssuedAt, DateTimeKind.Utc);
     const int IatFutureSeconds = 1;
     if (issuedAt > DateTime.UtcNow.AddSeconds(IatFutureSeconds)) return null;
-    return new Accepted(t, user, jti, DateTime.SpecifyKind(t.ValidTo, DateTimeKind.Utc), issuedAt, adminType, partner);
+    // contract 8.16 (v1.1): optional sign-in user name, display only. A value that is not a string of 1 to 256
+    // characters without control characters is dropped; it never decides whether the token is accepted.
+    string? userName = null;
+    if (t.TryGetPayloadValue<object>("preferred_username", out var rawName) && rawName is string nameText
+        && nameText.Length is >= 1 and <= 256 && !nameText.Any(char.IsControl))
+        userName = nameText;
+    return new Accepted(t, user, jti, DateTime.SpecifyKind(t.ValidTo, DateTimeKind.Utc), issuedAt, adminType, partner, userName);
 }
 
 bool HeaderAccepted(JsonWebToken t)
@@ -315,4 +322,4 @@ static bool LoopbackPrefix(string listen)
 }
 
 sealed record CachedSession(string Session, Guid User, string Iss);
-sealed record Accepted(JsonWebToken Token, Guid User, Guid Jti, DateTime Exp, DateTime Iat, string AdminType, Guid? Partner);
+sealed record Accepted(JsonWebToken Token, Guid User, Guid Jti, DateTime Exp, DateTime Iat, string AdminType, Guid? Partner, string? UserName = null);

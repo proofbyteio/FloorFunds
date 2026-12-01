@@ -260,7 +260,19 @@ async function landLocationAdmin({ forcePicker = false } = {}) {
   });
 }
 
-function renderNav(currentNav) {
+/**
+ * Screens that belong to ONE location. They show as a submenu under Locations once a
+ * location is open (#/locations/{id}...). A new per-location screen is one more row here:
+ * `need` is the /api/nav screen key (omit it for a screen everyone who sees Locations may open),
+ * `views` are the parseRoute() views that mark the row as the current one.
+ */
+const LOCATION_SUBNAV = [
+  { id: "details", label: "Details", href: (id) => `#/locations/${id}`, views: ["detail", "edit"] },
+  { id: "options", label: "Location options", need: "location_options", href: (id) => `#/locations/${id}/options`, views: ["options"] },
+];
+
+/** @param {{ locationId?: string, view?: string }} [ctx] the open location, when there is one */
+function renderNav(currentNav, ctx) {
   navEl.replaceChildren();
   if (grant.length === 0) return;
   const hideHome =
@@ -281,6 +293,18 @@ function renderNav(currentNav) {
     a.textContent = item.label;
     if (item.id === currentNav) a.setAttribute("aria-current", "page");
     navEl.append(a);
+    if (item.id === "locations" && currentNav === "locations" && ctx?.locationId) {
+      for (const sub of LOCATION_SUBNAV) {
+        if (sub.need && !grant.includes(sub.need)) continue;
+        const s = document.createElement("a");
+        s.className = "shell__nav-sub";
+        s.href = sub.href(encodeURIComponent(ctx.locationId));
+        s.textContent = sub.label;
+        // The parent keeps aria-current="page"; the open sub-screen is the current item in its set.
+        if (sub.views.includes(ctx.view)) s.setAttribute("aria-current", "true");
+        navEl.append(s);
+      }
+    }
   }
   if (navRole === "Location Admin") {
     const switchBtn = document.createElement("button");
@@ -1354,7 +1378,9 @@ async function draw() {
     }
   }
 
-  renderNav(deep ? "locations" : r.nav);
+  // A location is "open" on its detail, edit and options routes: the submenu follows it.
+  const openLocation = !deep && r.entity === "location" && r.id && new RegExp("^" + uuidRe + "$").test(r.id) ? { locationId: r.id, view: r.view } : undefined;
+  renderNav(deep ? "locations" : r.nav, openLocation);
   setCrumbs([]);
   if (grant.length === 0) return noAssignment();
   if (deep?.kind === "create") return showCreate();

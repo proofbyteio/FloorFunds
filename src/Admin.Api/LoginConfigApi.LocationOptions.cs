@@ -186,7 +186,7 @@ public sealed partial class LoginConfigApi
         await EnsureLevel(who, ScreenLevels.LocationOptions, ScreenLevels.View);
         var loc = await LocationForOptionsAsync(who, c, tx, id);
         await using var cmd = new NpgsqlCommand(
-            "SELECT change_id, at, actor_user_id, change_kind, changed_fields, before::text, after::text, row_version FROM auth.list_location_options_changes($1)", c, tx);
+            "SELECT change_id, at, actor_user_id, change_kind, changed_fields, before::text, after::text, row_version, actor_name FROM auth.list_location_options_changes($1)", c, tx);
         cmd.Parameters.Add(new() { Value = loc.Id });
         var items = new JsonArray();
         await using (var r = await cmd.ExecuteReaderAsync())
@@ -198,6 +198,8 @@ public sealed partial class LoginConfigApi
                     ["changed_fields"] = new JsonArray(r.GetFieldValue<string[]>(4).Select(s => (JsonNode)JsonValue.Create(s)!).ToArray()),
                     ["before"] = r.IsDBNull(5) ? null : JsonNode.Parse(r.GetString(5)), ["after"] = JsonNode.Parse(r.GetString(6)),
                     ["row_version"] = r.GetInt64(7),
+                    // contract 8.16: the sign-in user name recorded with the change; null on rows saved without one.
+                    ["actor_name"] = r.IsDBNull(8) ? null : r.GetString(8),
                 });
         await tx.CommitAsync();
         return Json(200, new JsonObject { ["items"] = items });
@@ -239,7 +241,7 @@ public sealed partial class LoginConfigApi
         var flags = new JsonObject();
         for (var i = 0; i < LocationOptionFlags.Length; i++) flags[LocationOptionFlags[i]] = n.Flags[i];
         long wrote;
-        await using (var up = new NpgsqlCommand("SELECT auth.save_location_options($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)", c, tx))
+        await using (var up = new NpgsqlCommand("SELECT auth.save_location_options($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)", c, tx))
         {
             up.Parameters.Add(new() { Value = loc.Id });
             up.Parameters.Add(new() { Value = expected });
@@ -251,6 +253,8 @@ public sealed partial class LoginConfigApi
             up.Parameters.Add(new() { Value = (object?)n.RefundHours ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Integer });
             up.Parameters.Add(new() { Value = flags.ToJsonString(), NpgsqlDbType = NpgsqlDbType.Jsonb });
             up.Parameters.Add(new() { Value = n.MaximumTransactionAmount });
+            // contract 8.16: who, by name, for the change history. Display only; the function still decides by user id.
+            up.Parameters.Add(new() { Value = (object?)who.Id.UserName ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
             wrote = await up.ExecuteScalarAsync() switch { long l => l, int i => i, _ => 0L };
         }
         if (wrote == 0)

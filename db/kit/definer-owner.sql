@@ -429,7 +429,8 @@ BEGIN
 END
 $dec449_own$;
 
--- Location Options screen (migration 20261130120000_LocationOptions): definers + table access.
+-- Location Options screen (migrations 20261130120000_LocationOptions and 20261201120000_LocationOptionsActorName,
+-- which gave the write function its eleventh argument): definers + table access.
 DO $location_options_own$
 DECLARE
   r text := current_database() || '_auth_definer';
@@ -439,7 +440,7 @@ DECLARE
     'auth._actor_views_location(uuid)',
     'auth._location_options_state(uuid)',
     'auth.get_location_options(uuid)',
-    'auth.save_location_options(uuid, bigint, text, integer, text, integer, integer, integer, jsonb, integer)',
+    'auth.save_location_options(uuid, bigint, text, integer, text, integer, integer, integer, jsonb, integer, text)',
     'auth.list_location_options_changes(uuid)'
   ];
 BEGIN
@@ -467,7 +468,7 @@ BEGIN
       -- No table grants for admin_api: it reads and writes through the three functions only.
       EXECUTE format('REVOKE ALL ON TABLE auth.location_options, auth.location_options_change FROM %I', api);
       EXECUTE format(
-        'GRANT EXECUTE ON FUNCTION auth.get_location_options(uuid), auth.save_location_options(uuid, bigint, text, integer, text, integer, integer, integer, jsonb, integer), auth.list_location_options_changes(uuid) TO %I',
+        'GRANT EXECUTE ON FUNCTION auth.get_location_options(uuid), auth.save_location_options(uuid, bigint, text, integer, text, integer, integer, integer, jsonb, integer, text), auth.list_location_options_changes(uuid) TO %I',
         api);
     END IF;
   END IF;

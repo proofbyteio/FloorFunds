@@ -53,7 +53,17 @@ public sealed class TokenIssuer
             cl["admin_type"] = "partner";
             cl["partner_id"] = s.PartnerId;
         }
+        // contract 8.16 (v1.1): /admin tokens MAY carry the sign-in user name, for display only. Absent when
+        // there is none or it would not fit the claim (1 to 256 characters, no control characters).
+        if (cl.ContainsKey("admin_type") && AdminUserName(s.Username) is { } name) cl["preferred_username"] = name;
         return (Sign(cl, "at+jwt"), jti, exp);
+    }
+
+    /// <summary>contract 8.16: the value to put in preferred_username, or null to leave the claim out.</summary>
+    public static string? AdminUserName(string? username)
+    {
+        var t = username?.Trim();
+        return t is { Length: >= 1 and <= 256 } && !t.Any(char.IsControl) ? t : null;
     }
 
     public string Id(LoginSession s, OAuthClient c, DateTimeOffset now, string? nonce)

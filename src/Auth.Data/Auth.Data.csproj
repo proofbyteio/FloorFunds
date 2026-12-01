@@ -61,5 +61,6 @@
     <EmbeddedResource Include="Migrations\Dec574PhoneNanp.sql" />
     <EmbeddedResource Include="Migrations\Dec525IssuerAccessChanged.sql" />
     <EmbeddedResource Include="Migrations\LocationOptions.sql" />
+    <EmbeddedResource Include="Migrations\LocationOptionsActorName.sql" />
   </ItemGroup>
 </Project>

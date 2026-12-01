@@ -179,7 +179,8 @@
         "admin_type": { "enum": ["super", "partner"]},
         "partner_id": { "$ref": "#/$defs/id" },
         "cachd_client_id": { "$ref": "#/$defs/id" },
-        "perm_version": { "type": "integer", "minimum": 0}
+        "perm_version": { "type": "integer", "minimum": 0},
+        "preferred_username": { "description": "v1.1 (contract 8.16): OPTIONAL. The user name the person signed in with at /admin. Display only: the Admin API records it beside the user id on change-history rows so a reader sees who made a change. Never used to identify the user or decide access; sub stays the identity. Absent (not null, not empty) when the login service has no user name. /admin tokens only. [Owner decision 2026-11-30]", "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[^\\u0000-\\u001f\\u007f]+$"}
       },
       "not": { "required": ["location_id"]},
       "unevaluatedProperties": false
