@@ -428,3 +428,48 @@ BEGIN
   END IF;
 END
 $dec449_own$;
+
+-- Location Options screen (migration 20261130120000_LocationOptions): definers + table access.
+DO $location_options_own$
+DECLARE
+  r text := current_database() || '_auth_definer';
+  api text := current_database() || '_admin_api';
+  fn text;
+  names text[] := ARRAY[
+    'auth._actor_views_location(uuid)',
+    'auth._location_options_state(uuid)',
+    'auth.get_location_options(uuid)',
+    'auth.save_location_options(uuid, bigint, text, integer, text, integer, integer, integer, jsonb, integer)',
+    'auth.list_location_options_changes(uuid)'
+  ];
+BEGIN
+  FOREACH fn IN ARRAY names LOOP
+    IF to_regprocedure(fn) IS NULL THEN
+      CONTINUE;
+    END IF;
+    EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, r);
+  END LOOP;
+  IF to_regclass('auth.location_options') IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE ON auth.location_options TO %I', r);
+    EXECUTE format('GRANT SELECT, INSERT ON auth.location_options_change TO %I', r);
+    EXECUTE format('GRANT SELECT ON auth.location, auth.admin_assignment TO %I', r);
+    EXECUTE 'DROP POLICY IF EXISTS location_options_definer_select ON auth.location_options';
+    EXECUTE 'DROP POLICY IF EXISTS location_options_definer_insert ON auth.location_options';
+    EXECUTE 'DROP POLICY IF EXISTS location_options_definer_update ON auth.location_options';
+    EXECUTE format('CREATE POLICY location_options_definer_select ON auth.location_options FOR SELECT TO %I USING (true)', r);
+    EXECUTE format('CREATE POLICY location_options_definer_insert ON auth.location_options FOR INSERT TO %I WITH CHECK (true)', r);
+    EXECUTE format('CREATE POLICY location_options_definer_update ON auth.location_options FOR UPDATE TO %I USING (true) WITH CHECK (true)', r);
+    EXECUTE 'DROP POLICY IF EXISTS location_options_change_definer_select ON auth.location_options_change';
+    EXECUTE 'DROP POLICY IF EXISTS location_options_change_definer_insert ON auth.location_options_change';
+    EXECUTE format('CREATE POLICY location_options_change_definer_select ON auth.location_options_change FOR SELECT TO %I USING (true)', r);
+    EXECUTE format('CREATE POLICY location_options_change_definer_insert ON auth.location_options_change FOR INSERT TO %I WITH CHECK (true)', r);
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
+      -- No table grants for admin_api: it reads and writes through the three functions only.
+      EXECUTE format('REVOKE ALL ON TABLE auth.location_options, auth.location_options_change FROM %I', api);
+      EXECUTE format(
+        'GRANT EXECUTE ON FUNCTION auth.get_location_options(uuid), auth.save_location_options(uuid, bigint, text, integer, text, integer, integer, integer, jsonb, integer), auth.list_location_options_changes(uuid) TO %I',
+        api);
+    END IF;
+  END IF;
+END
+$location_options_own$;

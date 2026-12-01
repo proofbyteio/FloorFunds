@@ -88,6 +88,10 @@ export function el(tag) {
       if (at < 0) this.children.push(x);
       else this.children.splice(at, 0, x);
     },
+    before(raw) {
+      const p = this.parentElement;
+      if (p) p.insertBefore(raw, this);
+    },
     replaceChildren(...xs) {
       for (const old of this.children) if (old && typeof old === "object") old.parentElement = null;
       this.children = [];

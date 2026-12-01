@@ -34,6 +34,7 @@ import { fetchAllOrgRows, showOrgList } from "./org-list.mjs";
 import { resolveMyOrgId, showOrgDetail } from "./org-detail.mjs";
 import { openLaLocationPicker } from "./la-location-picker.mjs";
 import { showRolesGrid, showReleaseCheck } from "./roles-grid.mjs";
+import { showLocationOptions } from "./location-options.mjs";
 
 const main = document.querySelector("#main");
 const navEl = document.querySelector("#nav");
@@ -154,7 +155,7 @@ const uuidRe = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9
 const orgsNewRe = new RegExp("^/orgs/(" + uuidRe + ")/locations/new/?$");
 const orgsSignInRe = new RegExp("^/orgs/(" + uuidRe + ")/locations/(" + uuidRe + ")/sign-in/?$");
 const orgEntityRe = new RegExp(
-  "^(partners|clients|locations)(?:/(new)|/(" + uuidRe + ")(?:/(edit))?)?$",
+  "^(partners|clients|locations)(?:/(new)|/(" + uuidRe + ")(?:/(edit|options))?)?$",
 );
 
 function orgsRoute() {
@@ -204,6 +205,10 @@ function parseRoute() {
   const entity = kind.slice(0, -1); // partner|client|location
   if (m[2] === "new") return { nav: kind, view: "create", entity, kind };
   if (m[3] && m[4] === "edit") return { nav: kind, view: "edit", entity, kind, id: m[3] };
+  // Location Options screen: locations only (#/locations/{id}/options).
+  if (m[3] && m[4] === "options") {
+    return kind === "locations" ? { nav: kind, view: "options", entity, kind, id: m[3] } : { nav: "", view: "denied" };
+  }
   if (m[3]) return { nav: kind, view: "detail", entity, kind, id: m[3] };
   return { nav: kind, view: "list", entity, kind };
 }
@@ -1406,6 +1411,10 @@ async function draw() {
   if (r.view === "detail") {
     if (!r.id) return denied();
     return showEntityDetail(r.entity, r.id, false);
+  }
+  if (r.view === "options") {
+    // The server decides View / Edit (screen key location_options); a 403 shows Access denied.
+    return showLocationOptions({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome, role: navRole });
   }
   if (r.view === "create") {
     if (r.entity === "partner") return showPartners();

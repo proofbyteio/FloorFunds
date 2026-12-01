@@ -65,6 +65,7 @@ function screenLabel(key) {
     locations: "Locations",
     catalog: "Catalog",
     sign_in_config: "Sign-in configuration",
+    location_options: "Location options",
   })[key] || key;
 }
 
@@ -108,6 +109,9 @@ export function roleRefusalMessage(code, ctx = {}) {
     case "level_above_max":
       // DEC-648..651
       return "Please choose a valid permission level for every row.";
+    case "location_options_edit_pa_only":
+      // DEC-720: Edit on Location options is Super Admin and Partner Admin only.
+      return "Only Partner Admin can have Edit on Location options.";
     case "bad_levels":
     case "unknown_screen":
     case "bad_role_id":
@@ -583,12 +587,22 @@ export async function showRolesGrid(opts) {
       const max = Number(s.max_level) || 0;
       // DEC-470: Catalog Edit/Delete hidden until Catalog writes ship. View stays.
       const catalogHideWrite = s.screen_key === "catalog";
+      // DEC-720: Edit on Location options is Super Admin and Partner Admin only. The server
+      // refuses it for any other role, so the grid does not offer it.
+      const editPaOnly = s.screen_key === "location_options" && selected !== "partner_admin" && selected !== "super_admin";
       const cells = PERM_COLS.map(({ col, name }) => {
         const td = h("td", { className: "roles-grid__perm" });
         if (catalogHideWrite && col >= 2) {
           td.append(h("span", {
             className: "roles-grid__na",
             text: "Not available yet",
+          }));
+          return td;
+        }
+        if (editPaOnly && col === 2) {
+          td.append(h("span", {
+            className: "roles-grid__na",
+            text: "Partner Admin only",
           }));
           return td;
         }
@@ -621,7 +635,7 @@ export async function showRolesGrid(opts) {
           cb.addEventListener("change", () => {
             // Catalog View only: clamp dirty to 0..1 (DEC-470).
             let next = nextLevelFromTick(cur, col, cb.checked);
-            if (catalogHideWrite) next = Math.min(1, Math.max(0, next));
+            if (catalogHideWrite || editPaOnly) next = Math.min(1, Math.max(0, next));
             dirty[s.screen_key] = next;
             paintPanel();
           });
