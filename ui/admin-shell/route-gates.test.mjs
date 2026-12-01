@@ -17,10 +17,16 @@ check("pages-has-create-gated-by-create_location",
   /create:\s*\{\s*label:\s*"Create location",\s*need:\s*"create_location"\s*\}/.test(src));
 check("pages-has-config-gated-by-config",
   /config:\s*\{\s*label:\s*"Sign-in config",\s*need:\s*"config"\s*\}/.test(src));
+// REQ-068: the menu is built from NAV_DEFS. create and config stay out of it (DEC-341) and
+// are reached by route only; the pages literals above remain their gate surface.
+const navDefs = (src.match(/const NAV_DEFS = \[([\s\S]*?)\n\];/) || [])[1] || "";
 check("create-config-not-separate-nav-labels",
-  src.includes('if (id === "create" || id === "config") continue;'));
-check("nav-need-cited-from-LoginConfigApi",
-  src.includes("LoginConfigApi.NavAsync") || src.includes("GET /api/nav screens"));
+  navDefs.includes('id: "locations"')
+  && !/id:\s*"(create|config)"/.test(navDefs)
+  && !navDefs.includes('"Create location"')
+  && !navDefs.includes('"Sign-in config"'));
+check("nav-need-cited-from-api-nav",
+  src.includes("Nav comes from GET /api/nav") && src.includes('await api("/api/nav")'));
 
 function el(tag) {
   const node = {
@@ -75,6 +81,7 @@ globalThis.document = {
   createElement(tag) { return el(tag); },
 };
 globalThis.location = loc;
+globalThis.history = { replaceState() {} };
 globalThis.window = { addEventListener(type, fn) { if (type === "hashchange") hashListeners.push(fn); } };
 
 let screens = ["create_location", "config"];
@@ -93,18 +100,23 @@ function json(status, body) {
   return { status, ok: status >= 200 && status < 300, async text() { return JSON.stringify(body); } };
 }
 
+// The h1 sits inside the .page-head block, so look through the whole tree.
+function hasHeading(node, text) {
+  if (!node) return false;
+  if (node.tag === "h1" && node.text === text) return true;
+  return (node.children ?? []).some((c) => hasHeading(c, text));
+}
+
 const shell = await import(pathToFileURL(file).href + "?gates=" + Date.now());
 await shell.started;
-check("permitted-user-reaches-create-form",
-  main.children.some((c) => c && c.tag === "h1" && c.text === "Create location"));
+check("permitted-user-reaches-create-form", hasHeading(main, "Create location"));
 check("create-not-in-nav",
   !(navEl.children ?? []).some((c) => c && c.text === "Create location"));
 
 loc.hash = "#/config";
 await shell.started;
 await new Promise((r) => setTimeout(r, 30));
-check("permitted-user-reaches-config-view",
-  main.children.some((c) => c && c.tag === "h1" && c.text === "Sign-in configuration"));
+check("permitted-user-reaches-config-view", hasHeading(main, "Sign-in configuration"));
 check("config-not-in-nav",
   !(navEl.children ?? []).some((c) => c && c.text === "Sign-in config"));
 

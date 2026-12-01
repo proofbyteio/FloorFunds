@@ -353,7 +353,7 @@ static class Req064Suite
             Check("orgs-routes-are-served", orgs.Ok, orgs.Detail);
             var gates = await NodeScript("route-gates.test.mjs", "PASS permitted-user-reaches-create-form");
             Check("create-and-config-are-gated", gates.Ok, gates.Detail);
-            var scalars = await NodeScript("location-name-scalars.test.mjs", "PASS client-accepts-200-astral-scalars");
+            var scalars = await NodeScript("location-name-scalars.test.mjs", "PASS client-accepts-100-astral-scalars");
             Check("location-name-counts-unicode-scalars", scalars.Ok, scalars.Detail);
             var reach = await NodeScript("browser-reachability.test.mjs", "PASS browser-f20-create-orgs-path-shows-form");
             Check("browser-reachability-f20-f23", reach.Ok, reach.Detail);

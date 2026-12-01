@@ -1,11 +1,14 @@
-// F-20. /orgs create and sign-in paths are served by the shell; Create location
- // appears in empty and non-empty list states; every in-shell href is served.
+// F-20. /orgs create and sign-in paths are served by the shell and routed by shell.js.
+// REQ-068: the Locations list links to Create with the in-shell hash route #/locations/new
+// (empty list redirects there; non-empty list shows one Create link). The list renders no
+// server-path links, so the only /orgs paths that must be served are the two deep links.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import http from "node:http";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { allNodes, el, hasHeading, installDom, settle } from "./fake-dom.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const root = join(repo, "ui/admin-shell");
@@ -81,13 +84,21 @@ function isShellHtml(res) {
   return res.status === 200 && /text\/html/i.test(res.contentType) && /<!doctype html|<html/i.test(res.body);
 }
 
-const shellSrc = readFileSync(join(root, "shell.js"), "utf8");
+const shellSrc = readFileSync(join(root, "shell.js"), "utf8").replace(/\r\n/g, "\n");
+const listSrc = readFileSync(join(root, "org-list.mjs"), "utf8").replace(/\r\n/g, "\n");
 const serverSrc = readFileSync(join(root, "server.mjs"), "utf8");
 check("server-serves-catalog", serverSrc.includes('url.pathname === "/catalog"') && serverSrc.includes("catalog-presentation"));
-check("create-control-uses-orgs-path", shellSrc.includes('a.href = "/orgs/" + id + "/locations/new"'));
-check("create-control-helper-exists", shellSrc.includes("createLocationControl"));
+check("shell-routes-orgs-paths",
+  shellSrc.includes('"^/orgs/(" + uuidRe + ")/locations/new/?$"')
+  && shellSrc.includes('"^/orgs/(" + uuidRe + ")/locations/(" + uuidRe + ")/sign-in/?$"'));
+const locationsMeta = (listSrc.match(/\n  locations: \{([\s\S]*?)\n  \},/) || [])[1] || "";
+check("create-control-uses-hash-route",
+  locationsMeta.includes('createHash: "#/locations/new"')
+  && listSrc.includes("primaryLink(meta.createHash, meta.createLabel)")
+  && listSrc.includes("location.hash = meta.createHash;"));
 
 const partner = "11111111-1111-4111-8111-111111111111";
+const client = "33333333-3333-4333-8333-333333333333";
 const locationId = "22222222-2222-4222-8222-222222222222";
 const shellServer = await startShellServer();
 try {
@@ -97,175 +108,93 @@ try {
   const signInRes = await httpGet(shellServer.base, signInPath);
   check("server-serves-orgs-new", isShellHtml(newRes), `status=${newRes.status}`);
   check("server-serves-orgs-sign-in", isShellHtml(signInRes), `status=${signInRes.status}`);
-} catch (e) {
-  check("server-serves-orgs-new", false, String(e));
-  check("server-serves-orgs-sign-in", false, String(e));
-}
 
-function el(tag) {
-  const node = {
-    tag, text: "", children: [], className: "", href: "", name: "", value: "", id: "",
-    type: "", htmlFor: "", required: false, maxLength: -1, selected: false, disabled: false,
-    options: [], listeners: {},
-    set textContent(v) { this.text = String(v); },
-    get textContent() { return this.text; },
-    append(...xs) {
-      for (const x of xs.flat()) {
-        this.children.push(x);
-        if (x && x.tag === "option") this.options.push(x);
-      }
-    },
-    prepend(x) { this.children.unshift(x); },
-    insertBefore(n, before) {
-      const at = this.children.indexOf(before);
-      if (at < 0) this.children.push(n);
-      else this.children.splice(at, 0, n);
-    },
-    replaceChildren(...xs) { this.children = xs.flat(); this.options = this.children.filter((x) => x && x.tag === "option"); },
-    setAttribute() {},
-    addEventListener(type, fn) { this.listeners[type] = fn; },
-    querySelector(sel) {
-      const walk = [this, ...this.children];
-      if (sel === "span") return walk.find((x) => x && x.tag === "span") ?? null;
-      if (sel === ".banner--error") return walk.find((x) => x && String(x.className).includes("banner--error")) ?? null;
-      return null;
-    },
-    remove() {},
+  const main = el("main");
+  const navEl = el("nav");
+  const { loc } = installDom({
+    fixed: { "#main": main, "#nav": navEl, "#signed-in": el("p"), ".admin-lockup__name": el("p") },
+    hash: "#/locations",
+    pathname: "/orgs/" + partner + "/locations/new",
+  });
+
+  const locations = [];
+  globalThis.fetch = async (url) => {
+    const u = new URL(String(url), "http://shell.test");
+    const path = u.pathname;
+    const status = u.searchParams.get("status") || "active";
+    if (path === "/api/nav") return json(200, { screens: ["create_location", "list_locations", "config"], product_name: "Northwind", signed_in_as: "sa", role: "Super Admin" });
+    if (path === "/address/country-rules.json") return json(200, { rows: [{ country: "US", state: "required", postal: "required" }] });
+    if (path === "/api/orgs/partners") {
+      const items = status === "active" ? [{ partner_id: partner, name: "Acme Partner", status: "active" }] : [];
+      return json(200, { items, total: items.length });
+    }
+    if (path === "/api/orgs/clients") {
+      const items = status === "active" ? [{ client_id: client, partner_id: partner, name: "Acme Client", status: "active" }] : [];
+      return json(200, { items, total: items.length });
+    }
+    if (path === "/api/orgs/locations") {
+      const items = status === "active" ? [...locations] : [];
+      return json(200, { items, total: items.length });
+    }
+    if (path === "/api/orgs/locations/" + locationId + "/login-config") {
+      return json(200, { name: "North Desk", slug: "north-desk", provider_kind: "database", display_name: "A", mfa_required: false });
+    }
+    return json(404, {});
   };
-  return node;
-}
-
-const locations = [];
-const posts = [];
-const main = el("main");
-const navEl = el("nav");
-const hashListeners = [];
-const locationObj = {
-  _hash: "#/locations",
-  _path: "/orgs/" + partner + "/locations/new",
-  assign() {},
-  get pathname() { return this._path; },
-  set pathname(v) { this._path = v; },
-};
-Object.defineProperty(locationObj, "hash", {
-  get() { return this._hash; },
-  set(v) { this._hash = v; for (const fn of hashListeners) fn(); },
-});
-
-globalThis.document = {
-  querySelector(sel) {
-    if (sel === "#main") return main;
-    if (sel === "#nav") return navEl;
-    if (sel === "#signed-in" || sel === ".admin-lockup__name") return el("p");
-    return null;
-  },
-  createElement(tag) { return el(tag); },
-};
-globalThis.location = locationObj;
-globalThis.window = { addEventListener(type, fn) { if (type === "hashchange") hashListeners.push(fn); } };
-globalThis.fetch = async (url, opts) => {
-  const path = String(url);
-  if (path === "/api/nav") return json(200, { screens: ["create_location", "config"], product_name: "Northwind", signed_in_as: "sa", role: "Super Admin" });
-  if (path === "/api/screens/location-partners") return json(200, { partners: [partner] });
-  if (path === "/address/country-rules.json") return json(200, { rows: [{ country: "AC", state: "not_used", postal: "not_used" }] });
-  if (path === "/api/orgs/locations" && opts && opts.method === "POST") {
-    posts.push(JSON.parse(opts.body));
-    const body = JSON.parse(opts.body);
-    locations.push({ location_id: locationId, partner_id: body.partner_id, name: body.name, slug: "north-desk" });
-    return json(201, { location_id: locationId });
+  function json(status, body) {
+    return { status, ok: status >= 200 && status < 300, async text() { return JSON.stringify(body); } };
   }
-  if (path === "/api/orgs/locations") return json(200, { locations: [...locations] });
-  if (path === "/api/orgs/locations/" + locationId + "/login-config") {
-    return json(200, { name: "North Desk", slug: "north-desk", provider_kind: "database", display_name: "A", mfa_required: false });
-  }
-  return json(404, {});
-};
-function json(status, body) {
-  return { status, ok: status >= 200 && status < 300, async text() { return JSON.stringify(body); } };
+
+  const shell = await import(pathToFileURL(join(root, "shell.js")).href + "?orgs=" + Date.now());
+  await settle(shell);
+
+  const labels = () => allNodes(main).filter((n) => n.tag === "label" || String(n.className).includes("field__label")).map((n) => n.text);
+  const hrefsOf = (node) => allNodes(node).filter((n) => n.tag === "a" && typeof n.href === "string" && n.href).map((n) => n.href);
+  const createHrefs = () => hrefsOf(main).filter((h) => h === "#/locations/new");
+
+  check("deep-link-create-shows-form",
+    hasHeading(main, "Create location") && allNodes(main).some((n) => n.tag === "form") && labels().some((t) => t.startsWith("Location name")),
+    labels().join(" | "));
+
+  // Empty list for a creator: no dead end, the shell goes to the Create form.
+  loc._path = "/";
+  loc.hash = "#/locations";
+  await settle(shell);
+  check("empty-list-redirects-to-create-hash",
+    loc.hash === "#/locations/new" && hasHeading(main, "Create location"),
+    `hash=${loc.hash}`);
+
+  // Non-empty list: exactly one Create link, and it is the hash route.
+  locations.push({ location_id: locationId, partner_id: partner, client_id: client, client_name: "Acme Client", name: "North Desk", slug: "north-desk", status: "active" });
+  loc.hash = "#/locations";
+  await settle(shell);
+  const listHrefs = hrefsOf(main);
+  check("non-empty-list-create-uses-hash-route",
+    hasHeading(main, "Locations") && createHrefs().length === 1,
+    listHrefs.join(","));
+  check("non-empty-list-links-the-row", listHrefs.includes("#/locations/" + locationId), listHrefs.join(","));
+  // Nothing in the list depends on a server path: every link is an in-shell hash.
+  check("list-links-are-in-shell-hashes",
+    listHrefs.length > 0 && listHrefs.every((h) => h.startsWith("#")),
+    listHrefs.join(" | "));
+
+  // The Create link's route renders the form.
+  loc.hash = "#/locations/new";
+  await settle(shell);
+  check("create-hash-route-shows-form", hasHeading(main, "Create location") && allNodes(main).some((n) => n.tag === "form"));
+
+  loc._path = "/orgs/" + partner + "/locations/" + locationId + "/sign-in";
+  loc._hash = "";
+  await shell.redraw();
+  await settle(shell);
+  const dds = allNodes(main).filter((n) => n.tag === "dd").map((n) => n.text);
+  check("deep-link-sign-in-shows-config",
+    hasHeading(main, "Sign-in configuration") && dds.includes("north-desk"),
+    allNodes(main).map((n) => n.text).filter(Boolean).join("|"));
+} catch (e) {
+  check("orgs-routes-ran-to-the-end", false, String(e && e.stack || e));
+} finally {
+  try { shellServer.child.kill("SIGTERM"); } catch { }
 }
-
-const shell = await import(pathToFileURL(join(root, "shell.js")).href + "?orgs=" + Date.now());
-await shell.started;
-
-function findCreateHref(node, out = []) {
-  if (!node) return out;
-  if (node.tag === "a" && typeof node.href === "string" && node.href.includes("/locations/new")) out.push(node.href);
-  for (const c of node.children ?? []) findCreateHref(c, out);
-  return out;
-}
-function labels(node, out = []) {
-  if (!node) return out;
-  if (node.tag === "span" && node.className === "field__label") out.push(node.text);
-  for (const c of node.children ?? []) labels(c, out);
-  return out;
-}
-
-check("deep-link-create-shows-form",
-  main.children.some((c) => c && c.tag === "h1" && c.text === "Create location")
-  && labels(main)[0] === "Location name",
-  labels(main).join(" | "));
-
-locationObj._path = "/";
-locations.length = 0;
-locationObj.hash = "#/home";
-await shell.started;
-locationObj.hash = "#/locations";
-await shell.started;
-const emptyHrefs = findCreateHref(main);
-check("empty-list-create-uses-orgs-path",
-  emptyHrefs.length === 1 && emptyHrefs[0] === "/orgs/" + partner + "/locations/new",
-  emptyHrefs.join(","));
-
-locations.push({ location_id: locationId, partner_id: partner, name: "North Desk", slug: "north-desk" });
-locationObj.hash = "#/home";
-await shell.started;
-locationObj.hash = "#/locations";
-await shell.started;
-const filledHrefs = findCreateHref(main);
-check("non-empty-list-create-uses-orgs-path",
-  filledHrefs.length === 1 && filledHrefs[0] === "/orgs/" + partner + "/locations/new",
-  filledHrefs.join(","));
-
-locationObj._path = "/orgs/" + partner + "/locations/" + locationId + "/sign-in";
-locationObj._hash = "";
-await shell.redraw();
-check("deep-link-sign-in-shows-config",
-  main.children.some((c) => c && c.tag === "h1" && c.text === "Sign-in configuration"),
-  main.children.map((c) => c && c.text).join("|"));
-
-const hrefs = [];
-(function walk(node) {
-  if (!node) return;
-  if (typeof node.href === "string" && node.href.startsWith("/orgs/")) hrefs.push(node.href);
-  for (const c of node.children ?? []) walk(c);
-})(main);
-locationObj._path = "/";
-locationObj.hash = "#/locations";
-await new Promise((r) => setTimeout(r, 10));
-(function walk(node) {
-  if (!node) return;
-  if (typeof node.href === "string" && node.href.startsWith("/orgs/")) hrefs.push(node.href);
-  for (const c of node.children ?? []) walk(c);
-})(main);
-
-const orgsPathOk = hrefs.every((h) =>
-  /^\/orgs\/[0-9a-fA-F-]{36}\/locations\/new$/.test(h)
-  || /^\/orgs\/[0-9a-fA-F-]{36}\/locations\/[0-9a-fA-F-]{36}\/sign-in$/.test(h));
-check("every-orgs-href-matches-served-shape", orgsPathOk && hrefs.length > 0, hrefs.join(" | "));
-
-// Live server confirmation: each in-shell /orgs href must be served as the shell HTML.
-// Under f20 (server.mjs routes removed) or href-* mutants (broken path), these fail.
-const liveHrefFails = [];
-for (const h of [...new Set(hrefs)]) {
-  try {
-    const res = await httpGet(shellServer.base, h);
-    if (!isShellHtml(res)) liveHrefFails.push(`${h} status=${res.status}`);
-  } catch (e) {
-    liveHrefFails.push(`${h} ${e}`);
-  }
-}
-check("every-orgs-href-served-by-live-server", liveHrefFails.length === 0 && hrefs.length > 0, liveHrefFails.join(" | "));
-
-try { shellServer.child.kill("SIGTERM"); } catch { }
 
 if (failed !== 0) process.exit(1);
