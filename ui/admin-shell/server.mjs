@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { hubView, paymentsAccess } from "../app-hub/apps.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.ADMIN_SHELL_PORT || 5088);
@@ -161,7 +162,10 @@ const server = http.createServer(async (req, res) => {
       const rawReason = url.searchParams.get("reason");
       const reason = rawReason === "expired" ? "expired"
         : rawReason === "access_changed" ? "access_changed" : "";
-      sessions.set(id, { verifier, state, token: "", reason });
+      // A new sign-in lands on the application hub. A sign-in the admin shell asked for again
+      // (expired session, access changed) returns to the shell, unless the hub itself asked.
+      const returnTo = reason && url.searchParams.get("from") !== "hub" ? "/" : "/hub/";
+      sessions.set(id, { verifier, state, token: "", reason, returnTo });
       const q = new URLSearchParams({
         client_id: "admin_dev_shell",
         redirect_uri: publicOrigin + "/signin-oidc",
@@ -188,8 +192,48 @@ const server = http.createServer(async (req, res) => {
       if (!token) { sendJson(res, 400, { error: "invalid_grant" }); return; }
       session.token = token;
       session.verifier = "";
-      res.writeHead(302, { location: "/" });
+      res.writeHead(302, { location: session.returnTo === "/" ? "/" : "/hub/" });
       res.end();
+      return;
+    }
+    // The application hub (ui/app-hub): the page after sign-in, one tile per application.
+    if (url.pathname === "/hub") {
+      res.writeHead(302, { location: "/hub/" });
+      res.end();
+      return;
+    }
+    if (url.pathname === "/hub/api/apps") {
+      const session = sessions.get(cookie(req));
+      if (!session?.token) { sendJson(res, 401, { error: "unauthorized" }); return; }
+      // Each live application is asked whether this user may open it. Payments is this shell's API.
+      let status = 0;
+      let nav = null;
+      try {
+        const asked = await fetch(apiOrigin + "/api/nav", { headers: { authorization: "Bearer " + session.token } });
+        status = asked.status;
+        try { nav = await asked.json(); } catch { nav = null; }
+      } catch { status = 0; }
+      if (status === 401) {
+        const error = nav && (nav.error === "session_expired" || nav.error === "access_changed") ? nav.error : "unauthorized";
+        sendJson(res, 401, { error });
+        return;
+      }
+      sendJson(res, 200, hubView({
+        productName: nav && nav.product_name,
+        role: nav && nav.role,
+        access: { payments: paymentsAccess(status, nav) },
+      }));
+      return;
+    }
+    if (url.pathname.startsWith("/hub/")) {
+      const hubRoot = path.resolve(root, "../app-hub");
+      const rel = url.pathname.slice("/hub/".length) || "index.html";
+      const file = path.resolve(hubRoot, rel);
+      if (!file.startsWith(hubRoot + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile() || file.endsWith(".test.mjs")) {
+        sendJson(res, 404, { error: "not_found" });
+        return;
+      }
+      serveFile(res, file);
       return;
     }
     if (url.pathname.startsWith("/standin/")) {

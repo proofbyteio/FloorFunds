@@ -1,0 +1,90 @@
+/* Application hub. Colours come from the theme tokens only. */
+.hub__top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 60px;
+  padding: 0 24px;
+  background: var(--header-bg, var(--color-surface));
+  border-bottom: 1px solid var(--hairline, var(--color-border));
+}
+.hub__top .admin-lockup { min-width: 0; }
+.hub__signed-in {
+  margin: 0 0 0 auto;
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hub__signed-in[hidden] + .hub__signout { margin-left: auto; }
+.hub__signout {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-control, var(--primary));
+  color: var(--foreground);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.hub__main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: var(--space-6) 24px var(--space-7);
+}
+.hub__lead { color: var(--text-muted); margin-bottom: var(--space-5); }
+.hub__apps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-4);
+}
+.hub__apps > li { display: flex; }
+.hub-tile {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 168px;
+  padding: var(--space-5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  color: var(--foreground);
+  text-decoration: none;
+}
+a.hub-tile:hover { background: var(--hover-bg); border-color: var(--primary); }
+.hub-tile__icon {
+  width: 36px;
+  height: 36px;
+  margin-bottom: var(--space-2);
+  background: var(--primary);
+  -webkit-mask: center / contain no-repeat;
+  mask: center / contain no-repeat;
+}
+.hub-tile__icon--payments { -webkit-mask-image: url("icons/payments.svg"); mask-image: url("icons/payments.svg"); }
+.hub-tile__icon--reports { -webkit-mask-image: url("icons/reports.svg"); mask-image: url("icons/reports.svg"); }
+.hub-tile__icon--back-office { -webkit-mask-image: url("icons/back-office.svg"); mask-image: url("icons/back-office.svg"); }
+.hub-tile__name { font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); }
+.hub-tile__about { font-size: var(--font-size-sm); color: var(--text-muted); }
+/* A tile that cannot be opened: greyed out, with the reason at the bottom. */
+.hub-tile--off { cursor: not-allowed; color: var(--disabled-text); background: transparent; }
+.hub-tile--off .hub-tile__icon { background: var(--disabled-text); opacity: 0.6; }
+.hub-tile__state {
+  margin-top: auto;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+}
