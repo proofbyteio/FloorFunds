@@ -41,6 +41,9 @@ public static class AdminApiHost
         app.MapGet("/api/orgs/locations/{location_id}/login-config", (HttpContext ctx, string location_id) => api.GetAsync(ctx, location_id));
         app.MapPut("/api/orgs/locations/{location_id}/login-config", (HttpContext ctx, string location_id) => api.PutAsync(ctx, location_id));
         app.MapGet("/api/orgs/locations/{location_id}/login-config/changes", (HttpContext ctx, string location_id) => api.ChangesAsync(ctx, location_id));
+        app.MapGet("/api/orgs/locations/{location_id}/options", (HttpContext ctx, string location_id) => api.GetLocationOptionsAsync(ctx, location_id));
+        app.MapPut("/api/orgs/locations/{location_id}/options", (HttpContext ctx, string location_id) => api.PutLocationOptionsAsync(ctx, location_id));
+        app.MapGet("/api/orgs/locations/{location_id}/options/changes", (HttpContext ctx, string location_id) => api.LocationOptionsChangesAsync(ctx, location_id));
         app.MapPost("/api/orgs/locations", (Func<HttpContext, Task<IResult>>)(ctx => api.PostAsync(ctx)));
         app.MapGet("/api/orgs/locations/{location_id}", (HttpContext ctx, string location_id) => api.GetOrgLocationAsync(ctx, location_id));
         app.MapPut("/api/orgs/locations/{location_id}", (HttpContext ctx, string location_id) => api.PutOrgLocationAsync(ctx, location_id));

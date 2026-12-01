@@ -309,6 +309,15 @@ export async function showOrgDetail(ctx) {
     }
   }
 
+  // Location Options screen: linked for anyone whose /api/nav grant carries location_options
+  // (View on that screen). The page itself is view-only unless the server says can_edit.
+  if (kind === "location" && grant.includes("location_options")) {
+    const options = h("a", "Location options");
+    options.className = "button button--secondary btn-secondary";
+    options.href = `#/locations/${id}/options`;
+    actions.append(options);
+  }
+
   // DEC-309: hide Edit when inactive.
   if (rights.canEdit && status === "active") {
     const edit = h("a", "Edit");

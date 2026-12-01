@@ -139,10 +139,15 @@ function Invoke-Psql([string]$sql, [string[]]$extra = @(), [switch]$Capture, [in
   $psi.RedirectStandardOutput = [bool]$Capture
   $psi.RedirectStandardError = $true
   $p = [System.Diagnostics.Process]::Start($psi)
+  # Start reading psql's output BEFORE writing the script. Written first and read afterwards, a script longer
+  # than the stdin pipe deadlocks as soon as psql's NOTICEs fill the stderr pipe: psql waits for us to read,
+  # we wait for psql to read (seen with kit/definer-owner.sql on a fresh database).
+  $outTask = if ($Capture) { $p.StandardOutput.ReadToEndAsync() } else { $null }
+  $errTask = $p.StandardError.ReadToEndAsync()
   $p.StandardInput.Write($sql)
   $p.StandardInput.Close()
-  $out = if ($Capture) { $p.StandardOutput.ReadToEnd() } else { '' }
-  $err = $p.StandardError.ReadToEnd()
+  $out = if ($Capture) { $outTask.GetAwaiter().GetResult() } else { '' }
+  $err = $errTask.GetAwaiter().GetResult()
   $p.WaitForExit()
   if ($p.ExitCode -ne 0) {
     if ($err) { [Console]::Error.WriteLine($err) }

@@ -209,6 +209,11 @@ public sealed partial class LoginConfigApi
         if (!root.TryGetProperty("levels", out var levelsEl))
             throw Err(422, "levels_required");
         var levels = ParseRoleLevels(levelsEl);
+        // DEC-720: Edit on Location options is Super Admin and Partner Admin only. Answered here with a named
+        // code; the CHECK role_permission_location_options_edit refuses it in the database as well.
+        if (roleId != "partner_admin"
+            && levels[ScreenLevels.LocationOptions] is { } lo && lo.GetValue<int>() > ScreenLevels.View)
+            throw Err(422, "location_options_edit_pa_only");
         try
         {
             await using var cmd = new NpgsqlCommand(

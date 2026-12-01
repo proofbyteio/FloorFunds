@@ -48,6 +48,9 @@ public sealed partial class LoginConfigApi
             // DEC-303 / DEC-499: supervisor — assigned locations list only when View.
             if (who.Grant.Meets(ScreenLevels.Locations, ScreenLevels.View)) screens.Add("list_locations");
         }
+        // Location Options screen: the shell links it from location detail only with View on location_options.
+        if (who.MayReadLocations && who.Grant.Meets(ScreenLevels.LocationOptions, ScreenLevels.View))
+            screens.Add("location_options");
         // DEC-498 / DEC-499: catalog only when Catalog View (CatalogNav still applies for role class).
         if (CatalogNav.Includes(who.Id.UserId, who.Grant)
             && who.Grant.Meets(ScreenLevels.Catalog, ScreenLevels.View))

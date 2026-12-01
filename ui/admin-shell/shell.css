@@ -2048,3 +2048,43 @@ tr.no-results td {
 }
 .release-check__list { padding-left: 1.25rem; }
 .release-check__list a { color: var(--foreground); }
+
+/* —— Location Options screen (ui/admin-shell/location-options.mjs). Reuses the .partner-form card. —— */
+.location-options-form .lo-checks {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px 24px;
+}
+.location-options-form .lo-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 24px;
+  font-size: var(--text-sm, 0.875rem);
+  line-height: 1.25;
+  color: var(--foreground, var(--color-text));
+  cursor: pointer;
+}
+.location-options-form .lo-check input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: 0 0 auto;
+  accent-color: var(--primary);
+}
+.location-options-form .lo-check input[type="checkbox"]:disabled { cursor: not-allowed; }
+.location-options-form .lo-check:has(input:disabled) { cursor: default; color: var(--text-muted, var(--color-text-muted)); }
+.location-options-form .lo-note { grid-column: 1 / -1; margin: 0; }
+.lo-history__toggle { margin: 16px 0 0; }
+.lo-history { max-width: 720px; margin: 16px 0 0; }
+.lo-history__title {
+  margin: 0 0 8px;
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: 600;
+  color: var(--foreground, var(--color-text));
+}
+.lo-history__table td { vertical-align: top; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .location-options-form .field { grid-column: 1 / -1; }
+}
