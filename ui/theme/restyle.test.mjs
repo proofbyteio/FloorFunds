@@ -27,6 +27,7 @@ function cssFiles() {
     "ui/theme/theme-tokens.css",
     "ui/admin-shell/theme.css",
     "ui/admin-shell/shell.css",
+    "ui/app-hub/hub.css",
     "ui/login-hub/theme.css",
     "ui/orgs/theme.css",
     "ui/orgs/orgs.css",
@@ -46,7 +47,7 @@ function colorLiteralOutsideTokens() {
       if (colorRe.test(line)) hits.push(`${rel}:${i + 1}`);
     });
   }
-  for (const rel of ["ui/admin-shell/index.html", "ui/login-hub/signin.html", "ui/login-hub/layout.html"]) {
+  for (const rel of ["ui/admin-shell/index.html", "ui/app-hub/index.html", "ui/login-hub/signin.html", "ui/login-hub/layout.html"]) {
     read(rel).split("\n").forEach((line, i) => {
       if (colorRe.test(line)) hits.push(`${rel}:${i + 1}`);
     });
@@ -57,7 +58,7 @@ function colorLiteralOutsideTokens() {
 function remoteFontUrls() {
   const hits = [];
   const remote = /url\(\s*['"]?https?:|fonts\.googleapis|fonts\.gstatic/i;
-  for (const rel of cssFiles().concat(["ui/admin-shell/index.html", "ui/login-hub/layout.html", "ui/login-hub/signin.html"])) {
+  for (const rel of cssFiles().concat(["ui/admin-shell/index.html", "ui/app-hub/index.html", "ui/login-hub/layout.html", "ui/login-hub/signin.html"])) {
     if (remote.test(read(rel))) hits.push(rel);
   }
   return hits;
