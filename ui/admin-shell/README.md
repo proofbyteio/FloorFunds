@@ -20,6 +20,20 @@ The menu is `GET /api/nav` from the resolved grant. A screen that is not in the 
 
 Screens 13–26 are not in this shell.
 
+## Inactivity sign-out
+
+A signed-in session with no activity for 15 minutes is closed. Owner request, 2026-12-01; no DEC number yet.
+
+- The server (`server.mjs`) holds the clock. Activity is an API call, a hub call, or the page's own report
+  (`POST /session/touch`). An idle session's token is dropped and the next request gets 401 `session_expired`.
+- The page (`idle.mjs`, used by the shell and the hub) watches pointer, key and scroll activity, reports it at most
+  once a minute, and after 15 idle minutes asks the server (`GET /session/state`). If the server agrees, the page goes
+  to sign-in with the "asks for your sign-in again" sentence. Activity in another tab keeps every tab signed in.
+- The one-hour access token is unchanged: a session still ends one hour after sign-in, active or not.
+- It relies on the login service's own 15-minute idle rule (contract 4.7) to ask for the password again. If the
+  two limits ever differ, an idle sign-out here could be followed by a silent sign-in there.
+- `ADMIN_SHELL_IDLE_SECONDS` is for tests. It can only shorten the limit.
+
 ## Partner picker (PQ-284)
 
 Location create asks the server for existing partners (`GET /api/screens/location-partners`) and offers them in a select. A partner id cannot be typed. The shell also refuses a create whose partner id is not in that list. This is a reversible default while PQ-284 is open. To swap it, change `fillPartners()` in `shell.js` and `enforceExistingPartner()` in `server.mjs` together.
