@@ -474,3 +474,54 @@ BEGIN
   END IF;
 END
 $location_options_own$;
+
+-- Master tables (migration 20261202120000_MasterTables): definers + table access. No DELETE for anyone.
+DO $master_tables_own$
+DECLARE
+  r text := current_database() || '_auth_definer';
+  api text := current_database() || '_admin_api';
+  fn text;
+  k text;
+  t text;
+  names text[] := ARRAY[
+    'auth._master_table(text)',
+    'auth.list_master_values(text)',
+    'auth.add_master_value(text, text, text, text, text)',
+    'auth.update_master_value(text, uuid, bigint, text, text, text, text)',
+    'auth.set_master_value_active(text, uuid, bigint, boolean, text)',
+    'auth._location_supported_version(uuid)',
+    'auth.get_location_supported_types(uuid)',
+    'auth.save_location_supported_types(uuid, bigint, jsonb, text)'
+  ];
+BEGIN
+  FOREACH fn IN ARRAY names LOOP
+    IF to_regprocedure(fn) IS NULL THEN
+      CONTINUE;
+    END IF;
+    EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, r);
+  END LOOP;
+  IF to_regclass('auth.transaction_type') IS NOT NULL THEN
+    EXECUTE format('GRANT SELECT ON auth.location, auth.admin_assignment TO %I', r);
+    FOREACH k IN ARRAY ARRAY['transaction_type', 'check_type', 'card_type', 'id_type'] LOOP
+      FOREACH t IN ARRAY ARRAY[k, 'location_' || k] LOOP
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE ON auth.%I TO %I', t, r);
+        EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_select', t);
+        EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_insert', t);
+        EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_update', t);
+        EXECUTE format('CREATE POLICY %I ON auth.%I FOR SELECT TO %I USING (true)', t || '_definer_select', t, r);
+        EXECUTE format('CREATE POLICY %I ON auth.%I FOR INSERT TO %I WITH CHECK (true)', t || '_definer_insert', t, r);
+        EXECUTE format('CREATE POLICY %I ON auth.%I FOR UPDATE TO %I USING (true) WITH CHECK (true)', t || '_definer_update', t, r);
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
+          -- No table grants for admin_api: it reads and writes through the functions only.
+          EXECUTE format('REVOKE ALL ON TABLE auth.%I FROM %I', t, api);
+        END IF;
+      END LOOP;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
+      EXECUTE format(
+        'GRANT EXECUTE ON FUNCTION auth.list_master_values(text), auth.add_master_value(text, text, text, text, text), auth.update_master_value(text, uuid, bigint, text, text, text, text), auth.set_master_value_active(text, uuid, bigint, boolean, text), auth.get_location_supported_types(uuid), auth.save_location_supported_types(uuid, bigint, jsonb, text) TO %I',
+        api);
+    END IF;
+  END IF;
+END
+$master_tables_own$;

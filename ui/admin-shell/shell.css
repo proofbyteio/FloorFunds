@@ -2113,3 +2113,43 @@ tr.no-results td {
 @media (max-width: 640px) {
   .location-options-form .field { grid-column: 1 / -1; }
 }
+
+/* —— Master tables (ui/admin-shell/master-table.mjs). The add box reuses the .partner-form card. —— */
+.master-form { margin-bottom: 16px; }
+.mt-card { max-width: 960px; }
+table.mt-table td.mt-description { color: var(--text-muted, var(--color-text-muted)); }
+table.mt-table td.mt-changed { color: var(--text-muted, var(--color-text-muted)); white-space: nowrap; }
+table.mt-table td.mt-actions { white-space: nowrap; text-align: right; }
+.mt-action {
+  padding: 4px 8px;
+  margin: 0 0 0 4px;
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--foreground, var(--color-text));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.mt-action:hover { background: var(--hover-bg); }
+.mt-action:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.supported-types-form .st-group:focus { outline: none; }
+.supported-types-form .st-group.has-error { box-shadow: inset 2px 0 0 var(--partner-error, var(--error)); padding-left: 10px; }
+.supported-types-form .st-group .error-text,
+.supported-types-form .st-group .hint { grid-column: 1 / -1; margin: 0; }
+.supported-types-form .st-group .error-text { color: var(--partner-error, var(--error)); font-size: var(--text-sm, 0.875rem); }
+@media (max-width: 63.99rem) {
+  /* The list tables stack as two lines; this one has more columns, so each value becomes a labelled block. */
+  table.mt-table thead tr { display: none; }
+  table.mt-table tbody tr { grid-template-columns: 1fr auto; row-gap: 4px; }
+  table.mt-table tbody td:empty { display: none; }
+  table.mt-table td.mt-description,
+  table.mt-table td.mt-changed { grid-column: 1 / -1; white-space: normal; font-size: var(--text-xs, 0.75rem); }
+  table.mt-table td[data-label="Code"] { grid-column: 1 / -1; color: var(--text-muted, var(--color-text-muted)); }
+  table.mt-table td[data-label="Code"]::before { content: "Code: "; }
+  table.mt-table td[data-label="Status"] { grid-column: 2; grid-row: 1; }
+  table.mt-table td.mt-actions { grid-column: 1 / -1; text-align: left; }
+  table.mt-table td.mt-actions .mt-action:first-child { margin-left: -8px; }
+}

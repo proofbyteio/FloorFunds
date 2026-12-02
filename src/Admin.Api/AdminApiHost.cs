@@ -44,6 +44,15 @@ public static class AdminApiHost
         app.MapGet("/api/orgs/locations/{location_id}/options", (HttpContext ctx, string location_id) => api.GetLocationOptionsAsync(ctx, location_id));
         app.MapPut("/api/orgs/locations/{location_id}/options", (HttpContext ctx, string location_id) => api.PutLocationOptionsAsync(ctx, location_id));
         app.MapGet("/api/orgs/locations/{location_id}/options/changes", (HttpContext ctx, string location_id) => api.LocationOptionsChangesAsync(ctx, location_id));
+        // Master tables (owner request 2026-12-01): the supported values for a location, and the four lists.
+        app.MapGet("/api/orgs/locations/{location_id}/supported-types", (HttpContext ctx, string location_id) => api.GetLocationSupportedTypesAsync(ctx, location_id));
+        app.MapPut("/api/orgs/locations/{location_id}/supported-types", (HttpContext ctx, string location_id) => api.PutLocationSupportedTypesAsync(ctx, location_id));
+        app.MapGet("/api/master", (Func<HttpContext, Task<IResult>>)(ctx => api.MasterListsAsync(ctx)));
+        app.MapGet("/api/master/{list}", (HttpContext ctx, string list) => api.GetMasterListAsync(ctx, list));
+        app.MapPost("/api/master/{list}", (HttpContext ctx, string list) => api.PostMasterValueAsync(ctx, list));
+        app.MapPut("/api/master/{list}/{value_id}", (HttpContext ctx, string list, string value_id) => api.PutMasterValueAsync(ctx, list, value_id));
+        app.MapPost("/api/master/{list}/{value_id}/activate", (HttpContext ctx, string list, string value_id) => api.SetMasterValueActiveAsync(ctx, list, value_id, true));
+        app.MapPost("/api/master/{list}/{value_id}/deactivate", (HttpContext ctx, string list, string value_id) => api.SetMasterValueActiveAsync(ctx, list, value_id, false));
         app.MapPost("/api/orgs/locations", (Func<HttpContext, Task<IResult>>)(ctx => api.PostAsync(ctx)));
         app.MapGet("/api/orgs/locations/{location_id}", (HttpContext ctx, string location_id) => api.GetOrgLocationAsync(ctx, location_id));
         app.MapPut("/api/orgs/locations/{location_id}", (HttpContext ctx, string location_id) => api.PutOrgLocationAsync(ctx, location_id));
