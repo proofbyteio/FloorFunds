@@ -35,6 +35,7 @@ import { resolveMyOrgId, showOrgDetail } from "./org-detail.mjs";
 import { openLaLocationPicker } from "./la-location-picker.mjs";
 import { showRolesGrid, showReleaseCheck } from "./roles-grid.mjs";
 import { showLocationOptions } from "./location-options.mjs";
+import { startIdleWatchInPage } from "./idle.mjs";
 
 const main = document.querySelector("#main");
 const navEl = document.querySelector("#nav");
@@ -1345,9 +1346,13 @@ async function showEntityDetail(entity, id, navSelf) {
   });
 }
 
+/** Inactivity sign-out (idle.mjs): started once, after the first signed-in draw. */
+let idleWatch = null;
+
 async function draw() {
   const me = await api("/api/nav");
   if (me.status === 401) return;
+  if (!idleWatch) idleWatch = startIdleWatchInPage(() => goSignIn("expired")) || "none";
   const productName = productNameFromConfig(me.body);
   applyProductName(document.querySelector(".admin-lockup__name"), productName);
   applyProductName(document.querySelector(".mobile-lockup__name"), productName);

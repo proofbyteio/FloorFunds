@@ -29,6 +29,32 @@ if (!Number.isInteger(port) || port < 1024 || port > 65535) {
 
 const sessions = new Map();
 
+// Inactivity sign-out: a signed-in session with no activity for this long is closed here, so the
+// token is not used again. Activity is an API call or the page's own report (POST /session/touch).
+// ADMIN_SHELL_IDLE_SECONDS exists for the tests; it can only shorten the limit, never lengthen it.
+const IDLE_LIMIT_MS = 15 * 60 * 1000;
+const idleOverride = Number(process.env.ADMIN_SHELL_IDLE_SECONDS);
+const idleMs = Number.isFinite(idleOverride) && idleOverride > 0 && idleOverride * 1000 < IDLE_LIMIT_MS
+  ? idleOverride * 1000 : IDLE_LIMIT_MS;
+
+/** The signed-in session for this request, or null. A session found idle is closed and stays closed. */
+function liveSession(req) {
+  const session = sessions.get(cookie(req));
+  if (!session?.token) return null;
+  if (Date.now() - session.lastSeen >= idleMs) {
+    session.token = "";
+    session.idleClosed = true;
+    return null;
+  }
+  return session;
+}
+
+/** 401 for a request with no live session. A session closed for inactivity says session_expired. */
+function refuse(req, res) {
+  const idle = sessions.get(cookie(req))?.idleClosed === true;
+  sendJson(res, 401, { error: idle ? "session_expired" : "unauthorized" });
+}
+
 function b64url(buf) {
   return Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
@@ -191,9 +217,26 @@ const server = http.createServer(async (req, res) => {
       const token = await exchange(url.searchParams.get("code") || "", session.verifier);
       if (!token) { sendJson(res, 400, { error: "invalid_grant" }); return; }
       session.token = token;
+      session.lastSeen = Date.now();
       session.verifier = "";
       res.writeHead(302, { location: session.returnTo === "/" ? "/" : "/hub/" });
       res.end();
+      return;
+    }
+    // Inactivity sign-out (ui/admin-shell/idle.mjs). /session/state reports the time left and does
+    // not count as activity; /session/touch is the page saying the person is still there.
+    if (url.pathname === "/session/state" || url.pathname === "/session/touch") {
+      const touch = url.pathname === "/session/touch";
+      if (req.method !== (touch ? "POST" : "GET")) { sendJson(res, 405, { error: "method_not_allowed" }); return; }
+      const session = liveSession(req);
+      if (!session) { refuse(req, res); return; }
+      if (touch) {
+        session.lastSeen = Date.now();
+        res.writeHead(204, { "cache-control": "no-store" });
+        res.end();
+        return;
+      }
+      sendJson(res, 200, { idle_ms: idleMs, idle_remaining_ms: Math.max(0, idleMs - (Date.now() - session.lastSeen)) });
       return;
     }
     // The application hub (ui/app-hub): the page after sign-in, one tile per application.
@@ -203,8 +246,9 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (url.pathname === "/hub/api/apps") {
-      const session = sessions.get(cookie(req));
-      if (!session?.token) { sendJson(res, 401, { error: "unauthorized" }); return; }
+      const session = liveSession(req);
+      if (!session) { refuse(req, res); return; }
+      session.lastSeen = Date.now();
       // Each live application is asked whether this user may open it. Payments is this shell's API.
       let status = 0;
       let nav = null;
@@ -242,8 +286,9 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (url.pathname.startsWith("/api/")) {
-      const session = sessions.get(cookie(req));
-      if (!session?.token) { sendJson(res, 401, { error: "unauthorized" }); return; }
+      const session = liveSession(req);
+      if (!session) { refuse(req, res); return; }
+      session.lastSeen = Date.now();
       const body = req.method === "GET" || req.method === "HEAD" ? null : await readBody(req);
       // r4c-SA-I6: case-insensitive path; drop "." segments and a trailing slash so
       // /api/Orgs/Locations, /API/orgs/locations, /api/orgs/./locations all hit the pre-check

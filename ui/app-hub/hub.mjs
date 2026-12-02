@@ -53,6 +53,10 @@ async function start() {
     problem.hidden = false;
     return;
   }
+  // Inactivity sign-out, shared with the admin shell. Loaded here because this file is also
+  // imported by the tests under node, where the shell's address does not exist.
+  const { startIdleWatchInPage } = await import("/idle.mjs");
+  startIdleWatchInPage(() => location.assign(signInUrl("session_expired")));
   const name = typeof body.product_name === "string" ? body.product_name : "";
   const nameEl = document.querySelector(".admin-lockup__name");
   nameEl.textContent = name;
