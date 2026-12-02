@@ -37,3 +37,14 @@ A signed-in session with no activity for 15 minutes is closed. Owner request, 20
 ## Partner picker (PQ-284)
 
 Location create asks the server for existing partners (`GET /api/screens/location-partners`) and offers them in a select. A partner id cannot be typed. The shell also refuses a create whose partner id is not in that list. This is a reversible default while PQ-284 is open. To swap it, change `fillPartners()` in `shell.js` and `enforceExistingPartner()` in `server.mjs` together.
+
+## Master tables
+
+Four lists a Super Admin maintains: transaction types, check types, card types and ID types. The menu entry is **Master tables**, with the four lists under it (`#/master/{list}`). Each screen has an add box on top and the values in a grid below, with Edit and Deactivate / Activate on each row. Nothing is deleted: Deactivate is the soft delete.
+
+- Every admin role sees the lists. Only a Super Admin changes them; the others get no add box and no row actions.
+- **Supported types** is a per-location screen in the Locations submenu (`#/locations/{id}/supported-types`). It ticks which values that location supports. It uses the Location options screen key: View to read, and Super Admin or Partner Admin with Edit to change.
+- A deactivated value is no longer offered to locations. A location that already had it ticked keeps it, shown as "(inactive)", until someone unticks it.
+- Nothing reads these lists yet; the transaction screens will.
+
+The screens are in `master-table.mjs`; the API is `src/Admin.Api/LoginConfigApi.MasterTables.cs`. Tests: `node ui/admin-shell/master-table.test.mjs`, and the source checks `Dec444.Checks --master-tables-docs`.

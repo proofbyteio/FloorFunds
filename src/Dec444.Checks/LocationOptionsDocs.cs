@@ -149,7 +149,8 @@ public static class LocationOptionsDocs
             && Has(csproj, "<EmbeddedResource Include=\"Migrations\\LocationOptions.sql\" />"));
         Ok("migrations-script-carries-both-in-order",
             Count(script, "'20261130120000_LocationOptions'") == 3 && Count(script, "'20261201120000_LocationOptionsActorName'") == 3
-            && script.TrimEnd().EndsWith("VALUES ('20261201120000_LocationOptionsActorName', '10.0.14');\n    END IF;\nEND $EF$;\nCOMMIT;", StringComparison.Ordinal));
+            && Has(script, "VALUES ('20261201120000_LocationOptionsActorName', '10.0.14');\n    END IF;\nEND $EF$;\nCOMMIT;")
+            && Before(script, "'20261130120000_LocationOptions'", "'20261201120000_LocationOptionsActorName'"));
         Ok("migrations-script-matches-the-migration-sql",
             ScriptCarries(script, sql, "20261130120000_LocationOptions") && ScriptCarries(script, sql2, "20261201120000_LocationOptionsActorName"));
 
@@ -202,7 +203,7 @@ public static class LocationOptionsDocs
         Ok("page-shows-the-name-and-falls-back-to-the-id", Has(page, "h(\"td\", {}, ch.actor_name || ch.actor_user_id || \"\"),"));
 
         // ---- shell ----
-        Ok("shell-route", Has(shell, "(?:/(edit|options))?)?$\"") && Has(shell, "if (r.view === \"options\")")
+        Ok("shell-route", Has(shell, "(?:/(edit|options|supported-types))?)?$\"") && Has(shell, "if (r.view === \"options\")")
             && Has(shell, "return kind === \"locations\" ? { nav: kind, view: \"options\", entity, kind, id: m[3] } : { nav: \"\", view: \"denied\" };"));
         Ok("submenu-links-it-only-with-the-nav-key", Has(shell, "{ id: \"options\", label: \"Location options\", need: \"location_options\", href: (id) => `#/locations/${id}/options`, views: [\"options\"] },")
     && Has(shell, "if (sub.need && !grant.includes(sub.need)) continue;") && !Has(detail, "/options"));

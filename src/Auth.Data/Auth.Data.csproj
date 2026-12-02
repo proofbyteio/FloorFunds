@@ -62,5 +62,6 @@
     <EmbeddedResource Include="Migrations\Dec525IssuerAccessChanged.sql" />
     <EmbeddedResource Include="Migrations\LocationOptions.sql" />
     <EmbeddedResource Include="Migrations\LocationOptionsActorName.sql" />
+    <EmbeddedResource Include="Migrations\MasterTables.sql" />
   </ItemGroup>
 </Project>

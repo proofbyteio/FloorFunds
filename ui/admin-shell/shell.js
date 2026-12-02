@@ -35,6 +35,7 @@ import { resolveMyOrgId, showOrgDetail } from "./org-detail.mjs";
 import { openLaLocationPicker } from "./la-location-picker.mjs";
 import { showRolesGrid, showReleaseCheck } from "./roles-grid.mjs";
 import { showLocationOptions } from "./location-options.mjs";
+import { MASTER_DEFAULT_HASH, MASTER_LISTS, showMasterTable, showSupportedTypes } from "./master-table.mjs";
 import { startIdleWatchInPage } from "./idle.mjs";
 
 const main = document.querySelector("#main");
@@ -65,6 +66,8 @@ const NAV_DEFS = [
   // DEC-341: "Create Location Admin" nav shortcut removed (it opened the location
   // BUSINESS form via #/create). Keep the #/create route / showCreate() for deep links.
   { id: "catalog", label: "Catalog", need: "catalog", href: "#/catalog" },
+  // Master tables: every admin role sees the four lists; only a Super Admin changes them.
+  { id: "master", label: "Master tables", need: "master_tables", href: MASTER_DEFAULT_HASH },
   // DEC-390: SA-only; no Assign roles item (HOLD DEC-454).
   { id: "roles", label: "Roles & permissions", need: "roles", href: "#/roles" },
   // DEC-432: own Release check screen under SA menu (PROVISIONAL).
@@ -156,7 +159,7 @@ const uuidRe = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9
 const orgsNewRe = new RegExp("^/orgs/(" + uuidRe + ")/locations/new/?$");
 const orgsSignInRe = new RegExp("^/orgs/(" + uuidRe + ")/locations/(" + uuidRe + ")/sign-in/?$");
 const orgEntityRe = new RegExp(
-  "^(partners|clients|locations)(?:/(new)|/(" + uuidRe + ")(?:/(edit|options))?)?$",
+  "^(partners|clients|locations)(?:/(new)|/(" + uuidRe + ")(?:/(edit|options|supported-types))?)?$",
 );
 
 function orgsRoute() {
@@ -184,6 +187,12 @@ function parseRoute() {
   if (path === "catalog") return { nav: "catalog", view: "catalog" };
   if (path === "roles") return { nav: "roles", view: "roles" };
   if (path === "release-check") return { nav: "release-check", view: "release-check" };
+  // Master tables: #/master opens the first list; #/master/{list} opens that list.
+  if (path === "master") return { nav: "master", view: "master", list: MASTER_LISTS[0].list };
+  if (path.startsWith("master/")) {
+    const list = path.slice("master/".length);
+    return MASTER_LISTS.some((l) => l.list === list) ? { nav: "master", view: "master", list } : { nav: "", view: "denied" };
+  }
   // DEC-343: highlight Locations on #/create (NAV_DEFS create entry removed in DEC-341).
   if (path === "create") return { nav: "locations", view: "location-create-admin" };
   if (path === "my-partner") return { nav: "my-partner", view: "my-partner" };
@@ -209,6 +218,10 @@ function parseRoute() {
   // Location Options screen: locations only (#/locations/{id}/options).
   if (m[3] && m[4] === "options") {
     return kind === "locations" ? { nav: kind, view: "options", entity, kind, id: m[3] } : { nav: "", view: "denied" };
+  }
+  // Supported types screen: locations only (#/locations/{id}/supported-types).
+  if (m[3] && m[4] === "supported-types") {
+    return kind === "locations" ? { nav: kind, view: "supported-types", entity, kind, id: m[3] } : { nav: "", view: "denied" };
   }
   if (m[3]) return { nav: kind, view: "detail", entity, kind, id: m[3] };
   return { nav: kind, view: "list", entity, kind };
@@ -270,9 +283,10 @@ async function landLocationAdmin({ forcePicker = false } = {}) {
 const LOCATION_SUBNAV = [
   { id: "details", label: "Details", href: (id) => `#/locations/${id}`, views: ["detail", "edit"] },
   { id: "options", label: "Location options", need: "location_options", href: (id) => `#/locations/${id}/options`, views: ["options"] },
+  { id: "supported-types", label: "Supported types", need: "location_options", href: (id) => `#/locations/${id}/supported-types`, views: ["supported-types"] },
 ];
 
-/** @param {{ locationId?: string, view?: string }} [ctx] the open location, when there is one */
+/** @param {{ locationId?: string, view?: string, list?: string }} [ctx] the open location, or the open master list */
 function renderNav(currentNav, ctx) {
   navEl.replaceChildren();
   if (grant.length === 0) return;
@@ -303,6 +317,17 @@ function renderNav(currentNav, ctx) {
         s.textContent = sub.label;
         // The parent keeps aria-current="page"; the open sub-screen is the current item in its set.
         if (sub.views.includes(ctx.view)) s.setAttribute("aria-current", "true");
+        navEl.append(s);
+      }
+    }
+    // The four master lists show as a submenu while one of them is open.
+    if (item.id === "master" && currentNav === "master") {
+      for (const sub of MASTER_LISTS) {
+        const s = document.createElement("a");
+        s.className = "shell__nav-sub";
+        s.href = "#/master/" + sub.list;
+        s.textContent = sub.label;
+        if (sub.list === ctx?.list) s.setAttribute("aria-current", "true");
         navEl.append(s);
       }
     }
@@ -1385,7 +1410,7 @@ async function draw() {
 
   // A location is "open" on its detail, edit and options routes: the submenu follows it.
   const openLocation = !deep && r.entity === "location" && r.id && new RegExp("^" + uuidRe + "$").test(r.id) ? { locationId: r.id, view: r.view } : undefined;
-  renderNav(deep ? "locations" : r.nav, openLocation);
+  renderNav(deep ? "locations" : r.nav, openLocation ?? (r.view === "master" ? { list: r.list } : undefined));
   setCrumbs([]);
   if (grant.length === 0) return noAssignment();
   if (deep?.kind === "create") return showCreate();
@@ -1404,6 +1429,11 @@ async function draw() {
   }
   if (r.view === "release-check") {
     return showReleaseCheck({ main, api, setCrumbs, denied });
+  }
+  if (r.view === "master") {
+    // The server decides who reads and who writes; the menu key only hides the entry.
+    if (!grant.includes("master_tables")) return denied();
+    return showMasterTable({ main, api, list: r.list, denied, setCrumbs, setViewOnlyChrome });
   }
   if (r.view === "location-create-admin") return showCreate();
 
@@ -1446,6 +1476,10 @@ async function draw() {
   if (r.view === "options") {
     // The server decides View / Edit (screen key location_options); a 403 shows Access denied.
     return showLocationOptions({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome, role: navRole });
+  }
+  if (r.view === "supported-types") {
+    // Same screen key as Location options: View to read, Edit (Super Admin, Partner Admin) to change.
+    return showSupportedTypes({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome, role: navRole });
   }
   if (r.view === "create") {
     if (r.entity === "partner") return showPartners();

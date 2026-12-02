@@ -29,6 +29,7 @@
 //   --request-gate-docs | --request-gate   a burst of denied requests never starves the pool (every one is a 403, audited)
 //   --grant-levels-docs        a role's screen levels are loaded in one statement (one round trip), not one per screen
 //   --location-options-docs    Location Options screen: access control (DEC-720) and storage gates
+//   --master-tables-docs       Master tables: Super Admin writes, soft delete only, storage gates
 //
 using Dec444.Checks;
 
@@ -164,6 +165,9 @@ if (args is ["--grant-levels-docs"])
 if (args is ["--location-options-docs"])
     return LocationOptionsDocs.RunDocs();
 
+if (args is ["--master-tables-docs"])
+    return MasterTablesDocs.RunDocs();
+
 if (args is ["--request-gate-docs"])
     return RequestGate.RunDocs();
 
@@ -201,5 +205,5 @@ if (args is ["--ca-location-403"])
     return await CaLocationWrites403.RunHttpAsync();
 
 Console.Error.WriteLine(
-    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs | --dec470-docs | --dec471-docs | --dec472-docs | --dec476-docs | --dec479-docs | --dec480-docs | --dec480 | --dec481-docs | --dec482-docs | --dec516-docs | --dec516 | --dec539-docs | --dec552-docs | --dec552 | --dec553-docs | --dec553 | --dec551-docs | --dec551 | --dec555-docs | --dec555 | --dec554-docs | --dec554 | --dec579-docs | --dec579 | --dec562-docs | --dec576-docs | --dec517-skip-docs | --dec604 | --dec524-docs | --dec525-l2-docs | --dec525-e2e | --dec592-docs | --dec593-docs | --dec503-roles-audit-docs | --ca-my-client-list-docs | --ca-my-client-list | --pa-partner-list-docs | --pa-partner-list | --dec605 | --dec612 | --dec615 | --roles-malformed-docs | --roles-malformed | --api-source-docs | --run-abort-docs | --run-abort | --request-gate-docs | --request-gate | --grant-levels-docs | --location-options-docs");
+    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs | --dec470-docs | --dec471-docs | --dec472-docs | --dec476-docs | --dec479-docs | --dec480-docs | --dec480 | --dec481-docs | --dec482-docs | --dec516-docs | --dec516 | --dec539-docs | --dec552-docs | --dec552 | --dec553-docs | --dec553 | --dec551-docs | --dec551 | --dec555-docs | --dec555 | --dec554-docs | --dec554 | --dec579-docs | --dec579 | --dec562-docs | --dec576-docs | --dec517-skip-docs | --dec604 | --dec524-docs | --dec525-l2-docs | --dec525-e2e | --dec592-docs | --dec593-docs | --dec503-roles-audit-docs | --ca-my-client-list-docs | --ca-my-client-list | --pa-partner-list-docs | --pa-partner-list | --dec605 | --dec612 | --dec615 | --roles-malformed-docs | --roles-malformed | --api-source-docs | --run-abort-docs | --run-abort | --request-gate-docs | --request-gate | --grant-levels-docs | --location-options-docs | --master-tables-docs");
 return 2;
