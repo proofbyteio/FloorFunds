@@ -1,4 +1,4 @@
-// Master tables (owner request 2026-12-01): the four lists under #/master/{list}, and the values a
+// Master tables (owner request 2026-12-01): the lists under #/master/{list}, and the values a
 // location supports under #/locations/{id}/supported-types.
 // Super Admin adds, changes, activates and deactivates. Every other admin role views. Nothing is deleted.
 import { allNodes, el, findNamed, hasHeading, installDom, settle, textsOf } from "./fake-dom.mjs";
@@ -11,9 +11,9 @@ function check(name, ok, detail) {
 }
 
 // ---------- the client checks ----------
-check("four-lists-in-menu-order",
-  MASTER_LISTS.map((l) => l.list).join() === "transaction-types,check-types,card-types,id-types"
-  && MASTER_LISTS.map((l) => l.label).join() === "Transaction types,Check types,Card types,ID types");
+check("five-lists-in-menu-order",
+  MASTER_LISTS.map((l) => l.list).join() === "transaction-types,check-types,card-types,id-types,terminal-types"
+  && MASTER_LISTS.map((l) => l.label).join() === "Transaction types,Check types,Card types,ID types,Terminal types");
 check("name-is-required", readMasterValue({ name: "  " }).fields[0]?.code === "Enter a name.");
 check("name-is-at-most-100", readMasterValue({ name: "x".repeat(101) }).fields[0]?.field === "name" && readMasterValue({ name: "x".repeat(100) }).body !== null);
 check("code-is-letters-numbers-hyphen-underscore",
@@ -39,10 +39,13 @@ const store = {
     { value_id: "c-1", name: "Visa", code: "VISA", description: null, is_active: true, row_version: 1, updated_at: "2026-12-01T09:00:00.000000Z", updated_by_name: "System" },
     { value_id: "c-2", name: "Diners", code: null, description: null, is_active: false, row_version: 2, updated_at: "2026-12-01T09:00:00.000000Z", updated_by_name: "sam.super" },
   ], "id-types": [],
+  "terminal-types": [
+    { value_id: "m-1", name: "Cage", code: "CAGE", description: null, is_active: true, row_version: 1, updated_at: "2026-12-03T09:00:00.000000Z", updated_by_name: "System" },
+  ],
 };
 const calls = [];
 let writeMode = "ok";
-let selection = { "transaction-types": ["t-1"], "check-types": [], "card-types": ["c-2"], "id-types": [] };
+let selection = { "transaction-types": ["t-1"], "check-types": [], "card-types": ["c-2"], "id-types": [], "terminal-types": [] };
 let selectionVersion = 0;
 
 function listView(list) {
@@ -128,12 +131,12 @@ const subs = () => navEl.children.filter((n) => n.tag === "a" && n.className ===
 // ---------- Super Admin: the menu and the first list ----------
 check("master-opens-the-first-list", hasHeading(main, "Transaction types") && rows().length === 2);
 const masterLink = navEl.children.find((n) => n.tag === "a" && n.textContent === "Master tables");
-check("menu-entry-and-four-lists-under-it",
+check("menu-entry-and-five-lists-under-it",
   Boolean(masterLink) && masterLink.getAttribute("aria-current") === "page"
-  && subs().map((n) => n.textContent).join("|") === "Transaction types|Check types|Card types|ID types"
+  && subs().map((n) => n.textContent).join("|") === "Transaction types|Check types|Card types|ID types|Terminal types"
   && navEl.children[navEl.children.indexOf(masterLink) + 1] === subs()[0]
   && subs().filter((n) => n.getAttribute("aria-current") === "true").map((n) => n.textContent).join() === "Transaction types");
-check("submenu-links", subs().map((n) => n.href).join() === "#/master/transaction-types,#/master/check-types,#/master/card-types,#/master/id-types");
+check("submenu-links", subs().map((n) => n.href).join() === "#/master/transaction-types,#/master/check-types,#/master/card-types,#/master/id-types,#/master/terminal-types");
 
 let form = formOf();
 check("add-box-is-above-the-grid",
@@ -244,13 +247,13 @@ form = formOf();
 const boxes = () => allNodes(form).filter((x) => x.tag === "input" && x.type === "checkbox");
 const box = (id) => boxes().find((b) => b.value === id);
 check("supported-types-page", hasHeading(main, "Supported types") && textsOf(main).includes("North Desk · Acme Client"));
-check("four-sections-in-order",
-  allNodes(form).filter((x) => x.tag === "h2").map((x) => x.text).join("|") === "Transaction types|Check types|Card types|ID types");
+check("five-sections-in-order",
+  allNodes(form).filter((x) => x.tag === "h2").map((x) => x.text).join("|") === "Transaction types|Check types|Card types|ID types|Terminal types");
 check("active-values-and-kept-inactive-ones-are-listed",
-  boxes().length === 5 && box("t-1").checked === true && box("t-2").checked === false && box("c-1").checked === false && box("c-2").checked === true
+  boxes().length === 6 && box("m-1").checked === false && box("t-1").checked === true && box("t-2").checked === false && box("c-1").checked === false && box("c-2").checked === true
   && textsOf(form).includes("Diners (inactive)") && textsOf(form).includes("No active values in this list yet."));
 check("submenu-has-supported-types",
-  subs().map((s) => s.textContent).join("|") === "Details|Location options|Supported types"
+  subs().map((s) => s.textContent).join("|") === "Details|Location options|Supported types|Player tiers|Fee configuration"
   && subs().filter((s) => s.getAttribute("aria-current") === "true").map((s) => s.textContent).join() === "Supported types"
   && subs()[2].href === "#/locations/" + location1 + "/supported-types");
 
@@ -259,12 +262,12 @@ box("c-1").checked = true;
 box("c-2").checked = false;
 n = calls.length;
 await submit(form);
-check("save-sends-all-four-lists-with-if-match-0",
+check("save-sends-all-five-lists-with-if-match-0",
   calls.length === n + 1 && calls[n].method === "PUT" && calls[n].ifMatch === '"0"'
-  && JSON.stringify(calls[n].body) === JSON.stringify({ "transaction-types": ["t-1", "t-2"], "check-types": [], "card-types": ["c-1"], "id-types": [] }),
+  && JSON.stringify(calls[n].body) === JSON.stringify({ "transaction-types": ["t-1", "t-2"], "check-types": [], "card-types": ["c-1"], "id-types": [], "terminal-types": [] }),
   JSON.stringify(calls[n]));
 check("saved-and-the-unticked-inactive-value-is-gone",
-  textsOf(main).includes("Saved") && boxes().length === 4 && !textsOf(form).includes("Diners (inactive)") && box("c-1").checked === true);
+  textsOf(main).includes("Saved") && boxes().length === 5 && !textsOf(form).includes("Diners (inactive)") && box("c-1").checked === true);
 n = calls.length;
 await submit(form);
 check("next-save-sends-the-new-version", calls[n].ifMatch === '"1"');

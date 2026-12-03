@@ -23,6 +23,8 @@ public sealed partial class LoginConfigApi
         ("check-types", "check_type", "Check types"),
         ("card-types", "card_type", "Card types"),
         ("id-types", "id_type", "ID types"),
+        // Added by the fee configuration work (2026-12-03): Cage, Kiosk, Mobile, Kiosk NFC.
+        ("terminal-types", "terminal_type", "Terminal types"),
     ];
 
     internal const int MasterNameMax = 100;

@@ -525,3 +525,51 @@ BEGIN
   END IF;
 END
 $master_tables_own$;
+
+-- Fee configuration (migration 20261203120000_FeeConfiguration): definers + table access. No DELETE for anyone.
+DO $fee_configuration_own$
+DECLARE
+  r text := current_database() || '_auth_definer';
+  api text := current_database() || '_admin_api';
+  fn text;
+  t text;
+  names text[] := ARRAY[
+    'auth._master_kinds()',
+    'auth._actor_edits_location(uuid)',
+    'auth.list_location_player_tiers(uuid)',
+    'auth.save_location_player_tier(uuid, uuid, bigint, text, text, text)',
+    'auth.set_location_player_tier_active(uuid, uuid, bigint, boolean, text)',
+    'auth._location_fee_clash(uuid, uuid, uuid, uuid, uuid, date, numeric, numeric)',
+    'auth.get_location_fees(uuid)',
+    'auth.save_location_fee(uuid, uuid, bigint, jsonb, text)',
+    'auth.set_location_fee_state(uuid, uuid, bigint, text, text)'
+  ];
+BEGIN
+  FOREACH fn IN ARRAY names LOOP
+    IF to_regprocedure(fn) IS NULL THEN
+      CONTINUE;
+    END IF;
+    EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, r);
+  END LOOP;
+  IF to_regclass('auth.location_fee') IS NOT NULL THEN
+    FOREACH t IN ARRAY ARRAY['terminal_type', 'location_terminal_type', 'location_player_tier', 'location_fee'] LOOP
+      EXECUTE format('GRANT SELECT, INSERT, UPDATE ON auth.%I TO %I', t, r);
+      EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_select', t);
+      EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_insert', t);
+      EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_update', t);
+      EXECUTE format('CREATE POLICY %I ON auth.%I FOR SELECT TO %I USING (true)', t || '_definer_select', t, r);
+      EXECUTE format('CREATE POLICY %I ON auth.%I FOR INSERT TO %I WITH CHECK (true)', t || '_definer_insert', t, r);
+      EXECUTE format('CREATE POLICY %I ON auth.%I FOR UPDATE TO %I USING (true) WITH CHECK (true)', t || '_definer_update', t, r);
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
+        -- No table grants for admin_api: it reads and writes through the functions only.
+        EXECUTE format('REVOKE ALL ON TABLE auth.%I FROM %I', t, api);
+      END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
+      EXECUTE format(
+        'GRANT EXECUTE ON FUNCTION auth.list_location_player_tiers(uuid), auth.save_location_player_tier(uuid, uuid, bigint, text, text, text), auth.set_location_player_tier_active(uuid, uuid, bigint, boolean, text), auth.get_location_fees(uuid), auth.save_location_fee(uuid, uuid, bigint, jsonb, text), auth.set_location_fee_state(uuid, uuid, bigint, text, text) TO %I',
+        api);
+    END IF;
+  END IF;
+END
+$fee_configuration_own$;

@@ -203,7 +203,7 @@ public static class LocationOptionsDocs
         Ok("page-shows-the-name-and-falls-back-to-the-id", Has(page, "h(\"td\", {}, ch.actor_name || ch.actor_user_id || \"\"),"));
 
         // ---- shell ----
-        Ok("shell-route", Has(shell, "(?:/(edit|options|supported-types))?)?$\"") && Has(shell, "if (r.view === \"options\")")
+        Ok("shell-route", Has(shell, "(?:/(edit|options|supported-types|player-tiers|fees))?)?$\"") && Has(shell, "if (r.view === \"options\")")
             && Has(shell, "return kind === \"locations\" ? { nav: kind, view: \"options\", entity, kind, id: m[3] } : { nav: \"\", view: \"denied\" };"));
         Ok("submenu-links-it-only-with-the-nav-key", Has(shell, "{ id: \"options\", label: \"Location options\", need: \"location_options\", href: (id) => `#/locations/${id}/options`, views: [\"options\"] },")
     && Has(shell, "if (sub.need && !grant.includes(sub.need)) continue;") && !Has(detail, "/options"));
