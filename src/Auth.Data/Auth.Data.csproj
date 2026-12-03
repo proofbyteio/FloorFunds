@@ -63,5 +63,6 @@
     <EmbeddedResource Include="Migrations\LocationOptions.sql" />
     <EmbeddedResource Include="Migrations\LocationOptionsActorName.sql" />
     <EmbeddedResource Include="Migrations\MasterTables.sql" />
+    <EmbeddedResource Include="Migrations\FeeConfiguration.sql" />
   </ItemGroup>
 </Project>

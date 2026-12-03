@@ -53,6 +53,17 @@ public static class AdminApiHost
         app.MapPut("/api/master/{list}/{value_id}", (HttpContext ctx, string list, string value_id) => api.PutMasterValueAsync(ctx, list, value_id));
         app.MapPost("/api/master/{list}/{value_id}/activate", (HttpContext ctx, string list, string value_id) => api.SetMasterValueActiveAsync(ctx, list, value_id, true));
         app.MapPost("/api/master/{list}/{value_id}/deactivate", (HttpContext ctx, string list, string value_id) => api.SetMasterValueActiveAsync(ctx, list, value_id, false));
+        // Fee configuration (owner request 2026-12-02): a location's player tiers and fees. Delete is a soft delete, sent as a POST.
+        app.MapGet("/api/orgs/locations/{location_id}/player-tiers", (HttpContext ctx, string location_id) => api.GetLocationPlayerTiersAsync(ctx, location_id));
+        app.MapPost("/api/orgs/locations/{location_id}/player-tiers", (HttpContext ctx, string location_id) => api.SaveLocationPlayerTierAsync(ctx, location_id, null));
+        app.MapPut("/api/orgs/locations/{location_id}/player-tiers/{tier_id}", (HttpContext ctx, string location_id, string tier_id) => api.SaveLocationPlayerTierAsync(ctx, location_id, tier_id));
+        app.MapPost("/api/orgs/locations/{location_id}/player-tiers/{tier_id}/activate", (HttpContext ctx, string location_id, string tier_id) => api.SetLocationPlayerTierActiveAsync(ctx, location_id, tier_id, true));
+        app.MapPost("/api/orgs/locations/{location_id}/player-tiers/{tier_id}/deactivate", (HttpContext ctx, string location_id, string tier_id) => api.SetLocationPlayerTierActiveAsync(ctx, location_id, tier_id, false));
+        app.MapGet("/api/orgs/locations/{location_id}/fees", (HttpContext ctx, string location_id) => api.GetLocationFeesAsync(ctx, location_id));
+        app.MapPost("/api/orgs/locations/{location_id}/fees", (HttpContext ctx, string location_id) => api.AddLocationFeeAsync(ctx, location_id));
+        app.MapPost("/api/orgs/locations/{location_id}/fees/{fee_id}/activate", (HttpContext ctx, string location_id, string fee_id) => api.SetLocationFeeStateAsync(ctx, location_id, fee_id, "activate"));
+        app.MapPost("/api/orgs/locations/{location_id}/fees/{fee_id}/deactivate", (HttpContext ctx, string location_id, string fee_id) => api.SetLocationFeeStateAsync(ctx, location_id, fee_id, "deactivate"));
+        app.MapPost("/api/orgs/locations/{location_id}/fees/{fee_id}/delete", (HttpContext ctx, string location_id, string fee_id) => api.SetLocationFeeStateAsync(ctx, location_id, fee_id, "delete"));
         app.MapPost("/api/orgs/locations", (Func<HttpContext, Task<IResult>>)(ctx => api.PostAsync(ctx)));
         app.MapGet("/api/orgs/locations/{location_id}", (HttpContext ctx, string location_id) => api.GetOrgLocationAsync(ctx, location_id));
         app.MapPut("/api/orgs/locations/{location_id}", (HttpContext ctx, string location_id) => api.PutOrgLocationAsync(ctx, location_id));

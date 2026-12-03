@@ -1,4 +1,4 @@
-// Master tables (owner request 2026-12-01): four simple lists a Super Admin maintains, and the
+// Master tables (owner request 2026-12-01): simple lists a Super Admin maintains, and the
 // selection of supported values for one location.
 //   #/master/{list}                      add box on top, the values in a grid below
 //   #/locations/{id}/supported-types     tick the values this location supports
@@ -7,12 +7,13 @@
 // each GET, and every write); this page only reflects it.
 // Client checks mirror LoginConfigApi.MasterTables.cs; the server is authoritative.
 
-/** The four lists, in menu order. `one` is the word used for a single value. */
+/** The lists, in menu order (terminal types were added with fee configuration, 2026-12-03). `one` is the word used for a single value. */
 export const MASTER_LISTS = [
   { list: "transaction-types", label: "Transaction types", one: "transaction type" },
   { list: "check-types", label: "Check types", one: "check type" },
   { list: "card-types", label: "Card types", one: "card type" },
   { list: "id-types", label: "ID types", one: "ID type" },
+  { list: "terminal-types", label: "Terminal types", one: "terminal type" },
 ];
 
 export const MASTER_DEFAULT_HASH = "#/master/" + MASTER_LISTS[0].list;
@@ -93,11 +94,6 @@ function renderErrors(form, fields, controlId) {
   }
   summary.append(ul);
   form.prepend(summary);
-}
-
-function when(at) {
-  const t = String(at || "").slice(0, 16).replace("T", " ");
-  return t ? t + " UTC" : "";
 }
 
 function statusBadge(active) {
@@ -271,7 +267,8 @@ export async function showMasterTable(ctx) {
     const table = h("table", { className: "data mt-table" });
     table.append(h("caption", { className: "sr-only" }, def.label));
     const head = h("tr");
-    const cols = ["Name", "Code", "Description", "Status", "Last changed"];
+    // Who changed a value and when stays in the database; the grid does not show it.
+    const cols = ["Name", "Code", "Description", "Status"];
     if (canEdit) cols.push("Actions");
     for (const name of cols) head.append(h("th", { scope: "col" }, name));
     const thead = h("thead");
@@ -291,7 +288,6 @@ export async function showMasterTable(ctx) {
         h("td", { "data-label": "Code" }, item.code || ""),
         h("td", { "data-label": "Description", className: "mt-description" }, item.description || ""),
         status,
-        h("td", { "data-label": "Last changed", className: "mt-changed" }, [when(item.updated_at), item.updated_by_name].filter(Boolean).join(" · ")),
       );
       if (canEdit) {
         const td = h("td", { className: "mt-actions" });
@@ -457,3 +453,6 @@ export async function showSupportedTypes(ctx) {
 
   main.append(form);
 }
+
+/** The small page helpers, shared with fee-config.mjs. */
+export const pageKit = { h, banner, clearErrors, renderErrors, statusBadge };

@@ -40,7 +40,7 @@ Location create asks the server for existing partners (`GET /api/screens/locatio
 
 ## Master tables
 
-Four lists a Super Admin maintains: transaction types, check types, card types and ID types. The menu entry is **Master tables**, with the four lists under it (`#/master/{list}`). Each screen has an add box on top and the values in a grid below, with Edit and Deactivate / Activate on each row. Nothing is deleted: Deactivate is the soft delete.
+Five lists a Super Admin maintains: transaction types, check types, card types, ID types and terminal types (Cage, Kiosk, Mobile, Kiosk NFC). The menu entry is **Master tables**, with the lists under it (`#/master/{list}`). Each screen has an add box on top and the values in a grid below, with Edit and Deactivate / Activate on each row. Nothing is deleted: Deactivate is the soft delete.
 
 - Every admin role sees the lists. Only a Super Admin changes them; the others get no add box and no row actions.
 - **Supported types** is a per-location screen in the Locations submenu (`#/locations/{id}/supported-types`). It ticks which values that location supports. It uses the Location options screen key: View to read, and Super Admin or Partner Admin with Edit to change.
@@ -48,3 +48,17 @@ Four lists a Super Admin maintains: transaction types, check types, card types a
 - Nothing reads these lists yet; the transaction screens will.
 
 The screens are in `master-table.mjs`; the API is `src/Admin.Api/LoginConfigApi.MasterTables.cs`. Tests: `node ui/admin-shell/master-table.test.mjs`, and the source checks `Dec444.Checks --master-tables-docs`.
+
+## Fee configuration
+
+Two per-location screens in the Locations submenu. Both use the Location options screen key: View to read, and Super Admin or Partner Admin with Edit to change.
+
+- **Player tiers** (`#/locations/{id}/player-tiers`): the tiers that location's player cards use, each with an optional lookup code (the value the player card lookup returns). A tier is deactivated, never deleted. "General" is not a stored tier: it is the fee for a patron with no player card.
+- **Fee configuration** (`#/locations/{id}/fees`): one row per transaction type, player tier, terminal type and amount range, with a base fee, a fee percentage, an optional minimum and maximum fee, a status and an effective-from date. The grid lists Active and Future fees only: an active fee whose effective-from date is after today shows as Future and waits until that day. An inactive fee is not listed; it stays in the database. A fee also leaves the list on the day a newer fee for the same transaction type, tier and terminal type with an overlapping amount range takes effect; the screen works this out from the dates, and the old row is still marked active in the database until something deactivates it. The fee is the base fee plus the percentage of the amount; either may be zero. Tier "General" and terminal type "All" are the fallbacks.
+- The form offers only the transaction types and terminal types ticked under Supported types, and the location's active tiers.
+- Two active fees for the same transaction type, tier, terminal type and effective-from date may not cover the same amount. The save is refused and the range is marked.
+- Effective from starts as today and may not be before today, on the location's own calendar (its time zone). Pick a later day to set up a fee change ahead of time. The form checks this and the database checks it again.
+- A fee is never edited. Each row has Deactivate and Delete only, and a deactivated fee leaves the list; to change a price, add a new fee (for today or a later day) and deactivate or delete the old one. Delete asks for a second click. It is a soft delete: the row leaves the screen and stays in the database.
+- Nothing calculates a fee from these rows yet; the transaction screens will. When they do, the rule is the same one the grid uses: among the active fees whose range holds the amount and whose effective-from date is not after today (on the location's calendar), the one with the latest effective-from date is charged. A fee the grid hides as replaced is never charged, and neither is a Future one. When a patron matches more than one fee, the most specific wins before the date is looked at, in this order: the patron's tier and the terminal type together; the tier with terminal type All; General with the terminal type; General with All. Tier wins over terminal type (owner decision, 2026-12-03). Dynamic pricing (schedules and surge) and the supervisor override are separate work.
+
+The screens are in `fee-config.mjs`; the API is `src/Admin.Api/LoginConfigApi.FeeConfiguration.cs`; the tables and functions are in `src/Auth.Data/Migrations/FeeConfiguration.sql`. Tests: `node ui/admin-shell/fee-config.test.mjs`, and the source checks `Dec444.Checks --fee-configuration-docs`.

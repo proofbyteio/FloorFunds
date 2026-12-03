@@ -1427,6 +1427,8 @@ tr.no-results td {
 }
 .badge--active { color: var(--status-active); border-color: var(--status-active); background: var(--status-active-bg); }
 .badge--inactive { color: var(--text-muted); border-color: var(--border-muted); background: var(--status-inactive-bg); }
+/* A fee that is switched on but waits for its effective-from date. */
+.badge--future { color: var(--color-accent); border-color: var(--color-accent); background: transparent; }
 
 .pager {
   display: flex;
@@ -2152,4 +2154,20 @@ table.mt-table td.mt-actions { white-space: nowrap; text-align: right; }
   table.mt-table td[data-label="Status"] { grid-column: 2; grid-row: 1; }
   table.mt-table td.mt-actions { grid-column: 1 / -1; text-align: left; }
   table.mt-table td.mt-actions .mt-action:first-child { margin-left: -8px; }
+}
+
+/* —— Fee configuration (ui/admin-shell/fee-config.mjs). Reuses the master table card and grid. —— */
+.fc-lead { max-width: 720px; margin: 0 0 16px; color: var(--text-muted, var(--color-text-muted)); font-size: var(--text-sm, 0.875rem); }
+.fc-card { max-width: 1200px; overflow-x: auto; }
+table.fc-table td.fc-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.fc-table th, table.fc-table td { padding-left: 10px; padding-right: 10px; }
+table.fc-table td.mt-actions .mt-action { padding: 4px 6px; margin-left: 0; }
+table.mt-table tr.fc-general td { color: var(--text-muted, var(--color-text-muted)); }
+.mt-action.fc-danger { color: var(--partner-error, var(--error)); }
+@media (max-width: 63.99rem) {
+  table.fc-table tbody td[data-label]:not([data-label="Transaction type"]):not([data-label="Status"])::before {
+    content: attr(data-label) ": ";
+    color: var(--text-muted, var(--color-text-muted));
+  }
+  table.fc-table tbody td[data-label]:not([data-label="Transaction type"]):not([data-label="Status"]) { grid-column: 1 / -1; white-space: normal; }
 }

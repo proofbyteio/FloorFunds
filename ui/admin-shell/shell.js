@@ -36,6 +36,7 @@ import { openLaLocationPicker } from "./la-location-picker.mjs";
 import { showRolesGrid, showReleaseCheck } from "./roles-grid.mjs";
 import { showLocationOptions } from "./location-options.mjs";
 import { MASTER_DEFAULT_HASH, MASTER_LISTS, showMasterTable, showSupportedTypes } from "./master-table.mjs";
+import { showFeeConfig, showPlayerTiers } from "./fee-config.mjs";
 import { startIdleWatchInPage } from "./idle.mjs";
 
 const main = document.querySelector("#main");
@@ -66,7 +67,7 @@ const NAV_DEFS = [
   // DEC-341: "Create Location Admin" nav shortcut removed (it opened the location
   // BUSINESS form via #/create). Keep the #/create route / showCreate() for deep links.
   { id: "catalog", label: "Catalog", need: "catalog", href: "#/catalog" },
-  // Master tables: every admin role sees the four lists; only a Super Admin changes them.
+  // Master tables: every admin role sees the lists; only a Super Admin changes them.
   { id: "master", label: "Master tables", need: "master_tables", href: MASTER_DEFAULT_HASH },
   // DEC-390: SA-only; no Assign roles item (HOLD DEC-454).
   { id: "roles", label: "Roles & permissions", need: "roles", href: "#/roles" },
@@ -159,7 +160,7 @@ const uuidRe = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9
 const orgsNewRe = new RegExp("^/orgs/(" + uuidRe + ")/locations/new/?$");
 const orgsSignInRe = new RegExp("^/orgs/(" + uuidRe + ")/locations/(" + uuidRe + ")/sign-in/?$");
 const orgEntityRe = new RegExp(
-  "^(partners|clients|locations)(?:/(new)|/(" + uuidRe + ")(?:/(edit|options|supported-types))?)?$",
+  "^(partners|clients|locations)(?:/(new)|/(" + uuidRe + ")(?:/(edit|options|supported-types|player-tiers|fees))?)?$",
 );
 
 function orgsRoute() {
@@ -223,6 +224,10 @@ function parseRoute() {
   if (m[3] && m[4] === "supported-types") {
     return kind === "locations" ? { nav: kind, view: "supported-types", entity, kind, id: m[3] } : { nav: "", view: "denied" };
   }
+  // Player tiers and Fee configuration screens: locations only.
+  if (m[3] && (m[4] === "player-tiers" || m[4] === "fees")) {
+    return kind === "locations" ? { nav: kind, view: m[4], entity, kind, id: m[3] } : { nav: "", view: "denied" };
+  }
   if (m[3]) return { nav: kind, view: "detail", entity, kind, id: m[3] };
   return { nav: kind, view: "list", entity, kind };
 }
@@ -284,6 +289,8 @@ const LOCATION_SUBNAV = [
   { id: "details", label: "Details", href: (id) => `#/locations/${id}`, views: ["detail", "edit"] },
   { id: "options", label: "Location options", need: "location_options", href: (id) => `#/locations/${id}/options`, views: ["options"] },
   { id: "supported-types", label: "Supported types", need: "location_options", href: (id) => `#/locations/${id}/supported-types`, views: ["supported-types"] },
+  { id: "player-tiers", label: "Player tiers", need: "location_options", href: (id) => `#/locations/${id}/player-tiers`, views: ["player-tiers"] },
+  { id: "fees", label: "Fee configuration", need: "location_options", href: (id) => `#/locations/${id}/fees`, views: ["fees"] },
 ];
 
 /** @param {{ locationId?: string, view?: string, list?: string }} [ctx] the open location, or the open master list */
@@ -320,7 +327,7 @@ function renderNav(currentNav, ctx) {
         navEl.append(s);
       }
     }
-    // The four master lists show as a submenu while one of them is open.
+    // The master lists show as a submenu while one of them is open.
     if (item.id === "master" && currentNav === "master") {
       for (const sub of MASTER_LISTS) {
         const s = document.createElement("a");
@@ -1480,6 +1487,13 @@ async function draw() {
   if (r.view === "supported-types") {
     // Same screen key as Location options: View to read, Edit (Super Admin, Partner Admin) to change.
     return showSupportedTypes({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome, role: navRole });
+  }
+  // Same screen key again: View to read, Edit (Super Admin, Partner Admin) to change.
+  if (r.view === "player-tiers") {
+    return showPlayerTiers({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome, role: navRole });
+  }
+  if (r.view === "fees") {
+    return showFeeConfig({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome, role: navRole });
   }
   if (r.view === "create") {
     if (r.entity === "partner") return showPartners();
