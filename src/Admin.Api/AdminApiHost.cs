@@ -35,6 +35,8 @@ public static class AdminApiHost
         b.Services.AddSingleton(directory ?? new DbAdminDirectory());
         b.Services.AddSingleton(clock ?? TimeProvider.System);
         b.Services.AddSingleton<LoginConfigApi>();
+        // Marks replaced fees inactive at start and then hourly (owner request 2026-12-05). It never stops the API.
+        b.Services.AddHostedService<FeeTidyJob>();
         var app = b.Build();
         app.Use(RequestEnvelope.InvokeAsync); // before routing: 405 and unrouted 404 get X-Request-ID too [TLD 2026-11-04 9:28, P3-4]
         var api = app.Services.GetRequiredService<LoginConfigApi>();
