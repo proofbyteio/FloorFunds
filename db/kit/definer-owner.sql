@@ -573,3 +573,34 @@ BEGIN
   END IF;
 END
 $fee_configuration_own$;
+
+-- Fee lookup (migration 20261205120000_FeeLookup): the definer role owns the lookup, the quote and the
+-- tidy-up job. The Admin API may run the quote and the job; the helpers are for the functions only.
+DO $fee_lookup_own$
+DECLARE
+  r text := current_database() || '_auth_definer';
+  api text := current_database() || '_admin_api';
+  fn text;
+  names text[] := ARRAY[
+    'auth._location_today(uuid)',
+    'auth._location_fee_replaced(uuid, date)',
+    'auth._location_fee_for(uuid, uuid, uuid, uuid, numeric, date)',
+    'auth._quote_location_fee(uuid, uuid, uuid, uuid, numeric, date)',
+    'auth.quote_location_fee(uuid, uuid, uuid, uuid, numeric)',
+    'auth.retire_replaced_fees()'
+  ];
+BEGIN
+  FOREACH fn IN ARRAY names LOOP
+    IF to_regprocedure(fn) IS NULL THEN
+      CONTINUE;
+    END IF;
+    EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, r);
+  END LOOP;
+  IF to_regprocedure('auth.retire_replaced_fees()') IS NOT NULL
+     AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
+    EXECUTE format(
+      'GRANT EXECUTE ON FUNCTION auth.quote_location_fee(uuid, uuid, uuid, uuid, numeric), auth.retire_replaced_fees() TO %I',
+      api);
+  END IF;
+END
+$fee_lookup_own$;

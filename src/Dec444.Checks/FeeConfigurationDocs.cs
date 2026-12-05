@@ -188,6 +188,44 @@ public static class FeeConfigurationDocs
         var m3 = save.Replace("IF NOT auth._actor_edits_location(p_location) THEN", "IF false THEN", StringComparison.Ordinal);
         Ok("mutant-database-editor-rule-removed-caught", m3 != save && !Before(m3, "IF NOT auth._actor_edits_location(p_location)", "RAISE EXCEPTION 'forbidden'"));
 
+        // ---- fee lookup and the tidy-up job (migration 20261205120000_FeeLookup) ----
+        var lookup = Read("src", "Auth.Data", "Migrations", "FeeLookup.sql");
+        var job = Read("src", "Admin.Api", "FeeTidyJob.cs");
+        var lookupFns = new[]
+        {
+            "auth._location_today(uuid)", "auth._location_fee_replaced(uuid, date)",
+            "auth._location_fee_for(uuid, uuid, uuid, uuid, numeric, date)",
+            "auth._quote_location_fee(uuid, uuid, uuid, uuid, numeric, date)",
+            "auth.quote_location_fee(uuid, uuid, uuid, uuid, numeric)", "auth.retire_replaced_fees()",
+        };
+        Ok("lookup-migration-is-embedded-scripted-and-owned",
+            Has(csproj, "<EmbeddedResource Include=\"Migrations\\FeeLookup.sql\" />")
+            && Has(script, "'20261205120000_FeeLookup'")
+            && lookupFns.All(f => Has(kit, "'" + f + "'") && Has(lookup, "REVOKE ALL ON FUNCTION " + f + " FROM PUBLIC;")));
+        Ok("api-role-gets-the-quote-and-the-job-only",
+            Count(lookup, "GRANT EXECUTE ON FUNCTION") == 1
+            && Has(lookup, "'GRANT EXECUTE ON FUNCTION auth.quote_location_fee(uuid, uuid, uuid, uuid, numeric), auth.retire_replaced_fees() TO %I',")
+            && Has(kit, "'GRANT EXECUTE ON FUNCTION auth.quote_location_fee(uuid, uuid, uuid, uuid, numeric), auth.retire_replaced_fees() TO %I',"));
+        var pick = Slice(lookup, "CREATE OR REPLACE FUNCTION auth._location_fee_for(", "\n$fn$;");
+        Ok("lookup-skips-future-inactive-deleted-and-replaced-fees",
+            Has(pick, "AND f.is_active AND NOT f.is_deleted") && Has(pick, "AND f.effective_from <= p_today")
+            && Has(pick, "AND NOT auth._location_fee_replaced(f.fee_id, p_today)"));
+        Ok("lookup-order-is-tier-then-terminal-then-latest-date",
+            Has(pick, "ORDER BY (f.tier_id IS NOT NULL) DESC, (f.terminal_type_id IS NOT NULL) DESC,\n            f.effective_from DESC,"));
+        var quote = Slice(lookup, "CREATE OR REPLACE FUNCTION auth.quote_location_fee(", "\n$fn$;");
+        Ok("quote-checks-the-caller-first", Before(quote, "IF NOT auth._actor_views_location(p_location)", "RETURN auth._quote_location_fee("));
+        var retire = Slice(lookup, "CREATE OR REPLACE FUNCTION auth.retire_replaced_fees(", "\n$fn$;");
+        Ok("job-uses-the-same-replaced-rule-and-never-deletes",
+            Has(retire, "AND auth._location_fee_replaced(f.fee_id, d.today)") && Has(retire, "SET is_active = false,")
+            && Has(retire, "updated_by_name = 'System'") && !Has(retire, "is_deleted = true") && !Regex.IsMatch(lookup, @"\bDELETE\s+FROM\b"));
+        Ok("job-is-registered-runs-at-start-and-hourly-and-cannot-stop-the-api",
+            Count(host, "b.Services.AddHostedService<FeeTidyJob>();") == 1
+            && Has(job, "internal static readonly TimeSpan Every = TimeSpan.FromHours(1);")
+            && Has(job, "new NpgsqlCommand(\"SELECT auth.retire_replaced_fees()\", c)")
+            && Has(job, "catch (Exception e)") && !Has(job, "throw"));
+        var mPick = pick.Replace("     AND NOT auth._location_fee_replaced(f.fee_id, p_today)\n", "", StringComparison.Ordinal);
+        Ok("mutant-lookup-may-return-a-replaced-fee-caught", mPick != pick && !Has(mPick, "AND NOT auth._location_fee_replaced(f.fee_id, p_today)"));
+
         Console.WriteLine($"fee-configuration-docs: pass={pass} fail={fail}");
         return fail == 0 ? 0 : 1;
     }
