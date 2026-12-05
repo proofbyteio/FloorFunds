@@ -65,5 +65,6 @@
     <EmbeddedResource Include="Migrations\MasterTables.sql" />
     <EmbeddedResource Include="Migrations\FeeConfiguration.sql" />
     <EmbeddedResource Include="Migrations\FeeLookup.sql" />
+    <EmbeddedResource Include="Migrations\DbLogin.sql" />
   </ItemGroup>
 </Project>

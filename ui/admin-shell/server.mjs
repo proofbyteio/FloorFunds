@@ -13,6 +13,11 @@ const apiOrigin = process.env.ADMIN_API_ORIGIN || "http://127.0.0.1:18090";
 const standinOrigin = process.env.STANDIN_FRONT_ORIGIN || "http://127.0.0.1:18080";
 const tokenUrl = process.env.STANDIN_TOKEN_URL || "http://127.0.0.1:18081/standin/connect/token";
 const publicOrigin = `http://127.0.0.1:${port}`;
+// Which sign-in service this shell hands off to. The defaults are the stand-in. For the database
+// sign-in (src/Login.Service) the start script sets the path to /login and the client to admin_shell;
+// STANDIN_FRONT_ORIGIN and STANDIN_TOKEN_URL then name that service's two ports.
+const loginPath = process.env.ADMIN_SHELL_LOGIN_PATH || "/standin";
+const clientId = process.env.ADMIN_SHELL_CLIENT_ID || "admin_dev_shell";
 
 if (process.env.ADMIN_DEV_SHELL !== "1") {
   console.error("admin shell refused to start: ADMIN_DEV_SHELL must be 1");
@@ -20,6 +25,14 @@ if (process.env.ADMIN_DEV_SHELL !== "1") {
 }
 if (process.env.ASPNETCORE_ENVIRONMENT !== "Development") {
   console.error("admin shell refused to start: ASPNETCORE_ENVIRONMENT must be Development");
+  process.exit(2);
+}
+if (!/^\/[a-z][a-z0-9-]{0,31}$/.test(loginPath) || ["/api", "/hub", "/signin", "/session"].includes(loginPath)) {
+  console.error("admin shell refused to start: ADMIN_SHELL_LOGIN_PATH is not a sign-in path");
+  process.exit(2);
+}
+if (!/^[a-z][a-z0-9_]{0,63}$/.test(clientId)) {
+  console.error("admin shell refused to start: ADMIN_SHELL_CLIENT_ID is not a client id");
   process.exit(2);
 }
 if (!Number.isInteger(port) || port < 1024 || port > 65535) {
@@ -144,7 +157,7 @@ function secretPath() {
 
 async function exchange(code, verifier) {
   const secret = fs.readFileSync(secretPath(), "utf8").trim();
-  const basic = Buffer.from("admin_dev_shell:" + secret).toString("base64");
+  const basic = Buffer.from(clientId + ":" + secret).toString("base64");
   const body = new URLSearchParams({
     grant_type: "authorization_code",
     code,
@@ -193,7 +206,7 @@ const server = http.createServer(async (req, res) => {
       const returnTo = reason && url.searchParams.get("from") !== "hub" ? "/" : "/hub/";
       sessions.set(id, { verifier, state, token: "", reason, returnTo });
       const q = new URLSearchParams({
-        client_id: "admin_dev_shell",
+        client_id: clientId,
         redirect_uri: publicOrigin + "/signin-oidc",
         response_type: "code",
         scope: "openid backoffice_api",
@@ -204,7 +217,7 @@ const server = http.createServer(async (req, res) => {
       if (reason === "expired") q.set("ff_reason", "expired");
       else if (reason === "access_changed") q.set("ff_reason", "access_changed");
       setCookie(res, id);
-      res.writeHead(302, { location: "/standin/connect/authorize?" + q.toString() });
+      res.writeHead(302, { location: loginPath + "/connect/authorize?" + q.toString() });
       res.end();
       return;
     }
@@ -280,7 +293,13 @@ const server = http.createServer(async (req, res) => {
       serveFile(res, file);
       return;
     }
-    if (url.pathname.startsWith("/standin/")) {
+    // The pages' Sign out links name the stand-in's address. With another sign-in service they go there.
+    if (loginPath !== "/standin" && url.pathname === "/standin/connect/endsession") {
+      res.writeHead(302, { location: loginPath + "/connect/endsession", "cache-control": "no-store" });
+      res.end();
+      return;
+    }
+    if (url.pathname.startsWith(loginPath + "/")) {
       const body = req.method === "GET" || req.method === "HEAD" ? null : await readBody(req);
       await proxy(req, res, standinOrigin + url.pathname + url.search, body);
       return;

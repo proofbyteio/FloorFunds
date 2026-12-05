@@ -16,7 +16,8 @@ function check(name, ok, detail) {
 }
 
 const signin = readFileSync(join(repo, "ui/admin-shell/server.mjs"), "utf8");
-check("shell-signin-hands-off-to-authorize", signin.includes('url.pathname === "/signin"') && signin.includes('location: "/standin/connect/authorize?"'));
+check("shell-signin-hands-off-to-authorize", signin.includes('url.pathname === "/signin"') && signin.includes('location: loginPath + "/connect/authorize?"')
+  && signin.includes('const loginPath = process.env.ADMIN_SHELL_LOGIN_PATH || "/standin";'));
 
 function freePortBase() {
   return new Promise((resolve, reject) => {

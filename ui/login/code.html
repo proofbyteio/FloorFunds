@@ -1,0 +1,10 @@
+<section class="card card--auth" data-testid="screen-code">
+<div class="card__header"><div><h1>Enter your code</h1><p class="card__subtitle">Open the authenticator app on your phone and enter the 6-digit code it shows for {{product}}.</p></div></div>
+{{{error}}}
+<form novalidate method="post" action="{{base}}/signin/code">
+<input type="hidden" name="__RequestVerificationToken" value="{{af}}">
+<div class="field"><label class="field__label" for="code">6-digit code</label><input class="field__input" id="code" name="totp_code" data-testid="totp-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus></div>
+<button class="button button--primary button--block btn-primary" type="submit" data-testid="code-submit"><span class="btn-primary__press">Sign in</span></button>
+</form>
+<p class="login-help">Lost your phone? Ask an administrator to reset your sign-in.</p>
+</section>

@@ -1,0 +1,9 @@
+<section class="card card--auth" data-testid="screen-signout-confirm">
+<div class="card__header"><div><h1>Sign out?</h1><p class="card__subtitle">You will be signed out of {{product}}.</p></div></div>
+<form novalidate method="post" action="{{base}}/connect/endsession">
+<input type="hidden" name="__RequestVerificationToken" value="{{af}}">
+<input type="hidden" name="confirm" value="yes">
+<button class="button button--primary button--block btn-primary" type="submit" data-testid="signout-confirm"><span class="btn-primary__press">Sign out</span></button>
+</form>
+<p class="login-help"><a href="{{back}}" data-testid="signout-cancel">Stay signed in</a></p>
+</section>
