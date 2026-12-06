@@ -16,6 +16,8 @@ public static class ScreenLevels
     public const string SignInConfig = "sign_in_config";
     /// <summary>Location Options screen (max level Edit). DEC-720: only Super Admin and Partner Admin edit.</summary>
     public const string LocationOptions = "location_options";
+    /// <summary>Users screen: View lists, Edit creates and changes, Delete deactivates, activates and deletes. Partner Admin and Client Admin only.</summary>
+    public const string Users = "users";
 
     public const int View = 1;
     public const int Edit = 2;
@@ -23,6 +25,6 @@ public static class ScreenLevels
 
     public static readonly string[] All =
     [
-        Home, Partners, MyPartner, Clients, MyClient, Locations, Catalog, SignInConfig, LocationOptions,
+        Home, Partners, MyPartner, Clients, MyClient, Locations, Catalog, SignInConfig, LocationOptions, Users,
     ];
 }

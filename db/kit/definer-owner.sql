@@ -787,3 +787,61 @@ BEGIN
   END IF;
 END
 $entra_sign_in_own$;
+
+-- The Users screen (migration 20261209120000_UserAdmin): definers + the table access they need.
+-- Until now the definer role could not change auth.app_user or auth.user_profile.
+DO $user_admin_own$
+DECLARE
+  r text := current_database() || '_auth_definer';
+  api text := current_database() || '_admin_api';
+  l text := current_database() || '_login';
+  owner_name text := (SELECT pg_get_userbyid(d.datdba) FROM pg_database d WHERE d.datname = current_database());
+  fn text;
+  names text[] := ARRAY[
+    'auth._user_scopes()',
+    'auth._actor_manages_user(uuid, text, uuid, uuid)',
+    'auth._user_view(uuid)',
+    'auth.list_users(uuid, uuid, text, text)',
+    'auth.get_user(uuid)',
+    'auth.update_user(uuid, text, text, text, uuid[])',
+    'auth.set_user_status(uuid, text)',
+    'auth.reset_user_password(uuid, bytea, bytea, integer, integer)'
+  ];
+BEGIN
+  IF to_regclass('auth.user_removal') IS NULL THEN
+    RETURN;
+  END IF;
+  FOREACH fn IN ARRAY names LOOP
+    EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, r);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, %I', fn, owner_name);
+  END LOOP;
+  EXECUTE 'REVOKE ALL ON TABLE auth.user_removal FROM PUBLIC';
+  EXECUTE 'DROP POLICY IF EXISTS user_removal_definer_select ON auth.user_removal';
+  EXECUTE 'DROP POLICY IF EXISTS user_removal_definer_insert ON auth.user_removal';
+  EXECUTE format('CREATE POLICY user_removal_definer_select ON auth.user_removal FOR SELECT TO %I USING (true)', r);
+  EXECUTE format('CREATE POLICY user_removal_definer_insert ON auth.user_removal FOR INSERT TO %I WITH CHECK (true)', r);
+  EXECUTE format('GRANT SELECT, INSERT ON auth.user_removal TO %I', r);
+  -- Deactivating, activating and deleting set the account's status.
+  EXECUTE format('GRANT UPDATE ON auth.app_user TO %I', r);
+  EXECUTE 'DROP POLICY IF EXISTS app_user_definer_update ON auth.app_user';
+  EXECUTE format('CREATE POLICY app_user_definer_update ON auth.app_user FOR UPDATE TO %I USING (true) WITH CHECK (true)', r);
+  EXECUTE format('GRANT UPDATE ON auth.user_profile TO %I', r);
+  EXECUTE 'DROP POLICY IF EXISTS user_profile_definer_update ON auth.user_profile';
+  EXECUTE format('CREATE POLICY user_profile_definer_update ON auth.user_profile FOR UPDATE TO %I USING (true) WITH CHECK (true)', r);
+  -- Changing a location user's locations revokes and adds assignments.
+  EXECUTE format('GRANT SELECT, INSERT, UPDATE ON auth.admin_assignment TO %I', r);
+  EXECUTE 'DROP POLICY IF EXISTS admin_assignment_user_admin_update ON auth.admin_assignment';
+  EXECUTE format('CREATE POLICY admin_assignment_user_admin_update ON auth.admin_assignment FOR UPDATE TO %I USING (true) WITH CHECK (true)', r);
+  EXECUTE format('GRANT SELECT ON auth.partner, auth.client, auth.location TO %I', r);
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
+    EXECUTE format('REVOKE ALL ON TABLE auth.user_removal FROM %I', api);
+    EXECUTE format(
+      'GRANT EXECUTE ON FUNCTION auth.list_users(uuid, uuid, text, text), auth.get_user(uuid), '
+      || 'auth.update_user(uuid, text, text, text, uuid[]), auth.set_user_status(uuid, text), '
+      || 'auth.reset_user_password(uuid, bytea, bytea, integer, integer) TO %I', api);
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = l) THEN
+    EXECUTE format('REVOKE ALL ON TABLE auth.user_removal FROM %I', l);
+  END IF;
+END
+$user_admin_own$;

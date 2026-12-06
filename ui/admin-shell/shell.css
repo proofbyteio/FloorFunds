@@ -2211,3 +2211,15 @@ table.mt-table tr.fc-general td { color: var(--text-muted, var(--color-text-mute
 }
 .detail-card .dt { margin: 0 0 6px; }
 .detail-card .grid { row-gap: 16px; }
+
+/* Users list and Edit user. */
+.users-card { max-width: 1100px; }
+.users-card .users-filter { width: 200px; }
+table.users-table th.users-actions-h { text-align: right; }
+table.users-table td.users-username { font-weight: 600; overflow-wrap: anywhere; }
+a.mt-action { display: inline-block; }
+.mt-action--danger { color: var(--partner-error, var(--error)); }
+.edit-user-form .eu-status { min-height: var(--control-height-input, 40px); display: flex; align-items: center; }
+.edit-user-form .actions { gap: 12px; }
+.edit-user-reset { max-width: 720px; margin-top: 16px; padding: 20px 24px; }
+.edit-user-reset .hint { margin: 0 0 12px; }

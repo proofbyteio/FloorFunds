@@ -154,7 +154,35 @@ it shows. Every later sign-in asks for the user name, the password and a new cod
 Rules: at least 12 characters with letters and numbers, not containing the user name, not one of the
 last 5 passwords. Five wrong tries in a row pause sign-in for 30 minutes. A code works once.
 
-**Create user** in the menu adds the other people. Choose the kind of user, then work down: a Partner
+**Users** in the menu lists the people the signed-in person looks after: a Super Admin sees everyone,
+a Partner Admin the Client Admins and location users under their partner, a Client Admin the location
+users under their client. The filters above the grid narrow it by client, location, role and status.
+Each row has:
+
+| Action | What it does |
+|---|---|
+| Edit | Changes the first name, last name, email and, for a location user, the locations. The kind of user, partner, client and user name do not change. Save asks first. |
+| Deactivate / Activate | A deactivated user is signed out and cannot sign in; they stay in the list as Inactive and can be activated again. Asks first. |
+| Delete | The user cannot sign in and leaves the list for good. The rows stay in the database, and the user name is not given out again. Asks first. |
+
+The Edit user page also has **Reset password** for someone who signs in with a user name and password:
+a new temporary password is shown once, the old password and authenticator stop working, and the
+person is signed out. Nobody changes their own row here, and Super Admins are changed only with
+`create-super-admin.ps1`.
+
+How much of this a Partner Admin or a Client Admin gets is set on **Roles & permissions**, in the
+**Users** row:
+
+| Level | Allows |
+|---|---|
+| View | See the list and the filters. |
+| Edit | Also Create user, Edit and Reset password. |
+| Delete | Also Deactivate, Activate and Delete. |
+
+Both roles start with Delete. With no level the Users menu entry is hidden and the server refuses the
+calls. No other role can be given the Users screen, and a Super Admin is not held to levels.
+
+**Create user**, at the top of the Users page, adds the other people. Choose the kind of user, then work down: a Partner
 Admin needs a partner; a Client Admin a partner and a client; a location user a partner, a client and
 one or more of that client's locations. A Super Admin creates any of them, a Partner Admin creates
 Client Admins and location users under their partner, a Client Admin creates location users under

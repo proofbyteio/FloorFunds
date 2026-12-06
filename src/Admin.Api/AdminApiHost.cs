@@ -54,6 +54,14 @@ public static class AdminApiHost
         app.MapPut("/api/sign-in-rules", (Func<HttpContext, Task<IResult>>)(ctx => api.PutAdminSignInRuleAsync(ctx)));
         app.MapGet("/api/sign-in-rules/changes", (Func<HttpContext, Task<IResult>>)(ctx => api.AdminSignInRuleChangesAsync(ctx)));
         app.MapPost("/api/users", (Func<HttpContext, Task<IResult>>)(ctx => api.CreateUserAsync(ctx)));
+        // The Users screen: list, read, change, deactivate / activate / delete, and reset a password.
+        app.MapGet("/api/users", (Func<HttpContext, Task<IResult>>)(ctx => api.ListUsersAsync(ctx)));
+        app.MapGet("/api/users/{user_id}", (HttpContext ctx, string user_id) => api.GetUserAsync(ctx, user_id));
+        app.MapPut("/api/users/{user_id}", (HttpContext ctx, string user_id) => api.PutUserAsync(ctx, user_id));
+        app.MapPost("/api/users/{user_id}/deactivate", (HttpContext ctx, string user_id) => api.SetUserStatusAsync(ctx, user_id, "deactivate"));
+        app.MapPost("/api/users/{user_id}/activate", (HttpContext ctx, string user_id) => api.SetUserStatusAsync(ctx, user_id, "activate"));
+        app.MapPost("/api/users/{user_id}/delete", (HttpContext ctx, string user_id) => api.SetUserStatusAsync(ctx, user_id, "delete"));
+        app.MapPost("/api/users/{user_id}/reset-password", (HttpContext ctx, string user_id) => api.ResetUserPasswordAsync(ctx, user_id));
         // Master tables (owner request 2026-12-01): the supported values for a location, and the four lists.
         app.MapGet("/api/orgs/locations/{location_id}/supported-types", (HttpContext ctx, string location_id) => api.GetLocationSupportedTypesAsync(ctx, location_id));
         app.MapPut("/api/orgs/locations/{location_id}/supported-types", (HttpContext ctx, string location_id) => api.PutLocationSupportedTypesAsync(ctx, location_id));

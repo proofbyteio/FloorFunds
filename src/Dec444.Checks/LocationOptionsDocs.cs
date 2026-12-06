@@ -53,7 +53,7 @@ public static class LocationOptionsDocs
             Has(sql, "('partner_admin', 'location_options', 2)")
             && Has(sql, "('client_admin',  'location_options', 1)")
             && Has(sql, "('supervisor',    'location_options', 1)"));
-        Ok("audit-schema-knows-the-screen", Count(schema, "\"sign_in_config\", \"location_options\", \"roles\"]") == 2);
+        Ok("audit-schema-knows-the-screen", Count(schema, "\"sign_in_config\", \"location_options\", \"users\", \"roles\"]") == 2);
 
         // ---- DEC-720: Edit is Super Admin and Partner Admin only ----
         Ok("db-check-refuses-edit-for-other-roles",

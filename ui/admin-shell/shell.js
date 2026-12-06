@@ -39,6 +39,7 @@ import { MASTER_DEFAULT_HASH, MASTER_LISTS, showMasterTable, showSupportedTypes 
 import { showFeeConfig, showPlayerTiers } from "./fee-config.mjs";
 import { showAdminSignInRules } from "./sign-in-rules.mjs";
 import { showCreateUser } from "./create-user.mjs";
+import { showUsers, showEditUser } from "./users.mjs";
 import { startIdleWatchInPage } from "./idle.mjs";
 
 const main = document.querySelector("#main");
@@ -73,8 +74,8 @@ const NAV_DEFS = [
   { id: "master", label: "Master tables", need: "master_tables", href: MASTER_DEFAULT_HASH },
   // DEC-390: SA-only; no Assign roles item (HOLD DEC-454).
   { id: "roles", label: "Roles & permissions", need: "roles", href: "#/roles" },
-  // Create a Partner Admin, Client Admin or location user. Super, Partner and Client Admins.
-  { id: "users", label: "Create user", need: "users", href: "#/users/new" },
+  // The users this person looks after; Create user is on that page. Super, Partner and Client Admins.
+  { id: "users", label: "Users", need: "users", href: "#/users" },
   // Password expiry for Super, Partner and Client Admins. Super Admin only.
   { id: "sign-in-rules", label: "Sign-in rules", need: "sign_in_rules", href: "#/sign-in-rules" },
   // DEC-432: own Release check screen under SA menu (PROVISIONAL).
@@ -195,7 +196,12 @@ function parseRoute() {
   if (path === "roles") return { nav: "roles", view: "roles" };
   if (path === "release-check") return { nav: "release-check", view: "release-check" };
   if (path === "sign-in-rules") return { nav: "sign-in-rules", view: "admin-sign-in-rules" };
+  if (path === "users") return { nav: "users", view: "users" };
   if (path === "users/new") return { nav: "users", view: "create-user" };
+  {
+    const m = /^users\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/edit$/.exec(path);
+    if (m) return { nav: "users", view: "edit-user", id: m[1] };
+  }
   // Master tables: #/master opens the first list; #/master/{list} opens that list.
   if (path === "master") return { nav: "master", view: "master", list: MASTER_LISTS[0].list };
   if (path.startsWith("master/")) {
@@ -1455,9 +1461,19 @@ async function draw() {
     if (!grant.includes("sign_in_rules")) return denied();
     return showAdminSignInRules({ main, api, denied, setCrumbs, setViewOnlyChrome });
   }
-  if (r.view === "create-user") {
-    // The server decides who may create which role; the menu key only hides the entry.
+  if (r.view === "users") {
+    // The server decides who is listed; the menu key only hides the entry.
     if (!grant.includes("users")) return denied();
+    return showUsers({ main, api, denied, setCrumbs, setViewOnlyChrome, role: navRole });
+  }
+  if (r.view === "edit-user") {
+    // Changing a user needs Edit on the Users screen.
+    if (!grant.includes("users_edit")) return denied();
+    return showEditUser({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome });
+  }
+  if (r.view === "create-user") {
+    // The server decides who may create which role; creating needs Edit on the Users screen.
+    if (!grant.includes("users_edit")) return denied();
     return showCreateUser({ main, api, denied, setCrumbs, setViewOnlyChrome, role: navRole });
   }
   if (r.view === "location-create-admin") return showCreate();

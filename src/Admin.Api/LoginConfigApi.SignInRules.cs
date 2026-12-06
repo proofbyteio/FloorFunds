@@ -263,6 +263,7 @@ public sealed partial class LoginConfigApi
     public Task<IResult> CreateUserAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
         if (!(who.IsSuper || who.IsPartnerAdmin || who.IsClientAdmin)) throw Err(403, "forbidden");
+        await EnsureLevel(who, ScreenLevels.Users, ScreenLevels.Edit);
         var read = await ReadBodyAsync(ctx);
         if (read.TimedOut) throw BodyTimeout(ctx, who);
         if (read.TooLarge) throw Err(413, "payload_too_large");
@@ -347,8 +348,8 @@ public sealed partial class LoginConfigApi
                     "bad_first_name" => ("first_name", "Enter a first name of up to 50 characters."),
                     "bad_last_name" => ("last_name", "Enter a last name of up to 50 characters."),
                     "email_taken" => ("email", "That Microsoft account already has a user."),
-                    "partner_not_available" => ("partner_id", "Select an active partner."),
-                    "client_not_available" => ("client_id", "Select an active client."),
+                    "partner_not_available" => ("partner_id", "Choose a partner that is active."),
+                    "client_not_available" => ("client_id", "Choose a client that is active."),
                     "location_required" => ("location_ids", "Select at least one location."),
                     "location_not_available" => ("location_ids", "Select active locations of this client."),
                     "mixed_sign_in_methods" => ("location_ids", "These locations sign in different ways. Choose locations that all use the database, or all use the same Entra tenant."),

@@ -66,6 +66,7 @@ function screenLabel(key) {
     catalog: "Catalog",
     sign_in_config: "Sign-in configuration",
     location_options: "Location options",
+    users: "Users",
   })[key] || key;
 }
 
@@ -112,6 +113,8 @@ export function roleRefusalMessage(code, ctx = {}) {
     case "location_options_edit_pa_only":
       // DEC-720: Edit on Location options is Super Admin and Partner Admin only.
       return "Only Partner Admin can have Edit on Location options.";
+    case "users_admin_roles_only":
+      return "Only Partner Admin and Client Admin can have access to Users.";
     case "bad_levels":
     case "unknown_screen":
     case "bad_role_id":
@@ -590,8 +593,17 @@ export async function showRolesGrid(opts) {
       // DEC-720: Edit on Location options is Super Admin and Partner Admin only. The server
       // refuses it for any other role, so the grid does not offer it.
       const editPaOnly = s.screen_key === "location_options" && selected !== "partner_admin" && selected !== "super_admin";
+      // Only Partner Admin and Client Admin look after users. The server refuses any other role.
+      const usersAdminsOnly = s.screen_key === "users" && selected !== "partner_admin" && selected !== "client_admin" && selected !== "super_admin";
       const cells = PERM_COLS.map(({ col, name }) => {
         const td = h("td", { className: "roles-grid__perm" });
+        if (usersAdminsOnly) {
+          td.append(h("span", {
+            className: "roles-grid__na",
+            text: "Partner and Client Admin only",
+          }));
+          return td;
+        }
         if (catalogHideWrite && col >= 2) {
           td.append(h("span", {
             className: "roles-grid__na",

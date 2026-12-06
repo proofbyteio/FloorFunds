@@ -159,7 +159,7 @@ export async function showCreateUser(ctx) {
   const choices = rolesFor(ctx.role || "");
   if (!choices.length) return denied();
   ctx.setViewOnlyChrome?.(false);
-  ctx.setCrumbs?.([{ label: "Create user" }]);
+  ctx.setCrumbs?.([{ label: "Users", href: "#/users" }, { label: "Create user" }]);
 
   // What this person may see decides the lists; the server checks the choice again on save.
   const [partners, clients, locations] = await Promise.all([
