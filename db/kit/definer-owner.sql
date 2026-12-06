@@ -604,3 +604,129 @@ BEGIN
   END IF;
 END
 $fee_lookup_own$;
+
+-- Database sign-in (migration 20261206120000_DbLogin). The definer role owns the functions and is
+-- the only role that can touch the credential tables: the migration user loses its own access here,
+-- so a password hash or an authenticator secret is read only inside a function. The login service
+-- runs the sign-in functions; the two server commands stay with the database owner.
+DO $db_login_own$
+DECLARE
+  r text := current_database() || '_auth_definer';
+  l text := current_database() || '_login';
+  owner_name text;
+  fn text;
+  t text;
+  names text[] := ARRAY[
+    'auth.login_event(text, text, uuid, jsonb, text, text)',
+    'auth.login_find(text)',
+    'auth.login_failed(uuid, integer, integer)',
+    'auth.login_code_used(uuid, bigint)',
+    'auth.login_completed(uuid)',
+    'auth.login_password_history(uuid)',
+    'auth.login_set_password(uuid, bytea, bytea, integer)',
+    'auth.login_set_authenticator(uuid, bytea, bigint)',
+    'auth.create_super_admin_login(text, text, bytea, bytea, integer, integer, boolean)',
+    'auth.reset_super_admin_login(text, bytea, bytea, integer, integer)'
+  ];
+BEGIN
+  IF to_regclass('auth.user_credential') IS NULL THEN
+    RETURN;
+  END IF;
+  SELECT pg_get_userbyid(datdba)::text INTO owner_name
+    FROM pg_database WHERE datname = current_database();
+  FOREACH fn IN ARRAY names LOOP
+    IF to_regprocedure(fn) IS NULL THEN
+      CONTINUE;
+    END IF;
+    EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, r);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, %I', fn, owner_name);
+  END LOOP;
+  FOREACH t IN ARRAY ARRAY['user_credential', 'user_password_history', 'login_setting'] LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_owner', t);
+    EXECUTE format('REVOKE ALL ON TABLE auth.%I FROM PUBLIC', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_select', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_insert', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_update', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_delete', t);
+    EXECUTE format('CREATE POLICY %I ON auth.%I FOR SELECT TO %I USING (true)', t || '_definer_select', t, r);
+  END LOOP;
+  EXECUTE format('GRANT SELECT, INSERT, UPDATE ON auth.user_credential TO %I', r);
+  EXECUTE format('CREATE POLICY user_credential_definer_insert ON auth.user_credential FOR INSERT TO %I WITH CHECK (true)', r);
+  EXECUTE format('CREATE POLICY user_credential_definer_update ON auth.user_credential FOR UPDATE TO %I USING (true) WITH CHECK (true)', r);
+  EXECUTE format('GRANT SELECT, INSERT, DELETE ON auth.user_password_history TO %I', r);
+  EXECUTE format('CREATE POLICY user_password_history_definer_insert ON auth.user_password_history FOR INSERT TO %I WITH CHECK (true)', r);
+  EXECUTE format('CREATE POLICY user_password_history_definer_delete ON auth.user_password_history FOR DELETE TO %I USING (true)', r);
+  EXECUTE format('GRANT SELECT ON auth.login_setting TO %I', r);
+  -- The server command makes a user, binds it to the login service and gives it the Super Admin
+  -- role. Nothing else in the definer role inserts into these three tables.
+  FOREACH t IN ARRAY ARRAY['app_user', 'user_issuer', 'admin_assignment'] LOOP
+    EXECUTE format('GRANT INSERT ON auth.%I TO %I', t, r);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_insert', t);
+    EXECUTE format('CREATE POLICY %I ON auth.%I FOR INSERT TO %I WITH CHECK (true)', t || '_definer_insert', t, r);
+  END LOOP;
+  EXECUTE format(
+    'GRANT EXECUTE ON FUNCTION auth.create_super_admin_login(text, text, bytea, bytea, integer, integer, boolean), '
+    || 'auth.reset_super_admin_login(text, bytea, bytea, integer, integer) TO %I', owner_name);
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = l) THEN
+    EXECUTE format('REVOKE ALL ON TABLE auth.user_credential, auth.user_password_history, auth.login_setting FROM %I', l);
+    EXECUTE format(
+      'GRANT EXECUTE ON FUNCTION auth.login_event(text, text, uuid, jsonb, text, text), auth.login_find(text), '
+      || 'auth.login_failed(uuid, integer, integer), auth.login_code_used(uuid, bigint), auth.login_completed(uuid), '
+      || 'auth.login_password_history(uuid), auth.login_set_password(uuid, bytea, bytea, integer), '
+      || 'auth.login_set_authenticator(uuid, bytea, bigint) TO %I', l);
+  END IF;
+END
+$db_login_own$;
+
+-- Sign-in rules (migration 20261207120000_SignInRules): definers + table access. The admins' rule
+-- lives in auth.login_setting, which the definer role could only read until now.
+DO $sign_in_rules_own$
+DECLARE
+  r text := current_database() || '_auth_definer';
+  api text := current_database() || '_admin_api';
+  owner_name text := (SELECT pg_get_userbyid(d.datdba) FROM pg_database d WHERE d.datname = current_database());
+  fn text;
+  t text;
+  names text[] := ARRAY[
+    'auth._sign_in_actor_name(text)',
+    'auth.get_admin_sign_in_rule()',
+    'auth.save_admin_sign_in_rule(bigint, integer, text)',
+    'auth.get_location_sign_in_rule(uuid)',
+    'auth.save_location_sign_in_rule(uuid, bigint, boolean, integer, text)',
+    'auth.list_sign_in_rule_changes(uuid)'
+  ];
+BEGIN
+  IF to_regclass('auth.location_sign_in_rule') IS NULL THEN
+    RETURN;
+  END IF;
+  FOREACH fn IN ARRAY names LOOP
+    IF to_regprocedure(fn) IS NULL THEN
+      CONTINUE;
+    END IF;
+    EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, r);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', fn);
+  END LOOP;
+  FOREACH t IN ARRAY ARRAY['location_sign_in_rule', 'sign_in_rule_change'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE auth.%I FROM PUBLIC', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_select', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_insert', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_update', t);
+    EXECUTE format('CREATE POLICY %I ON auth.%I FOR SELECT TO %I USING (true)', t || '_definer_select', t, r);
+    EXECUTE format('CREATE POLICY %I ON auth.%I FOR INSERT TO %I WITH CHECK (true)', t || '_definer_insert', t, r);
+  END LOOP;
+  EXECUTE format('GRANT SELECT, INSERT, UPDATE ON auth.location_sign_in_rule TO %I', r);
+  EXECUTE format('CREATE POLICY location_sign_in_rule_definer_update ON auth.location_sign_in_rule FOR UPDATE TO %I USING (true) WITH CHECK (true)', r);
+  EXECUTE format('GRANT SELECT, INSERT ON auth.sign_in_rule_change TO %I', r);
+  EXECUTE format('GRANT SELECT, UPDATE ON auth.login_setting TO %I', r);
+  EXECUTE 'DROP POLICY IF EXISTS login_setting_definer_update ON auth.login_setting';
+  EXECUTE format('CREATE POLICY login_setting_definer_update ON auth.login_setting FOR UPDATE TO %I USING (true) WITH CHECK (true)', r);
+  EXECUTE format('GRANT SELECT ON auth.location, auth.admin_assignment TO %I', r);
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
+    EXECUTE format('REVOKE ALL ON TABLE auth.location_sign_in_rule, auth.sign_in_rule_change, auth.login_setting FROM %I', api);
+    EXECUTE format(
+      'GRANT EXECUTE ON FUNCTION auth.get_admin_sign_in_rule(), auth.save_admin_sign_in_rule(bigint, integer, text), '
+      || 'auth.get_location_sign_in_rule(uuid), auth.save_location_sign_in_rule(uuid, bigint, boolean, integer, text), '
+      || 'auth.list_sign_in_rule_changes(uuid) TO %I', api);
+  END IF;
+END
+$sign_in_rules_own$;

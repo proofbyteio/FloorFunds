@@ -1,0 +1,23 @@
+/* The login service's own pages. Colors and type come from the shared theme (theme.css, theme-tokens.css). */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.card--wide { max-width: 520px; }
+.login-help { margin-top: var(--space-4); color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.login-rules { margin: 0 0 var(--space-4); padding-left: 1.2rem; color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.login-rules li { margin-bottom: .2rem; }
+.login-steps { margin: 0 0 var(--space-4); padding-left: 1.3rem; }
+.login-steps > li { margin-bottom: var(--space-3); }
+/* A QR code is always black on white with a clear border, in light and dark themes, or cameras fail to read it. */
+.login-qr { display: flex; justify-content: center; margin: var(--space-3) 0; }
+.login-qr .qr { display: block; width: 220px; height: 220px; background: #ffffff; border-radius: var(--radius-md, 8px); }
+.login-manual { font-size: var(--font-size-sm); }
+.login-manual summary { cursor: pointer; color: var(--color-accent); }
+.login-key { display: grid; grid-template-columns: max-content 1fr; gap: .25rem var(--space-3); margin: var(--space-2) 0 0; }
+.login-key dt { color: var(--color-text-muted); }
+.login-key dd { margin: 0; }
+.login-key code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1rem; letter-spacing: .04em; word-break: break-all; }
+.banner ul { margin: .35rem 0 0; padding-left: 1.1rem; }
+/* Banners are light panels on a dark page: their text takes the banner colours, not the page text colour. */
+.banner--info { color: var(--info-banner-text); }
+.banner--error { color: var(--error-banner-text); }
+.banner--warning { color: var(--warning-banner-text); }
+.banner--success { color: var(--success-banner-text); }

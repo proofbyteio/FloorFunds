@@ -19,6 +19,7 @@ function Stop-LocalPid([string]$Name, [string]$File) {
 Stop-LocalPid 'admin-api' 'admin-api.pid'
 Stop-LocalPid 'issuer' 'issuer.pid'
 Stop-LocalPid 'stand-in' 'standin.pid'
+Stop-LocalPid 'login service' 'login.pid'
 Stop-LocalPid 'shell' 'shell.pid'
 
 # start.ps1 runs the admin shell in the foreground and writes no pid file, so a shell whose window

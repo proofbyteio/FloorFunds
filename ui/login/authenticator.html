@@ -1,0 +1,19 @@
+<section class="card card--auth card--wide" data-testid="screen-authenticator">
+<div class="card__header"><div><h1>Set up your authenticator</h1><p class="card__subtitle">You need an authenticator app on your phone to sign in. Each time, it gives you a 6-digit code.</p></div></div>
+{{{error}}}
+<ol class="login-steps">
+<li>On your phone, open an authenticator app. Google Authenticator, Microsoft Authenticator and Authy all work; they are free in the App Store and Google Play.</li>
+<li>In the app, choose to add an account, then scan this code with the phone's camera.
+<div class="login-qr" data-testid="authenticator-qr">{{{qr}}}</div>
+<details class="login-manual"><summary>Can't scan it? Enter the key by hand</summary>
+<p>In the app choose to enter a setup key, then type:</p>
+<dl class="login-key"><dt>Account</dt><dd>{{account}}</dd><dt>Key</dt><dd><code data-testid="authenticator-key">{{key}}</code></dd><dt>Type</dt><dd>Time based</dd></dl>
+</details></li>
+<li>Enter the 6-digit code the app now shows.</li>
+</ol>
+<form novalidate method="post" action="{{base}}/signin/authenticator">
+<input type="hidden" name="__RequestVerificationToken" value="{{af}}">
+<div class="field"><label class="field__label" for="code">6-digit code</label><input class="field__input" id="code" name="totp_code" data-testid="totp-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus></div>
+<button class="button button--primary button--block btn-primary" type="submit" data-testid="authenticator-submit"><span class="btn-primary__press">Finish and sign in</span></button>
+</form>
+</section>

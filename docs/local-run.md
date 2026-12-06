@@ -129,6 +129,46 @@ Open:
 
 ---
 
+## 5a. Database sign-in (user name, password, authenticator code)
+
+The stand-in above signs in fixture users. The database sign-in (`src/Login.Service`) signs in a real
+Super Admin whose password is kept in the database and who confirms each sign-in with a code from an
+authenticator app on their phone. Windows only for now; the `.sh` scripts still start the stand-in.
+
+```powershell
+pwsh -File scripts/local/start.ps1 -DbLogin
+# other terminal, once:
+pwsh -File scripts/local/create-super-admin.ps1 -Username <name>
+```
+
+`create-super-admin.ps1` prints a temporary password once. It works for 24 hours and for one sign-in.
+At that sign-in the person chooses their own password, then scans a QR code with an authenticator app
+(Google Authenticator, Microsoft Authenticator, Authy, 1Password and others) and types the 6-digit code
+it shows. Every later sign-in asks for the user name, the password and a new code from the app.
+
+| Need | Command |
+|---|---|
+| Forgot the password, or lost the phone | `create-super-admin.ps1 -Username <name> -Reset` (new temporary password, authenticator removed, open sessions closed) |
+| A second Super Admin | `create-super-admin.ps1 -Username <other> -Additional` |
+
+Rules: at least 12 characters with letters and numbers, not containing the user name, not one of the
+last 5 passwords. Five wrong tries in a row pause sign-in for 30 minutes. A code works once.
+
+Sign-in rules are set on two screens. **Sign-in rules** in the Super Admin menu sets how often Super,
+Partner and Client Admin passwords expire (Never, 30, 60, 90 or a custom 1 to 365 days); an expired
+password still signs in, and the person then has to choose a new one. **Sign-in rules** under an open
+location sets, for the people who sign in to that location, whether an authenticator is required and
+how often passwords expire. Super Admins and Partner Admins change a location's rules; every change is
+kept with who made it. The location rules are stored now and take effect when location users move to
+the database sign-in.
+
+The login service keeps three files in `.local-run/login/`: `data.key` (protects the authenticator
+keys stored in the database), `signing-key.pem` (signs tokens) and `shell-client.secret`. Keep
+`data.key`: without it every enrolled authenticator has to be reset. Switching between the stand-in and
+`-DbLogin` needs only a stop and a start; the review fixture users exist only with the stand-in.
+
+---
+
 ## 6. Role matrix (verified by R7 HTTP evidence, tip of this branch)
 
 | Action | SA | PA | CA | LA |

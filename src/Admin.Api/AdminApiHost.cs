@@ -46,6 +46,13 @@ public static class AdminApiHost
         app.MapGet("/api/orgs/locations/{location_id}/options", (HttpContext ctx, string location_id) => api.GetLocationOptionsAsync(ctx, location_id));
         app.MapPut("/api/orgs/locations/{location_id}/options", (HttpContext ctx, string location_id) => api.PutLocationOptionsAsync(ctx, location_id));
         app.MapGet("/api/orgs/locations/{location_id}/options/changes", (HttpContext ctx, string location_id) => api.LocationOptionsChangesAsync(ctx, location_id));
+        // Sign-in rules: one location's, and the one for Super, Partner and Client Admins.
+        app.MapGet("/api/orgs/locations/{location_id}/sign-in-rules", (HttpContext ctx, string location_id) => api.GetLocationSignInRuleAsync(ctx, location_id));
+        app.MapPut("/api/orgs/locations/{location_id}/sign-in-rules", (HttpContext ctx, string location_id) => api.PutLocationSignInRuleAsync(ctx, location_id));
+        app.MapGet("/api/orgs/locations/{location_id}/sign-in-rules/changes", (HttpContext ctx, string location_id) => api.LocationSignInRuleChangesAsync(ctx, location_id));
+        app.MapGet("/api/sign-in-rules", (Func<HttpContext, Task<IResult>>)(ctx => api.GetAdminSignInRuleAsync(ctx)));
+        app.MapPut("/api/sign-in-rules", (Func<HttpContext, Task<IResult>>)(ctx => api.PutAdminSignInRuleAsync(ctx)));
+        app.MapGet("/api/sign-in-rules/changes", (Func<HttpContext, Task<IResult>>)(ctx => api.AdminSignInRuleChangesAsync(ctx)));
         // Master tables (owner request 2026-12-01): the supported values for a location, and the four lists.
         app.MapGet("/api/orgs/locations/{location_id}/supported-types", (HttpContext ctx, string location_id) => api.GetLocationSupportedTypesAsync(ctx, location_id));
         app.MapPut("/api/orgs/locations/{location_id}/supported-types", (HttpContext ctx, string location_id) => api.PutLocationSupportedTypesAsync(ctx, location_id));
