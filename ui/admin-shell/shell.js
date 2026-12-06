@@ -37,7 +37,7 @@ import { showRolesGrid, showReleaseCheck } from "./roles-grid.mjs";
 import { showLocationOptions } from "./location-options.mjs";
 import { MASTER_DEFAULT_HASH, MASTER_LISTS, showMasterTable, showSupportedTypes } from "./master-table.mjs";
 import { showFeeConfig, showPlayerTiers } from "./fee-config.mjs";
-import { mountLocationSignIn, showAdminSignInRules } from "./sign-in-rules.mjs";
+import { showAdminSignInRules } from "./sign-in-rules.mjs";
 import { showCreateUser } from "./create-user.mjs";
 import { startIdleWatchInPage } from "./idle.mjs";
 
@@ -1500,10 +1500,8 @@ async function draw() {
   }
   if (r.view === "options") {
     // The server decides View / Edit (screen key location_options); a 403 shows Access denied.
-    await showLocationOptions({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome, role: navRole });
-    // The Sign-in section (database or Entra, authenticator, password expiry) has its own Save.
-    if (main.querySelector(".location-options-form")) await mountLocationSignIn({ main, api, id: r.id, denied });
-    return;
+    // The page includes the Sign-in section (database or Entra, authenticator, password expiry).
+    return showLocationOptions({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome, role: navRole });
   }
   if (r.view === "supported-types") {
     // Same screen key as Location options: View to read, Edit (Super Admin, Partner Admin) to change.

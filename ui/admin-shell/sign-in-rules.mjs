@@ -307,21 +307,26 @@ function signInChangeLines(ch) {
 }
 
 /**
- * The Sign-in section of the Location options page (#/locations/{id}/options). It has its own
- * Save: how the location's people sign in (database or Microsoft Entra), and for the database
- * whether an authenticator is required and when passwords expire.
- * Adds nothing when the settings cannot be read, so the options above still show.
+ * The Sign-in section of the Location options page (#/locations/{id}/options): how the location's
+ * people sign in (database or Microsoft Entra), and for the database whether an authenticator is
+ * required and when passwords expire. It is a section of the options form and is saved by that
+ * form's one Save button (location-options.mjs), through its own API.
+ * Returns null when the settings cannot be read, so the options still show and save.
+ * @returns {Promise<null | {
+ *   dirty: () => boolean,
+ *   read: () => object | null,
+ *   save: (body: object) => Promise<{ ok: boolean, status?: number, text?: string }>,
+ *   history: HTMLElement[],
+ * }>}
  */
-export async function mountLocationSignIn(ctx) {
-  const { main, api, id, denied } = ctx;
+export async function buildLocationSignIn({ api, id, form }) {
   const base = "/api/orgs/locations/" + encodeURIComponent(id) + "/sign-in-rules";
   const got = await api(base);
-  if (got.status !== 200) return;
+  if (got?.status !== 200 || !got.body) return null;
   let state = got.body;
   const canEdit = state.can_edit === true;
 
-  const form = h("form", { className: "card partner-form location-options-form sign-in-rules-form", noValidate: true, id: "sign-in-form" });
-  const sec = h("section", { className: "section", "aria-labelledby": "si-sec" });
+  const sec = h("section", { className: "section sign-in-section", "aria-labelledby": "si-sec", id: "sign-in-section" });
   sec.append(h("h2", { className: "section-title", id: "si-sec" }, "Sign-in"));
   const grid = h("div", { className: "grid" });
   sec.append(grid);
@@ -349,6 +354,8 @@ export async function mountLocationSignIn(ctx) {
   dbPart.append(box, h("p", { className: "hint lo-note" },
     "When on, each person adds this account to an authenticator app on their phone and enters its 6-digit code at every sign-in. A person assigned to several locations follows the strictest of them."));
   const expiry = expiryControls(dbPart, state.password_expiry_days, canEdit, "When a password is older than this, the person chooses a new one at their next sign-in.");
+  const expiryChoiceEl = dbPart.querySelector("#sr-expiry");
+  const expiryDaysEl = dbPart.querySelector("#sr-days");
 
   // Entra: the tenant.
   const entraPart = h("div", { className: "grid si-part", id: "si-entra" });
@@ -368,33 +375,17 @@ export async function mountLocationSignIn(ctx) {
 
   const saved = h("p", { className: "hint lo-note", id: "si-saved" });
   const setSaved = () => {
-    saved.textContent = state.updated_at ? "Last changed " + when(state.updated_at) + (state.updated_by ? " by " + state.updated_by : "") + "." : "Not saved yet. These are the starting values.";
+    saved.textContent = state.updated_at ? "Sign-in last changed " + when(state.updated_at) + (state.updated_by ? " by " + state.updated_by : "") + "." : "Sign-in settings not saved yet. These are the starting values.";
   };
   setSaved();
   sec.append(saved);
 
-  const actions = h("div", { className: "actions" });
-  let submit = null;
-  if (canEdit) {
-    submit = h("button", { type: "submit", className: "button button--primary btn-primary", id: "si-save" });
-    submit.append(h("span", { className: "btn-primary__press" }, "Save sign-in settings"));
-    actions.append(submit);
-  }
-  form.append(actions);
+  const typed = () => ({ method: method.value, tenant: tenant.value, authenticator: cb.checked === true, expiryChoice: expiryChoiceEl.value, expiryDays: expiryDaysEl.value });
+  let loaded = JSON.stringify(typed());
 
   const hist = historyBlock(api, base + "/changes", signInChangeLines);
   hist.toggle.textContent = "View sign-in change history";
-  function note(kind, title, text) {
-    main.querySelector("#sr-result")?.remove();
-    form.before(banner(kind, title, text, "sr-result"));
-  }
-  function clearErrors() {
-    expiry.clearError(form);
-    form.querySelector(".error-summary")?.remove();
-    tenantField.classList.remove("has-error");
-    tenant.removeAttribute("aria-invalid");
-    tenantField.querySelector(".error-text")?.remove();
-  }
+
   function tenantError(message) {
     tenantField.classList.add("has-error");
     tenant.setAttribute("aria-invalid", "true");
@@ -409,58 +400,58 @@ export async function mountLocationSignIn(ctx) {
     form.prepend(summary);
   }
 
-  form.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    if (!canEdit) return;
-    clearErrors();
-    main.querySelector("#sr-result")?.remove();
-    const expiryRaw = { choice: form.querySelector("#sr-expiry").value, days: form.querySelector("#sr-days").value };
-    const read = readLocationSignIn({ method: method.value, tenant: tenant.value, authenticator: cb.checked, expiryChoice: expiryRaw.choice, expiryDays: expiryRaw.days });
-    if (read.error === "tenant") return tenantError(TENANT_MESSAGE);
-    if (read.error === "expiry") return expiry.showError(form);
-    submit.disabled = true;
-    let res;
-    try {
-      res = await api(base, {
-        method: "PUT",
-        headers: { "content-type": "application/json", "if-match": '"' + String(state.row_version ?? 0) + '"' },
-        body: JSON.stringify(read.body),
-        signal: AbortSignal.timeout(12000),
-      });
-    } catch {
-      submit.disabled = false;
-      return note("error", "Timed out", "The request did not finish. Nothing was confirmed.");
-    }
-    submit.disabled = false;
-    if (res.status === 401) return;
-    if (res.status === 403) return denied();
-    if (res.status === 200) {
-      state = res.body;
-      method.value = state.method === "entra" ? "entra" : "database";
-      cb.checked = state.authenticator_required !== false;
-      expiry.set(state.password_expiry_days);
-      tenant.value = state.entra_tenant_id || "";
-      showParts();
-      setSaved();
-      hist.close();
-      return note("info", "Saved", "Sign-in settings for " + (state.name || "this location") + " were saved.");
-    }
-    if (res.status === 422) {
-      const field = res.body?.fields?.[0];
-      if (field?.field === "entra_tenant_id") return tenantError(field.code || TENANT_MESSAGE);
-      return expiry.showError(form);
-    }
-    if (res.status === 409 && res.body?.error === "sign_in_method_in_use") {
-      return note("error", "Not saved", "This location already has users, so the way they sign in can't be changed.");
-    }
-    if (res.status === 409 && res.body?.error === "concurrency_conflict") {
-      return note("error", "Not saved", "Someone else changed these settings while you were editing. Reload the page to see their changes, then try again.");
-    }
-    if (res.status === 409 && res.body?.error === "org_inactive") {
-      return note("error", "Not saved", "This location is inactive, so its sign-in settings can't be changed.");
-    }
-    return note("error", "Could not save the sign-in settings", "The server refused the request.");
-  });
-
-  main.append(form, hist.toggle, hist.history);
+  return {
+    history: [hist.toggle, hist.history],
+    /** True when something in the section differs from what was loaded or last saved. */
+    dirty: () => canEdit && JSON.stringify(typed()) !== loaded,
+    /** The PUT body, or null after showing what is wrong. The caller has cleared earlier errors. */
+    read() {
+      const read = readLocationSignIn(typed());
+      if (read.error === "tenant") { tenantError(TENANT_MESSAGE); return null; }
+      if (read.error === "expiry") { expiry.showError(form); return null; }
+      return read.body;
+    },
+    async save(body) {
+      let res;
+      try {
+        res = await api(base, {
+          method: "PUT",
+          headers: { "content-type": "application/json", "if-match": '"' + String(state.row_version ?? 0) + '"' },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(12000),
+        });
+      } catch {
+        return { ok: false, text: "The request for the sign-in settings did not finish. They were not confirmed." };
+      }
+      if (res.status === 200) {
+        state = res.body;
+        method.value = state.method === "entra" ? "entra" : "database";
+        cb.checked = state.authenticator_required !== false;
+        expiry.set(state.password_expiry_days);
+        tenant.value = state.entra_tenant_id || "";
+        showParts();
+        setSaved();
+        hist.close();
+        loaded = JSON.stringify(typed());
+        return { ok: true };
+      }
+      if (res.status === 401 || res.status === 403) return { ok: false, status: res.status };
+      if (res.status === 422) {
+        const field = res.body?.fields?.[0];
+        if (field?.field === "entra_tenant_id") tenantError(field.code || TENANT_MESSAGE);
+        else expiry.showError(form);
+        return { ok: false, status: 422 };
+      }
+      if (res.status === 409 && res.body?.error === "sign_in_method_in_use") {
+        return { ok: false, text: "This location already has users, so the way they sign in can't be changed." };
+      }
+      if (res.status === 409 && res.body?.error === "concurrency_conflict") {
+        return { ok: false, text: "Someone else changed the sign-in settings while you were editing. Reload the page to see their changes, then try again." };
+      }
+      if (res.status === 409 && res.body?.error === "org_inactive") {
+        return { ok: false, text: "This location is inactive, so its sign-in settings can't be changed." };
+      }
+      return { ok: false, text: "The server refused the sign-in settings." };
+    },
+  };
 }
