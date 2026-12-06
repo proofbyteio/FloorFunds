@@ -67,5 +67,7 @@
     <EmbeddedResource Include="Migrations\FeeLookup.sql" />
     <EmbeddedResource Include="Migrations\DbLogin.sql" />
     <EmbeddedResource Include="Migrations\SignInRules.sql" />
+    <EmbeddedResource Include="Migrations\EntraSignIn.sql" />
+    <EmbeddedResource Include="Migrations\UserAdmin.sql" />
   </ItemGroup>
 </Project>

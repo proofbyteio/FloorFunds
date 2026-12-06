@@ -4,6 +4,7 @@
 // decides (can_edit in the GET, and every PUT); this page only reflects it.
 // The validation URL's credentials field is not built yet (waits for the DEC-722 mechanism).
 // Client checks mirror LoginConfigApi.LocationOptions.cs; the server is authoritative.
+import { buildLocationSignIn } from "./sign-in-rules.mjs";
 
 /** The eleven on/off settings, grouped as on the screen. All start off. */
 export const OPTION_FLAGS = [
@@ -232,16 +233,18 @@ export async function showLocationOptions(ctx) {
   const pageHead = h("div", { className: "page-head" });
   pageHead.append(h("h1", {}, "Location options"));
   pageHead.append(h("p", { className: "page-lead" }, [state.name, state.client_name].filter(Boolean).join(" · ")));
-  main.replaceChildren(pageHead);
+  // Drawn in one go at the end: the sign-in section is read first, and a second draw of the
+  // route in the meantime must not leave two forms on the page.
+  const top = [pageHead];
 
   if (!canEdit) {
     const editor = ctx.role === "Super Admin" || ctx.role === "Partner Admin";
     const why = state.status === "inactive" && editor
       ? "This location is inactive, so its options can't be changed."
       : "You can view this setting but not change it.";
-    main.append(banner("info", why, "", "banner-view-only"));
+    top.push(banner("info", why, "", "banner-view-only"));
   } else if (!state.saved) {
-    main.append(banner("info", "No options saved yet", "These are the starting values. Enter a gaming day start, then save.", "banner-not-saved"));
+    top.push(banner("info", "No options saved yet", "These are the starting values. Enter a gaming day start, then save.", "banner-not-saved"));
   }
 
   const form = h("form", { className: "card partner-form location-options-form", noValidate: true });
@@ -313,6 +316,9 @@ export async function showLocationOptions(ctx) {
   checks(section("lo-sec-printing", "Printing"), "printing", "CCCA covers credit and debit.");
   checks(section("lo-sec-player", "Player card"), "player", "Each setting controls whether that field is shown.");
 
+  // How the location's people sign in: its own section and API, saved by the same Save button.
+  const signIn = await buildLocationSignIn({ api, id, form });
+
   const actions = h("div", { className: "actions" });
   let submit = null;
   if (canEdit) {
@@ -330,6 +336,7 @@ export async function showLocationOptions(ctx) {
     for (const [key] of OPTION_FLAGS) raw[key] = controls[key].checked === true;
     return raw;
   }
+  let loaded = JSON.stringify(typed());
 
   function note(kind, title, text) {
     main.querySelector("#lo-result")?.remove();
@@ -342,45 +349,74 @@ export async function showLocationOptions(ctx) {
     if (!canEdit) return;
     clearErrors(form);
     main.querySelector("#lo-result")?.remove();
-    const read = readLocationOptions(typed());
-    if (!read.body) return renderErrors(form, read.fields);
-    submit.disabled = true;
-    let res;
-    try {
-      res = await api(base, {
-        method: "PUT",
-        headers: { "content-type": "application/json", "if-match": '"' + String(state.row_version ?? 0) + '"' },
-        body: JSON.stringify(read.body),
-        signal: AbortSignal.timeout(12000),
-      });
-    } catch {
-      submit.disabled = false;
-      return note("error", "Timed out", "The request did not finish. Nothing was confirmed.");
+    // One Save for both parts. A part that was not touched is not sent, except that the options
+    // are sent when nothing was touched at all, as before.
+    const signInDirty = signIn?.dirty() === true;
+    const optionsDirty = JSON.stringify(typed()) !== loaded || !signInDirty;
+    let optionsBody = null;
+    if (optionsDirty) {
+      const read = readLocationOptions(typed());
+      if (!read.body) return renderErrors(form, read.fields);
+      optionsBody = read.body;
     }
-    submit.disabled = false;
-    if (res.status === 401) return;
-    if (res.status === 403) return denied();
-    if (res.status === 200) {
+    let signInBody = null;
+    if (signInDirty) {
+      signInBody = signIn.read();
+      if (!signInBody) return;
+    }
+    const name = state.name || "this location";
+    submit.disabled = true;
+    let optionsSaved = false;
+    if (optionsBody) {
+      let res;
+      try {
+        res = await api(base, {
+          method: "PUT",
+          headers: { "content-type": "application/json", "if-match": '"' + String(state.row_version ?? 0) + '"' },
+          body: JSON.stringify(optionsBody),
+          signal: AbortSignal.timeout(12000),
+        });
+      } catch {
+        submit.disabled = false;
+        return note("error", "Timed out", "The request did not finish. Nothing was confirmed.");
+      }
+      if (res.status !== 200) submit.disabled = false;
+      if (res.status === 401) return;
+      if (res.status === 403) return denied();
+      if (res.status === 422 && Array.isArray(res.body?.fields) && res.body.fields.length) {
+        return renderErrors(form, res.body.fields);
+      }
+      if (res.status === 409 && res.body?.error === "concurrency_conflict") {
+        return note("error", "Not saved", "Someone else changed these options while you were editing. Reload the page to see their changes, then try again.");
+      }
+      if (res.status === 409 && res.body?.error === "org_inactive") {
+        return note("error", "Not saved", "This location is inactive, so its options can't be changed.");
+      }
+      if (res.status !== 200) return note("error", "Could not save the options", "The server refused the request.");
       state = res.body;
       for (const [key] of TEXT_FIELDS) {
         const v = state.options?.[key];
         controls[key].value = v === null || v === undefined ? "" : String(v);
       }
       for (const [key] of OPTION_FLAGS) controls[key].checked = state.options?.[key] === true;
+      loaded = JSON.stringify(typed());
       history.hidden = true;
       history.replaceChildren();
-      return note("info", "Saved", "Location options for " + (state.name || "this location") + " were saved.");
+      optionsSaved = true;
     }
-    if (res.status === 422 && Array.isArray(res.body?.fields) && res.body.fields.length) {
-      return renderErrors(form, res.body.fields);
+    if (signInBody) {
+      const done = await signIn.save(signInBody);
+      submit.disabled = false;
+      if (done.status === 401) return;
+      if (done.status === 403) return denied();
+      if (!done.ok) {
+        const also = optionsSaved ? "The other options were saved. " : "";
+        // A field error is already shown beside the field.
+        return note("error", optionsSaved ? "Sign-in settings not saved" : "Not saved", also + (done.text || "Check the sign-in settings and save again."));
+      }
     }
-    if (res.status === 409 && res.body?.error === "concurrency_conflict") {
-      return note("error", "Not saved", "Someone else changed these options while you were editing. Reload the page to see their changes, then try again.");
-    }
-    if (res.status === 409 && res.body?.error === "org_inactive") {
-      return note("error", "Not saved", "This location is inactive, so its options can't be changed.");
-    }
-    return note("error", "Could not save the options", "The server refused the request.");
+    submit.disabled = false;
+    return note("info", "Saved", "Location options for " + name + " were saved.");
   });
 
   const history = h("div", { className: "lo-history", id: "lo-history", hidden: true });
@@ -396,5 +432,5 @@ export async function showLocationOptions(ctx) {
     history.hidden = false;
   });
 
-  main.append(form, historyLink, history);
+  main.replaceChildren(...top, form, historyLink, history, ...(signIn ? signIn.history : []));
 }

@@ -7,7 +7,18 @@ namespace Login.Service;
 /// <summary>What the database says about one user name at the moment of a sign-in.</summary>
 public sealed record LoginUser(
     Guid UserId, string Username, bool Active, bool Locked, byte[] Salt, byte[] Hash, int Iterations,
-    bool MustChange, bool TempExpired, bool PasswordExpired, byte[]? TotpSecret, string? AdminType);
+    bool MustChange, bool TempExpired, bool PasswordExpired, byte[]? TotpSecret, string? AdminType,
+    Guid? PartnerId, bool AuthenticatorRequired)
+{
+    /// <summary>May sign in at all: a Super Admin, or someone working under a partner.</summary>
+    public bool MaySignIn => AdminType == "super" || (AdminType == "partner" && PartnerId is not null);
+}
+
+/// <summary>The person a Microsoft account belongs to, as the database sees them at this sign-in.</summary>
+public sealed record EntraUser(Guid UserId, string Email, bool Active, string? AdminType, Guid? PartnerId)
+{
+    public bool MaySignIn => Active && AdminType == "partner" && PartnerId is not null;
+}
 
 public sealed record StoredPassword(byte[] Salt, byte[] Hash, int Iterations);
 
@@ -36,7 +47,28 @@ public sealed class LoginDb(NpgsqlDataSource db)
             r.GetProperty("temp_expired").GetBoolean(),
             r.GetProperty("password_expired").GetBoolean(),
             r.GetProperty("totp_secret").ValueKind == JsonValueKind.String ? Convert.FromHexString(r.GetProperty("totp_secret").GetString()!) : null,
-            r.TryGetProperty("admin_type", out var at) && at.ValueKind == JsonValueKind.String ? at.GetString() : null);
+            r.TryGetProperty("admin_type", out var at) && at.ValueKind == JsonValueKind.String ? at.GetString() : null,
+            r.TryGetProperty("partner_id", out var pid) && pid.ValueKind == JsonValueKind.String ? pid.GetGuid() : null,
+            // Absent or anything but false means required.
+            !(r.TryGetProperty("authenticator_required", out var ar) && ar.ValueKind == JsonValueKind.False));
+    }
+
+    /// <summary>The person behind a Microsoft account, or null when nobody was created for it.</summary>
+    public async Task<EntraUser?> FindEntraAsync(EntraIdentity who, CancellationToken ct)
+    {
+        await using var cmd = db.CreateCommand("SELECT auth.login_entra($1, $2, $3)::text");
+        cmd.Parameters.Add(new NpgsqlParameter { Value = who.TenantId });
+        cmd.Parameters.Add(new NpgsqlParameter { Value = who.Account, NpgsqlDbType = NpgsqlDbType.Text });
+        cmd.Parameters.Add(new NpgsqlParameter { Value = who.ObjectId });
+        if (await cmd.ExecuteScalarAsync(ct) is not string json) return null;
+        using var doc = JsonDocument.Parse(json);
+        var r = doc.RootElement;
+        return new EntraUser(
+            r.GetProperty("user_id").GetGuid(),
+            r.GetProperty("email").GetString()!,
+            r.GetProperty("active").GetBoolean(),
+            r.TryGetProperty("admin_type", out var at) && at.ValueKind == JsonValueKind.String ? at.GetString() : null,
+            r.TryGetProperty("partner_id", out var pid) && pid.ValueKind == JsonValueKind.String ? pid.GetGuid() : null);
     }
 
     /// <summary>Counts one wrong try. True when this try locked the sign-in.</summary>

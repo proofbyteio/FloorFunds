@@ -59,8 +59,10 @@ var app = builder.Build();
 await using var db = NpgsqlDataSource.Create(opt.ConnectionString);
 pages.MapAssets(app);
 Flow.Map(app, opt, new LoginStore(), new LoginDb(db), pages, new SecretBox(opt.DataKey), new TokenMaker(opt, key), key,
-    TimeProvider.System, app.Services.GetRequiredService<IHttpClientFactory>());
+    TimeProvider.System, app.Services.GetRequiredService<IHttpClientFactory>(),
+    new EntraClient(opt, app.Services.GetRequiredService<IHttpClientFactory>(), TimeProvider.System));
 
+if (opt.EntraEnabled) Console.WriteLine($"login service: Microsoft sign-in is on; redirect URI {opt.Issuer}/signin/microsoft/callback");
 Console.WriteLine($"login service: issuer {opt.Issuer}, pages on {opt.BindHost}:{opt.FrontPort}, token endpoint on {opt.BindHost}:{opt.BackPort}, key {key.Kid}{(key.Created ? " (new)" : "")}");
 app.Run();
 key.Dispose();

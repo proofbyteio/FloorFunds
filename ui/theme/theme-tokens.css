@@ -26,6 +26,8 @@
   --lockup-gap: 0.5rem; /* 8px between mark and name */
   --lockup-mark-size-sidebar: 36px;
   --lockup-mark-size-signin: 48px;
+  --lockup-full-height-sidebar: 44px;
+  --lockup-full-height-signin: 64px;
   --lockup-name-size-sidebar: 1rem; /* 16px */
   --lockup-name-size-signin: 1.25rem; /* 20px */
   --lockup-name-weight: 600;
@@ -210,6 +212,24 @@
 .admin-lockup--signin .admin-lockup__mark {
   width: var(--lockup-mark-size-signin);
   height: var(--lockup-mark-size-signin);
+}
+/* The full logo (mark and name in one image, for dark backgrounds). The product name stays in the
+   DOM as the accessible name; it is only hidden from view, because the image already shows it. */
+.admin-lockup--full .admin-lockup__mark {
+  width: auto;
+  height: var(--lockup-full-height-sidebar);
+}
+.admin-lockup--full.admin-lockup--signin .admin-lockup__mark {
+  width: auto;
+  height: var(--lockup-full-height-signin);
+}
+.admin-lockup--full .admin-lockup__name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .admin-lockup--signin .admin-lockup__name {
   font-size: var(--lockup-name-size-signin);

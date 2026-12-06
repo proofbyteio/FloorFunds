@@ -103,6 +103,8 @@ public sealed class TokenMaker
             // Says which kind of sign-in this was. What the person may do still comes from the database.
             ["admin_type"] = s.AdminType,
         };
+        // Everyone but a Super Admin works under one partner; Auth.Issuer requires it for admin_type partner.
+        if (s.PartnerId is { } partner) claims["partner_id"] = partner.ToString("D");
         if (s.Username is { Length: >= 1 and <= 256 } name && !name.Any(char.IsControl)) claims["preferred_username"] = name;
         return (Sign(claims, "at+jwt"), _opt.AccessTokenSeconds);
     }
@@ -135,6 +137,9 @@ public sealed class SignInTx
     public Guid UserId { get; set; }
     public string Username { get; set; } = "";
     public string AdminType { get; set; } = "";
+    public Guid? PartnerId { get; set; }
+    /// <summary>False only for a location user whose locations do not require an authenticator.</summary>
+    public bool UsesAuthenticator { get; set; } = true;
     public DateTimeOffset PasswordAt { get; set; }
     public bool NeedsPassword { get; set; }
     public bool NeedsAuthenticator { get; set; }
@@ -144,6 +149,12 @@ public sealed class SignInTx
     public string PasswordWhy { get; set; } = "temporary";
     /// <summary>A new authenticator key shown to the user and not stored until a code from it is checked.</summary>
     public byte[]? PendingSecret { get; set; }
+    /// <summary>"database", or "entra" once Microsoft has signed the person in.</summary>
+    public string Provider { get; set; } = "database";
+    /// <summary>What was sent to Microsoft with this sign-in, to check what comes back. Null until the person chooses Microsoft.</summary>
+    public string? EntraState { get; set; }
+    public string? EntraNonce { get; set; }
+    public string? EntraVerifier { get; set; }
 
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(30);
     /// <summary>After the password, the code has to follow within this time.</summary>
@@ -157,10 +168,12 @@ public sealed class LoginSession
     public required Guid UserId { get; init; }
     public required string Username { get; init; }
     public required string AdminType { get; init; }
+    public Guid? PartnerId { get; init; }
     public required DateTimeOffset AuthTime { get; init; }
     public DateTimeOffset LastSeen { get; set; }
     public bool Revoked { get; set; }
-    public string[] Amr { get; } = ["pwd", "otp", "mfa"];
+    /// <summary>How the person proved who they are: a password, and a code unless their locations do not require one.</summary>
+    public string[] Amr { get; init; } = ["pwd", "otp", "mfa"];
 
     public static readonly TimeSpan Idle = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan Cap = TimeSpan.FromHours(12);

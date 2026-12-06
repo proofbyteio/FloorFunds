@@ -12485,12 +12485,17 @@ BEGIN
     -- 1. One rule for Super Admins, Partner Admins and Client Admins: how many days a password lasts
     --    (never, or 1 to 365). Kept in auth.login_setting (stage 1). Only a Super Admin reads or changes it.
     --    These three roles always use an authenticator; that is not a setting.
-    -- 2. Two rules for each location, for the people who sign in to that location: whether an
-    --    authenticator is required, and how many days a password lasts (never, or 1 to 365).
-    --    A location with no saved rules requires an authenticator and never expires a password.
+    -- 2. Sign-in settings for each location, shown on the Location options page: how its people sign
+    --    in (database or Microsoft Entra). For database: whether an authenticator is required, and how
+    --    many days a password lasts (never, or 1 to 365). For Entra: the tenant.
+    --    A location with nothing saved uses the database, requires an authenticator and never expires a password.
+    --    The method cannot change while the location has people with a sign-in.
     --    Read: whoever may see the location. Change: Super Admin and the partner's Partner Admin,
     --    the same people who change Location options.
-    -- Every change is kept in auth.sign_in_rule_change. admin_api gets no table grants; it reads and
+    -- 3. auth.create_user_login: an admin creates a Partner Admin, a Client Admin or a location user.
+    --    Partner and Client Admins always use the database. A location user uses the method of the
+    --    locations chosen, which must all agree. And auth.login_find now signs these people in.
+    -- Every change to the rules is kept in auth.sign_in_rule_change. admin_api gets no table grants; it reads and
     -- writes through the functions below.
 
     ALTER TABLE auth.login_setting ADD COLUMN IF NOT EXISTS row_version bigint NOT NULL DEFAULT 1;
@@ -12500,6 +12505,8 @@ BEGIN
 
     CREATE TABLE IF NOT EXISTS auth.location_sign_in_rule (
       location_id            uuid        NOT NULL,
+      method                 text        NOT NULL DEFAULT 'database',
+      entra_tenant_id        uuid        NULL,
       authenticator_required boolean     NOT NULL DEFAULT true,
       password_expiry_days   integer     NULL,
       created_by             uuid        NOT NULL,
@@ -12510,6 +12517,8 @@ BEGIN
       row_version            bigint      NOT NULL DEFAULT 1,
       CONSTRAINT location_sign_in_rule_pkey PRIMARY KEY (location_id),
       CONSTRAINT location_sign_in_rule_location_fk FOREIGN KEY (location_id) REFERENCES auth.location (location_id) ON DELETE RESTRICT,
+      CONSTRAINT location_sign_in_rule_method CHECK (method IN ('database', 'entra')),
+      CONSTRAINT location_sign_in_rule_tenant CHECK ((method = 'entra') = (entra_tenant_id IS NOT NULL)),
       CONSTRAINT location_sign_in_rule_expiry CHECK (password_expiry_days IS NULL OR password_expiry_days BETWEEN 1 AND 365),
       CONSTRAINT location_sign_in_rule_row_version CHECK (row_version >= 1)
     );
@@ -12540,6 +12549,23 @@ BEGIN
     REVOKE ALL ON TABLE auth.sign_in_rule_change FROM PUBLIC;
     DROP POLICY IF EXISTS sign_in_rule_change_owner ON auth.sign_in_rule_change;
     CREATE POLICY sign_in_rule_change_owner ON auth.sign_in_rule_change FOR ALL TO CURRENT_USER USING (true) WITH CHECK (true);
+
+    -- A person who signs in with Microsoft Entra: the tenant and the account's email. No password is kept.
+    CREATE TABLE IF NOT EXISTS auth.user_entra_login (
+      user_id    uuid        NOT NULL,
+      tenant_id  uuid        NOT NULL,
+      email      text        NOT NULL,
+      created_at timestamptz NOT NULL,
+      CONSTRAINT user_entra_login_pkey PRIMARY KEY (user_id),
+      CONSTRAINT user_entra_login_user_fk FOREIGN KEY (user_id) REFERENCES auth.app_user (user_id) ON DELETE RESTRICT,
+      CONSTRAINT user_entra_login_email CHECK (email = lower(email) AND char_length(email) BETWEEN 3 AND 254),
+      CONSTRAINT user_entra_login_account UNIQUE (tenant_id, email)
+    );
+    ALTER TABLE auth.user_entra_login ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE auth.user_entra_login FORCE ROW LEVEL SECURITY;
+    REVOKE ALL ON TABLE auth.user_entra_login FROM PUBLIC;
+    DROP POLICY IF EXISTS user_entra_login_owner ON auth.user_entra_login;
+    CREATE POLICY user_entra_login_owner ON auth.user_entra_login FOR ALL TO CURRENT_USER USING (true) WITH CHECK (true);
 
     -- A display name for the change history: trimmed, no control characters, at most 256 characters.
     CREATE OR REPLACE FUNCTION auth._sign_in_actor_name(p_name text) RETURNS text
@@ -12633,6 +12659,8 @@ BEGIN
         RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
       END IF;
       SELECT jsonb_build_object(
+               'method', o.method,
+               'entra_tenant_id', o.entra_tenant_id,
                'authenticator_required', o.authenticator_required,
                'password_expiry_days', o.password_expiry_days,
                'row_version', o.row_version,
@@ -12651,6 +12679,8 @@ BEGIN
     CREATE OR REPLACE FUNCTION auth.save_location_sign_in_rule(
       p_location uuid,
       p_expected bigint,
+      p_method text,
+      p_entra_tenant uuid,
       p_authenticator_required boolean,
       p_expiry_days integer,
       p_actor_name text
@@ -12665,7 +12695,10 @@ BEGIN
       v_name text := auth._sign_in_actor_name(p_actor_name);
       v_ver bigint;
       v_before jsonb;
-      v_after jsonb := jsonb_build_object('authenticator_required', p_authenticator_required, 'password_expiry_days', p_expiry_days);
+      v_after jsonb := jsonb_build_object('method', p_method, 'entra_tenant_id', p_entra_tenant,
+                                          'authenticator_required', p_authenticator_required, 'password_expiry_days', p_expiry_days);
+      v_old_method text;
+      v_old_tenant uuid;
     BEGIN
       IF v_actor IS NULL OR NOT EXISTS (
         SELECT 1 FROM auth.location l
@@ -12674,20 +12707,33 @@ BEGIN
       ) THEN
         RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
       END IF;
-      IF p_authenticator_required IS NULL OR (p_expiry_days IS NOT NULL AND p_expiry_days NOT BETWEEN 1 AND 365) THEN
+      IF p_authenticator_required IS NULL OR (p_expiry_days IS NOT NULL AND p_expiry_days NOT BETWEEN 1 AND 365)
+         OR p_method IS NULL OR p_method NOT IN ('database', 'entra') OR (p_method = 'entra') <> (p_entra_tenant IS NOT NULL) THEN
         RAISE EXCEPTION 'sign_in_rule_value' USING ERRCODE = '22023';
       END IF;
 
-      SELECT o.row_version, jsonb_build_object('authenticator_required', o.authenticator_required, 'password_expiry_days', o.password_expiry_days)
-        INTO v_ver, v_before
+      SELECT o.row_version, o.method, o.entra_tenant_id,
+             jsonb_build_object('method', o.method, 'entra_tenant_id', o.entra_tenant_id,
+                                'authenticator_required', o.authenticator_required, 'password_expiry_days', o.password_expiry_days)
+        INTO v_ver, v_old_method, v_old_tenant, v_before
         FROM auth.location_sign_in_rule o WHERE o.location_id = p_location FOR UPDATE;
-      IF NOT FOUND THEN
+      -- People already sign in to this location one way; changing the way would lock them out.
+      IF (coalesce(v_old_method, 'database') <> p_method OR v_old_tenant IS DISTINCT FROM p_entra_tenant)
+         AND ((v_ver IS NULL AND p_expected = 0) OR v_ver = p_expected)
+         AND EXISTS (
+           SELECT 1 FROM auth.admin_assignment a
+            WHERE a.location_id = p_location AND a.scope_kind = 'location' AND a.status = 'active' AND a.revoked_at IS NULL
+              AND (EXISTS (SELECT 1 FROM auth.user_credential c WHERE c.user_id = a.user_id)
+                   OR EXISTS (SELECT 1 FROM auth.user_entra_login e WHERE e.user_id = a.user_id))) THEN
+        RAISE EXCEPTION 'sign_in_method_in_use' USING ERRCODE = '55000';
+      END IF;
+      IF v_ver IS NULL THEN
         IF p_expected <> 0 THEN
           RETURN 0;
         END IF;
         INSERT INTO auth.location_sign_in_rule (
-          location_id, authenticator_required, password_expiry_days, created_by, created_at, updated_by, updated_by_name, updated_at, row_version)
-        VALUES (p_location, p_authenticator_required, p_expiry_days, v_actor, v_now, v_actor, v_name, v_now, 1)
+          location_id, method, entra_tenant_id, authenticator_required, password_expiry_days, created_by, created_at, updated_by, updated_by_name, updated_at, row_version)
+        VALUES (p_location, p_method, p_entra_tenant, p_authenticator_required, p_expiry_days, v_actor, v_now, v_actor, v_name, v_now, 1)
         ON CONFLICT (location_id) DO NOTHING;
         IF NOT FOUND THEN
           RETURN 0;
@@ -12704,7 +12750,8 @@ BEGIN
         RETURN v_ver;
       END IF;
       UPDATE auth.location_sign_in_rule
-         SET authenticator_required = p_authenticator_required, password_expiry_days = p_expiry_days,
+         SET method = p_method, entra_tenant_id = p_entra_tenant,
+             authenticator_required = p_authenticator_required, password_expiry_days = p_expiry_days,
              updated_by = v_actor, updated_by_name = v_name, updated_at = v_now, row_version = v_ver + 1
        WHERE location_id = p_location;
       INSERT INTO auth.sign_in_rule_change (change_id, location_id, at, actor_user_id, actor_name, before, after, row_version)
@@ -12713,7 +12760,216 @@ BEGIN
     END
     $fn$;
 
-    REVOKE ALL ON FUNCTION auth.save_location_sign_in_rule(uuid, bigint, boolean, integer, text) FROM PUBLIC;
+    REVOKE ALL ON FUNCTION auth.save_location_sign_in_rule(uuid, bigint, text, uuid, boolean, integer, text) FROM PUBLIC;
+
+    -- ---------- Creating a person's sign-in ----------
+
+    -- Returns {"user_id": ..., "method": "database" | "entra"}. Who may create whom:
+    --   Partner Admin   a Super Admin.
+    --   Client Admin    a Super Admin, or the Partner Admin of the client's partner.
+    --   location user   those two, or the Client Admin of the client. One or more locations of one client.
+    -- For the database the caller passes the hash of a temporary password, which the person replaces at
+    -- the first sign-in. For Entra the caller passes the person's Microsoft account email.
+    CREATE OR REPLACE FUNCTION auth.create_user_login(
+      p_role text,
+      p_partner uuid,
+      p_client uuid,
+      p_locations uuid[],
+      p_username text,
+      p_email text,
+      p_issuer text,
+      p_salt bytea,
+      p_hash bytea,
+      p_iterations integer,
+      p_valid_hours integer
+    ) RETURNS jsonb
+      LANGUAGE plpgsql
+      SECURITY DEFINER
+      SET search_path = pg_catalog, auth
+    AS $fn$
+    DECLARE
+      v_actor uuid := auth._request_user();
+      v_name text := lower(btrim(coalesce(p_username, '')));
+      v_email text := lower(btrim(coalesce(p_email, '')));
+      v_user uuid := gen_random_uuid();
+      v_at timestamptz := clock_timestamp();
+      v_partner uuid;
+      v_method text := 'database';
+      v_tenant uuid;
+      v_locs uuid[];
+      v_n integer;
+      l uuid;
+    BEGIN
+      IF v_actor IS NULL THEN
+        RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+      END IF;
+      IF p_role = 'partner_admin' THEN
+        IF NOT auth.actor_is_global() THEN
+          RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+        END IF;
+        SELECT p.partner_id INTO v_partner FROM auth.partner p WHERE p.partner_id = p_partner AND p.status = 'active';
+        IF v_partner IS NULL THEN
+          RAISE EXCEPTION 'partner_not_available' USING ERRCODE = '22023';
+        END IF;
+      ELSIF p_role IN ('client_admin', 'supervisor') THEN
+        SELECT c.partner_id INTO v_partner
+          FROM auth.client c JOIN auth.partner p ON p.partner_id = c.partner_id
+         WHERE c.client_id = p_client AND c.status = 'active' AND p.status = 'active';
+        IF v_partner IS NULL THEN
+          -- Also the answer for a client the caller may not see.
+          RAISE EXCEPTION 'client_not_available' USING ERRCODE = '22023';
+        END IF;
+        IF NOT (auth.actor_is_global() OR auth.actor_can_partner(v_partner)
+                OR (p_role = 'supervisor' AND auth.actor_can_client(p_client))) THEN
+          RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+        END IF;
+      ELSE
+        RAISE EXCEPTION 'bad_role' USING ERRCODE = '22023';
+      END IF;
+
+      IF p_role = 'supervisor' THEN
+        SELECT coalesce(array_agg(DISTINCT x), ARRAY[]::uuid[]) INTO v_locs FROM unnest(coalesce(p_locations, ARRAY[]::uuid[])) x;
+        IF cardinality(v_locs) NOT BETWEEN 1 AND 50 THEN
+          RAISE EXCEPTION 'location_required' USING ERRCODE = '22023';
+        END IF;
+        SELECT count(*) INTO v_n FROM auth.location lo
+         WHERE lo.location_id = ANY (v_locs) AND lo.client_id = p_client AND lo.status = 'active';
+        IF v_n <> cardinality(v_locs) THEN
+          RAISE EXCEPTION 'location_not_available' USING ERRCODE = '22023';
+        END IF;
+        -- Every chosen location must sign in the same way (and, for Entra, with the same tenant).
+        SELECT count(DISTINCT (coalesce(r.method, 'database'), r.entra_tenant_id)),
+               min(coalesce(r.method, 'database')), min(r.entra_tenant_id::text)::uuid
+          INTO v_n, v_method, v_tenant
+          FROM unnest(v_locs) x LEFT JOIN auth.location_sign_in_rule r ON r.location_id = x;
+        IF v_n <> 1 THEN
+          RAISE EXCEPTION 'mixed_sign_in_methods' USING ERRCODE = '22023';
+        END IF;
+      END IF;
+
+      -- One at a time, so two requests cannot both take the same name.
+      PERFORM pg_advisory_xact_lock(hashtext('auth.create_super_admin_login'));
+      IF v_method = 'database' THEN
+        IF v_name !~ '^[a-z0-9][a-z0-9._@-]{2,63}$' THEN
+          RAISE EXCEPTION 'bad_username' USING ERRCODE = '22023';
+        END IF;
+        IF p_issuer IS NULL OR char_length(p_issuer) NOT BETWEEN 1 AND 500 OR p_salt IS NULL OR p_hash IS NULL
+           OR p_iterations IS NULL OR p_iterations < 100000 OR p_valid_hours IS NULL OR p_valid_hours NOT BETWEEN 1 AND 168 THEN
+          RAISE EXCEPTION 'bad_password_input' USING ERRCODE = '22023';
+        END IF;
+        IF EXISTS (SELECT 1 FROM auth.user_credential c WHERE c.username = v_name) THEN
+          RAISE EXCEPTION 'username_taken' USING ERRCODE = '23505';
+        END IF;
+      ELSE
+        IF v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' OR char_length(v_email) > 254 THEN
+          RAISE EXCEPTION 'bad_email' USING ERRCODE = '22023';
+        END IF;
+        IF EXISTS (SELECT 1 FROM auth.user_entra_login e WHERE e.tenant_id = v_tenant AND e.email = v_email) THEN
+          RAISE EXCEPTION 'email_taken' USING ERRCODE = '23505';
+        END IF;
+      END IF;
+
+      INSERT INTO auth.app_user (user_id, partner_id, status, locked_until)
+      VALUES (v_user, CASE WHEN p_role = 'partner_admin' THEN v_partner END, 'active', NULL);
+      IF p_role = 'partner_admin' THEN
+        INSERT INTO auth.admin_assignment (assignment_id, user_id, role_id, scope_kind, partner_id, status, version, granted_by, granted_at)
+        VALUES (gen_random_uuid(), v_user, 'partner_admin', 'partner', v_partner, 'active', 1, v_actor, v_at);
+      ELSIF p_role = 'client_admin' THEN
+        INSERT INTO auth.admin_assignment (assignment_id, user_id, role_id, scope_kind, client_id, status, version, granted_by, granted_at)
+        VALUES (gen_random_uuid(), v_user, 'client_admin', 'client', p_client, 'active', 1, v_actor, v_at);
+      ELSE
+        FOREACH l IN ARRAY v_locs LOOP
+          INSERT INTO auth.admin_assignment (assignment_id, user_id, role_id, scope_kind, location_id, status, version, granted_by, granted_at)
+          VALUES (gen_random_uuid(), v_user, 'supervisor', 'location', l, 'active', 1, v_actor, v_at);
+        END LOOP;
+      END IF;
+      IF v_method = 'database' THEN
+        INSERT INTO auth.user_issuer (user_id, issuer) VALUES (v_user, p_issuer);
+        INSERT INTO auth.user_credential (
+          user_id, username, password_salt, password_hash, password_iterations, password_set_at, must_change, temp_expires_at)
+        VALUES (v_user, v_name, p_salt, p_hash, p_iterations, v_at, true, v_at + make_interval(hours => p_valid_hours));
+      ELSE
+        INSERT INTO auth.user_entra_login (user_id, tenant_id, email, created_at) VALUES (v_user, v_tenant, v_email, v_at);
+      END IF;
+      RETURN jsonb_build_object('user_id', v_user, 'method', v_method,
+                                'username', CASE WHEN v_method = 'database' THEN v_name END,
+                                'email', CASE WHEN v_method = 'entra' THEN v_email END);
+    END
+    $fn$;
+
+    REVOKE ALL ON FUNCTION auth.create_user_login(text, uuid, uuid, uuid[], text, text, text, bytea, bytea, integer, integer) FROM PUBLIC;
+
+    -- Replaces the stage 1 function: it now also finds Partner Admins, Client Admins and location users.
+    -- admin_type is 'super' for a Super Admin and 'partner' for the others, with the partner they work
+    -- under; who the person is and what they may do still comes from their assignments. admin_type is
+    -- absent for someone with no active role, or whose locations do not use the database.
+    -- Super, Partner and Client Admins always need an authenticator and follow the admins' expiry rule.
+    -- A location user follows the strictest of their locations: an authenticator if any requires one,
+    -- and the shortest expiry.
+    CREATE OR REPLACE FUNCTION auth.login_find(p_username text) RETURNS jsonb
+      LANGUAGE sql
+      STABLE
+      SECURITY DEFINER
+      SET search_path = pg_catalog, auth
+    AS $fn$
+      WITH c AS (
+        SELECT c.*, u.status AS user_status, u.locked_until AS user_locked
+          FROM auth.user_credential c
+          JOIN auth.app_user u ON u.user_id = c.user_id
+         WHERE c.username = lower(btrim(p_username))),
+      a AS (
+        SELECT a.role_id, a.scope_kind, a.partner_id, a.client_id, a.location_id
+          FROM auth.admin_assignment a
+          JOIN c ON c.user_id = a.user_id
+         WHERE a.status = 'active' AND a.revoked_at IS NULL),
+      loc AS (
+        SELECT l.partner_id, coalesce(r.method, 'database') AS method,
+               coalesce(r.authenticator_required, true) AS required, r.password_expiry_days AS days
+          FROM a
+          JOIN auth.location l ON l.location_id = a.location_id AND l.status = 'active'
+          LEFT JOIN auth.location_sign_in_rule r ON r.location_id = l.location_id
+         WHERE a.scope_kind = 'location'),
+      kind AS (
+        SELECT CASE
+          WHEN EXISTS (SELECT 1 FROM a WHERE a.role_id = 'super_admin' AND a.scope_kind = 'global') THEN 'super'
+          WHEN EXISTS (SELECT 1 FROM a WHERE a.role_id = 'partner_admin' AND a.scope_kind = 'partner') THEN 'partner_admin'
+          WHEN EXISTS (SELECT 1 FROM a WHERE a.role_id = 'client_admin' AND a.scope_kind = 'client') THEN 'client_admin'
+          WHEN EXISTS (SELECT 1 FROM loc) THEN 'location'
+        END AS k),
+      pol AS (
+        SELECT kind.k,
+          CASE kind.k
+            WHEN 'partner_admin' THEN (SELECT a.partner_id FROM a WHERE a.role_id = 'partner_admin' AND a.scope_kind = 'partner' ORDER BY a.partner_id LIMIT 1)
+            WHEN 'client_admin' THEN (SELECT cl.partner_id FROM a JOIN auth.client cl ON cl.client_id = a.client_id
+                                       WHERE a.role_id = 'client_admin' AND a.scope_kind = 'client' ORDER BY cl.partner_id LIMIT 1)
+            WHEN 'location' THEN (SELECT loc.partner_id FROM loc ORDER BY loc.partner_id LIMIT 1)
+          END AS partner_id,
+          CASE WHEN kind.k = 'location' THEN coalesce((SELECT bool_or(loc.required) FROM loc), true) ELSE true END AS required,
+          CASE WHEN kind.k = 'location' THEN (SELECT min(loc.days) FROM loc)
+               ELSE (SELECT s.admin_password_expiry_days FROM auth.login_setting s) END AS days,
+          (kind.k = 'location' AND EXISTS (SELECT 1 FROM loc WHERE loc.method <> 'database')) AS other_method
+          FROM kind)
+      SELECT jsonb_build_object(
+        'user_id', c.user_id,
+        'username', c.username,
+        'active', (c.user_status = 'active' AND (c.user_locked IS NULL OR c.user_locked <= now())),
+        'locked', (c.locked_until IS NOT NULL AND c.locked_until > now()),
+        'salt', encode(c.password_salt, 'hex'),
+        'hash', encode(c.password_hash, 'hex'),
+        'iterations', c.password_iterations,
+        'must_change', c.must_change,
+        'temp_expired', (c.must_change AND c.temp_expires_at IS NOT NULL AND c.temp_expires_at <= now()),
+        'password_expired', (NOT c.must_change AND pol.days IS NOT NULL
+                             AND c.password_set_at + make_interval(days => pol.days) <= now()),
+        'totp_secret', CASE WHEN c.totp_secret IS NULL THEN NULL ELSE encode(c.totp_secret, 'hex') END,
+        'authenticator_required', pol.required,
+        'admin_type', CASE WHEN pol.k = 'super' THEN 'super'
+                           WHEN pol.k IS NOT NULL AND NOT pol.other_method AND pol.partner_id IS NOT NULL THEN 'partner' END,
+        'partner_id', CASE WHEN pol.k <> 'super' THEN pol.partner_id END)
+        FROM c CROSS JOIN pol
+    $fn$;
+
+    REVOKE ALL ON FUNCTION auth.login_find(text) FROM PUBLIC;
 
     -- Change history, newest first. p_location NULL lists the changes to the admins' rule (Super Admin only).
     CREATE OR REPLACE FUNCTION auth.list_sign_in_rule_changes(p_location uuid)
@@ -12743,17 +12999,18 @@ BEGIN
     REVOKE ALL ON FUNCTION auth.list_sign_in_rule_changes(uuid) FROM PUBLIC;
 
     -- Ownership moves to <db>_auth_definer in db/kit/definer-owner.sql, with the table access the
-    -- functions need. The API role may only run the five functions.
+    -- functions need. The API role may only run the six functions; it never runs auth.login_find.
     DO $gr$
     DECLARE
       a text := current_database() || '_admin_api';
     BEGIN
       IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = a) THEN
-        EXECUTE format('REVOKE ALL ON TABLE auth.location_sign_in_rule, auth.sign_in_rule_change, auth.login_setting FROM %I', a);
+        EXECUTE format('REVOKE ALL ON TABLE auth.location_sign_in_rule, auth.sign_in_rule_change, auth.login_setting, auth.user_entra_login FROM %I', a);
         EXECUTE format(
           'GRANT EXECUTE ON FUNCTION auth.get_admin_sign_in_rule(), auth.save_admin_sign_in_rule(bigint, integer, text), '
-          || 'auth.get_location_sign_in_rule(uuid), auth.save_location_sign_in_rule(uuid, bigint, boolean, integer, text), '
-          || 'auth.list_sign_in_rule_changes(uuid) TO %I', a);
+          || 'auth.get_location_sign_in_rule(uuid), auth.save_location_sign_in_rule(uuid, bigint, text, uuid, boolean, integer, text), '
+          || 'auth.list_sign_in_rule_changes(uuid), '
+          || 'auth.create_user_login(text, uuid, uuid, uuid[], text, text, text, bytea, bytea, integer, integer) TO %I', a);
       END IF;
     END
     $gr$;
@@ -12766,6 +13023,715 @@ BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261207120000_SignInRules') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
     VALUES ('20261207120000_SignInRules', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208120000_EntraSignIn') THEN
+    -- Database sign-in, stage 3: signing in with Microsoft Entra, and who each created user is.
+    --
+    -- 1. auth.user_profile: first name, last name and email of a user made on the Create user page.
+    -- 2. auth.user_entra_login gains object_id: the Microsoft account's id inside its tenant, recorded
+    --    at the person's first sign-in. From then on the id decides, not the email.
+    -- 3. auth.create_user_login takes the names, and an email for every user. For the database the
+    --    email is where the person can be reached; for Entra it is also the Microsoft account.
+    --    An Entra user is now bound to the login service too, which issues their token.
+    -- 4. auth.login_entra: the login service's lookup after Microsoft has signed the person in.
+    --
+    -- Ownership moves to the definer role in db/kit/definer-owner.sql, as for the earlier stages.
+
+    CREATE TABLE IF NOT EXISTS auth.user_profile (
+      user_id    uuid        NOT NULL,
+      first_name text        NOT NULL,
+      last_name  text        NOT NULL,
+      email      text        NOT NULL,
+      created_at timestamptz NOT NULL,
+      CONSTRAINT user_profile_pkey PRIMARY KEY (user_id),
+      CONSTRAINT user_profile_user_fk FOREIGN KEY (user_id) REFERENCES auth.app_user (user_id) ON DELETE RESTRICT,
+      CONSTRAINT user_profile_first_name CHECK (char_length(first_name) BETWEEN 1 AND 50 AND first_name = btrim(first_name)),
+      CONSTRAINT user_profile_last_name CHECK (char_length(last_name) BETWEEN 1 AND 50 AND last_name = btrim(last_name)),
+      CONSTRAINT user_profile_email CHECK (email = lower(email) AND char_length(email) BETWEEN 3 AND 254)
+    );
+    ALTER TABLE auth.user_profile ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE auth.user_profile FORCE ROW LEVEL SECURITY;
+    REVOKE ALL ON TABLE auth.user_profile FROM PUBLIC;
+    DROP POLICY IF EXISTS user_profile_owner ON auth.user_profile;
+    CREATE POLICY user_profile_owner ON auth.user_profile FOR ALL TO CURRENT_USER USING (true) WITH CHECK (true);
+
+    ALTER TABLE auth.user_entra_login ADD COLUMN IF NOT EXISTS object_id uuid NULL;
+    ALTER TABLE auth.user_entra_login ADD COLUMN IF NOT EXISTS linked_at timestamptz NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS user_entra_login_object_ux
+      ON auth.user_entra_login (tenant_id, object_id) WHERE object_id IS NOT NULL;
+
+    -- Entra users made before this stage were not bound to the login service. They share its issuer
+    -- with every database user, so take it from one of those.
+    INSERT INTO auth.user_issuer (user_id, issuer)
+    SELECT e.user_id, i.issuer
+      FROM auth.user_entra_login e
+      CROSS JOIN LATERAL (
+        SELECT ui.issuer FROM auth.user_issuer ui JOIN auth.user_credential c ON c.user_id = ui.user_id
+         ORDER BY c.created_at LIMIT 1) i
+     WHERE NOT EXISTS (SELECT 1 FROM auth.user_issuer x WHERE x.user_id = e.user_id);
+
+    DROP FUNCTION IF EXISTS auth.create_user_login(text, uuid, uuid, uuid[], text, text, text, bytea, bytea, integer, integer);
+
+    -- Returns {"user_id", "method": "database" | "entra", "username", "email", "first_name", "last_name"}.
+    -- Who may create whom:
+    --   Partner Admin   a Super Admin.
+    --   Client Admin    a Super Admin, or the Partner Admin of the client's partner.
+    --   location user   those two, or the Client Admin of the client. One or more locations of one client.
+    -- For the database the caller passes a user name and the hash of a temporary password, which the
+    -- person replaces at the first sign-in. For Entra the email is the person's Microsoft account.
+    CREATE OR REPLACE FUNCTION auth.create_user_login(
+      p_role text,
+      p_partner uuid,
+      p_client uuid,
+      p_locations uuid[],
+      p_username text,
+      p_email text,
+      p_issuer text,
+      p_salt bytea,
+      p_hash bytea,
+      p_iterations integer,
+      p_valid_hours integer,
+      p_first_name text,
+      p_last_name text
+    ) RETURNS jsonb
+      LANGUAGE plpgsql
+      SECURITY DEFINER
+      SET search_path = pg_catalog, auth
+    AS $fn$
+    DECLARE
+      v_actor uuid := auth._request_user();
+      v_name text := lower(btrim(coalesce(p_username, '')));
+      v_email text := lower(btrim(coalesce(p_email, '')));
+      v_first text := btrim(regexp_replace(coalesce(p_first_name, ''), '\s+', ' ', 'g'));
+      v_last text := btrim(regexp_replace(coalesce(p_last_name, ''), '\s+', ' ', 'g'));
+      v_user uuid := gen_random_uuid();
+      v_at timestamptz := clock_timestamp();
+      v_partner uuid;
+      v_method text := 'database';
+      v_tenant uuid;
+      v_locs uuid[];
+      v_n integer;
+      l uuid;
+    BEGIN
+      IF v_actor IS NULL THEN
+        RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+      END IF;
+      IF p_role = 'partner_admin' THEN
+        IF NOT auth.actor_is_global() THEN
+          RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+        END IF;
+        SELECT p.partner_id INTO v_partner FROM auth.partner p WHERE p.partner_id = p_partner AND p.status = 'active';
+        IF v_partner IS NULL THEN
+          RAISE EXCEPTION 'partner_not_available' USING ERRCODE = '22023';
+        END IF;
+      ELSIF p_role IN ('client_admin', 'supervisor') THEN
+        SELECT c.partner_id INTO v_partner
+          FROM auth.client c JOIN auth.partner p ON p.partner_id = c.partner_id
+         WHERE c.client_id = p_client AND c.status = 'active' AND p.status = 'active';
+        IF v_partner IS NULL THEN
+          -- Also the answer for a client the caller may not see.
+          RAISE EXCEPTION 'client_not_available' USING ERRCODE = '22023';
+        END IF;
+        IF NOT (auth.actor_is_global() OR auth.actor_can_partner(v_partner)
+                OR (p_role = 'supervisor' AND auth.actor_can_client(p_client))) THEN
+          RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+        END IF;
+      ELSE
+        RAISE EXCEPTION 'bad_role' USING ERRCODE = '22023';
+      END IF;
+
+      IF p_role = 'supervisor' THEN
+        SELECT coalesce(array_agg(DISTINCT x), ARRAY[]::uuid[]) INTO v_locs FROM unnest(coalesce(p_locations, ARRAY[]::uuid[])) x;
+        IF cardinality(v_locs) NOT BETWEEN 1 AND 50 THEN
+          RAISE EXCEPTION 'location_required' USING ERRCODE = '22023';
+        END IF;
+        SELECT count(*) INTO v_n FROM auth.location lo
+         WHERE lo.location_id = ANY (v_locs) AND lo.client_id = p_client AND lo.status = 'active';
+        IF v_n <> cardinality(v_locs) THEN
+          RAISE EXCEPTION 'location_not_available' USING ERRCODE = '22023';
+        END IF;
+        -- Every chosen location must sign in the same way (and, for Entra, with the same tenant).
+        SELECT count(DISTINCT (coalesce(r.method, 'database'), r.entra_tenant_id)),
+               min(coalesce(r.method, 'database')), min(r.entra_tenant_id::text)::uuid
+          INTO v_n, v_method, v_tenant
+          FROM unnest(v_locs) x LEFT JOIN auth.location_sign_in_rule r ON r.location_id = x;
+        IF v_n <> 1 THEN
+          RAISE EXCEPTION 'mixed_sign_in_methods' USING ERRCODE = '22023';
+        END IF;
+      END IF;
+
+      IF char_length(v_first) NOT BETWEEN 1 AND 50 OR v_first ~ '[[:cntrl:]]' THEN
+        RAISE EXCEPTION 'bad_first_name' USING ERRCODE = '22023';
+      END IF;
+      IF char_length(v_last) NOT BETWEEN 1 AND 50 OR v_last ~ '[[:cntrl:]]' THEN
+        RAISE EXCEPTION 'bad_last_name' USING ERRCODE = '22023';
+      END IF;
+      IF v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' OR char_length(v_email) > 254 THEN
+        RAISE EXCEPTION 'bad_email' USING ERRCODE = '22023';
+      END IF;
+      IF p_issuer IS NULL OR char_length(p_issuer) NOT BETWEEN 1 AND 500 THEN
+        RAISE EXCEPTION 'bad_password_input' USING ERRCODE = '22023';
+      END IF;
+
+      -- One at a time, so two requests cannot both take the same name.
+      PERFORM pg_advisory_xact_lock(hashtext('auth.create_super_admin_login'));
+      IF v_method = 'database' THEN
+        IF v_name !~ '^[a-z0-9][a-z0-9._@-]{2,63}$' THEN
+          RAISE EXCEPTION 'bad_username' USING ERRCODE = '22023';
+        END IF;
+        IF p_salt IS NULL OR p_hash IS NULL
+           OR p_iterations IS NULL OR p_iterations < 100000 OR p_valid_hours IS NULL OR p_valid_hours NOT BETWEEN 1 AND 168 THEN
+          RAISE EXCEPTION 'bad_password_input' USING ERRCODE = '22023';
+        END IF;
+        IF EXISTS (SELECT 1 FROM auth.user_credential c WHERE c.username = v_name) THEN
+          RAISE EXCEPTION 'username_taken' USING ERRCODE = '23505';
+        END IF;
+      ELSIF EXISTS (SELECT 1 FROM auth.user_entra_login e WHERE e.tenant_id = v_tenant AND e.email = v_email) THEN
+        RAISE EXCEPTION 'email_taken' USING ERRCODE = '23505';
+      END IF;
+
+      INSERT INTO auth.app_user (user_id, partner_id, status, locked_until)
+      VALUES (v_user, CASE WHEN p_role = 'partner_admin' THEN v_partner END, 'active', NULL);
+      IF p_role = 'partner_admin' THEN
+        INSERT INTO auth.admin_assignment (assignment_id, user_id, role_id, scope_kind, partner_id, status, version, granted_by, granted_at)
+        VALUES (gen_random_uuid(), v_user, 'partner_admin', 'partner', v_partner, 'active', 1, v_actor, v_at);
+      ELSIF p_role = 'client_admin' THEN
+        INSERT INTO auth.admin_assignment (assignment_id, user_id, role_id, scope_kind, client_id, status, version, granted_by, granted_at)
+        VALUES (gen_random_uuid(), v_user, 'client_admin', 'client', p_client, 'active', 1, v_actor, v_at);
+      ELSE
+        FOREACH l IN ARRAY v_locs LOOP
+          INSERT INTO auth.admin_assignment (assignment_id, user_id, role_id, scope_kind, location_id, status, version, granted_by, granted_at)
+          VALUES (gen_random_uuid(), v_user, 'supervisor', 'location', l, 'active', 1, v_actor, v_at);
+        END LOOP;
+      END IF;
+      -- Either way the login service issues this person's token.
+      INSERT INTO auth.user_issuer (user_id, issuer) VALUES (v_user, p_issuer);
+      INSERT INTO auth.user_profile (user_id, first_name, last_name, email, created_at) VALUES (v_user, v_first, v_last, v_email, v_at);
+      IF v_method = 'database' THEN
+        INSERT INTO auth.user_credential (
+          user_id, username, password_salt, password_hash, password_iterations, password_set_at, must_change, temp_expires_at)
+        VALUES (v_user, v_name, p_salt, p_hash, p_iterations, v_at, true, v_at + make_interval(hours => p_valid_hours));
+      ELSE
+        INSERT INTO auth.user_entra_login (user_id, tenant_id, email, created_at) VALUES (v_user, v_tenant, v_email, v_at);
+      END IF;
+      RETURN jsonb_build_object('user_id', v_user, 'method', v_method,
+                                'username', CASE WHEN v_method = 'database' THEN v_name END,
+                                'email', v_email, 'first_name', v_first, 'last_name', v_last);
+    END
+    $fn$;
+
+    REVOKE ALL ON FUNCTION auth.create_user_login(text, uuid, uuid, uuid[], text, text, text, bytea, bytea, integer, integer, text, text) FROM PUBLIC;
+
+    -- After Microsoft has signed someone in, the login service asks who that is here. p_tenant and
+    -- p_object are the tenant and the account's id from Microsoft's token, p_account its sign-in name.
+    -- The first sign-in matches the email the admin entered and records the account's id; later
+    -- sign-ins match the id, so a renamed or reassigned address cannot take over the user.
+    -- Returns NULL when nobody matches. admin_type is 'partner' with the partner the person works
+    -- under, and absent when the person has no active location that signs in with this tenant, or has
+    -- one that signs in another way.
+    CREATE OR REPLACE FUNCTION auth.login_entra(p_tenant uuid, p_account text, p_object uuid) RETURNS jsonb
+      LANGUAGE plpgsql
+      SECURITY DEFINER
+      SET search_path = pg_catalog, auth
+    AS $fn$
+    DECLARE
+      v_account text := lower(btrim(coalesce(p_account, '')));
+      e auth.user_entra_login%ROWTYPE;
+      v_status text;
+      v_locked timestamptz;
+      v_partner uuid;
+      v_ok boolean;
+    BEGIN
+      IF p_tenant IS NULL OR p_object IS NULL THEN
+        RETURN NULL;
+      END IF;
+      SELECT * INTO e FROM auth.user_entra_login x WHERE x.tenant_id = p_tenant AND x.object_id = p_object;
+      IF NOT FOUND THEN
+        SELECT * INTO e FROM auth.user_entra_login x
+         WHERE x.tenant_id = p_tenant AND x.email = v_account AND x.object_id IS NULL
+           FOR UPDATE;
+        IF NOT FOUND THEN
+          RETURN NULL;
+        END IF;
+        UPDATE auth.user_entra_login SET object_id = p_object, linked_at = clock_timestamp() WHERE user_id = e.user_id;
+      END IF;
+
+      SELECT u.status, u.locked_until INTO v_status, v_locked FROM auth.app_user u WHERE u.user_id = e.user_id;
+      SELECT min(l.partner_id::text)::uuid,
+             count(*) > 0 AND bool_and(coalesce(r.method, 'database') = 'entra' AND r.entra_tenant_id = p_tenant)
+        INTO v_partner, v_ok
+        FROM auth.admin_assignment a
+        JOIN auth.location l ON l.location_id = a.location_id AND l.status = 'active'
+        LEFT JOIN auth.location_sign_in_rule r ON r.location_id = l.location_id
+       WHERE a.user_id = e.user_id AND a.status = 'active' AND a.revoked_at IS NULL AND a.scope_kind = 'location';
+
+      RETURN jsonb_build_object(
+        'user_id', e.user_id,
+        'email', e.email,
+        'active', (v_status = 'active' AND (v_locked IS NULL OR v_locked <= now())),
+        'admin_type', CASE WHEN coalesce(v_ok, false) AND v_partner IS NOT NULL THEN 'partner' END,
+        'partner_id', v_partner);
+    END
+    $fn$;
+
+    REVOKE ALL ON FUNCTION auth.login_entra(uuid, text, uuid) FROM PUBLIC;
+
+    DO $entra_sign_in_grants$
+    DECLARE
+      l text := current_database() || '_login';
+      api text := current_database() || '_admin_api';
+    BEGIN
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = l) THEN
+        EXECUTE format('GRANT EXECUTE ON FUNCTION auth.login_entra(uuid, text, uuid) TO %I', l);
+      END IF;
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
+        EXECUTE format('REVOKE ALL ON TABLE auth.user_profile FROM %I', api);
+        EXECUTE format(
+          'GRANT EXECUTE ON FUNCTION auth.create_user_login(text, uuid, uuid, uuid[], text, text, text, bytea, bytea, integer, integer, text, text) TO %I', api);
+      END IF;
+    END
+    $entra_sign_in_grants$;
+
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261208120000_EntraSignIn') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261208120000_EntraSignIn', '10.0.14');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209120000_UserAdmin') THEN
+    -- Database sign-in, stage 4: the Users screen. Listing the users an admin looks after, changing a
+    -- user's name, email and locations, deactivating, activating and deleting them, and giving a
+    -- database user a new temporary password.
+    --
+    -- Who looks after whom (the same lines as creating users):
+    --   a Super Admin     every Partner Admin, Client Admin and location user. Super Admins are listed
+    --                     for a Super Admin but are changed only by the server commands.
+    --   a Partner Admin   the Client Admins and location users under their partner.
+    --   a Client Admin    the location users under their client.
+    -- Nobody changes themself here.
+    --
+    -- Nothing is hard-deleted. Deleting a user disables the account and records the removal in
+    -- auth.user_removal; the user then never shows on the screen again and cannot sign in.
+    --
+    -- Access: screen key users in Roles & permissions, for the Partner Admin and Client Admin roles.
+    --   View    see the list and open a user.
+    --   Edit    create a user, change one, reset a password.
+    --   Delete  deactivate, activate and delete.
+    -- Both roles start with all three, which is what they could do before this screen had a row. A
+    -- Super Admin is not held to levels. The lines above still apply on top of the levels.
+    --
+    -- Ownership moves to the definer role in db/kit/definer-owner.sql, as for the earlier stages.
+
+    INSERT INTO auth.screen (screen_key, max_level, self_view, sort) VALUES
+      ('users', 3, false, 67)
+    ON CONFLICT (screen_key) DO NOTHING;
+
+    INSERT INTO auth.role_permission (role_id, screen_key, level) VALUES
+      ('partner_admin', 'users', 3),
+      ('client_admin',  'users', 3)
+    ON CONFLICT (role_id, screen_key) DO NOTHING;
+
+    -- Only the two admin roles look after users, so no other role may hold a level on this screen.
+    ALTER TABLE auth.role_permission DROP CONSTRAINT IF EXISTS role_permission_users_admin_roles;
+    ALTER TABLE auth.role_permission
+      ADD CONSTRAINT role_permission_users_admin_roles CHECK (
+        screen_key <> 'users' OR role_id IN ('partner_admin', 'client_admin'));
+
+    CREATE TABLE IF NOT EXISTS auth.user_removal (
+      user_id    uuid        NOT NULL,
+      removed_at timestamptz NOT NULL,
+      removed_by uuid        NOT NULL,
+      CONSTRAINT user_removal_pkey PRIMARY KEY (user_id),
+      CONSTRAINT user_removal_user_fk FOREIGN KEY (user_id) REFERENCES auth.app_user (user_id) ON DELETE RESTRICT,
+      CONSTRAINT user_removal_by_fk FOREIGN KEY (removed_by) REFERENCES auth.app_user (user_id) ON DELETE RESTRICT
+    );
+    ALTER TABLE auth.user_removal ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE auth.user_removal FORCE ROW LEVEL SECURITY;
+    REVOKE ALL ON TABLE auth.user_removal FROM PUBLIC;
+    DROP POLICY IF EXISTS user_removal_owner ON auth.user_removal;
+    CREATE POLICY user_removal_owner ON auth.user_removal FOR ALL TO CURRENT_USER USING (true) WITH CHECK (true);
+
+    -- Each user with an active role: the kind of user they are and where they sit. Someone with more
+    -- than one role is the highest of them. kind is the role id: super_admin, partner_admin,
+    -- client_admin, or supervisor for anyone whose role is at a location.
+    -- Only people who can sign in are users here: those with a user name and password, or a Microsoft
+    -- account. A role held by an account with neither is not listed.
+    CREATE OR REPLACE FUNCTION auth._user_scopes()
+      RETURNS TABLE (user_id uuid, kind text, partner_id uuid, client_id uuid)
+      LANGUAGE sql
+      STABLE
+      SECURITY DEFINER
+      SET search_path = pg_catalog, auth
+    AS $fn$
+      WITH a AS (
+        SELECT * FROM auth.admin_assignment x WHERE x.status = 'active' AND x.revoked_at IS NULL)
+      SELECT DISTINCT ON (q.user_id) q.user_id, q.kind, q.partner_id, q.client_id
+        FROM (
+          SELECT a.user_id, 'super_admin'::text AS kind, 1 AS rank, NULL::uuid AS partner_id, NULL::uuid AS client_id
+            FROM a WHERE a.role_id = 'super_admin' AND a.scope_kind = 'global'
+          UNION ALL
+          SELECT a.user_id, 'partner_admin', 2, a.partner_id, NULL::uuid
+            FROM a WHERE a.role_id = 'partner_admin' AND a.scope_kind = 'partner'
+          UNION ALL
+          SELECT a.user_id, 'client_admin', 3, c.partner_id, c.client_id
+            FROM a JOIN auth.client c ON c.client_id = a.client_id
+           WHERE a.role_id = 'client_admin' AND a.scope_kind = 'client'
+          UNION ALL
+          SELECT a.user_id, 'supervisor', 4, l.partner_id, l.client_id
+            FROM a JOIN auth.location l ON l.location_id = a.location_id
+           WHERE a.scope_kind = 'location') q
+       WHERE EXISTS (SELECT 1 FROM auth.user_credential c WHERE c.user_id = q.user_id)
+          OR EXISTS (SELECT 1 FROM auth.user_entra_login e WHERE e.user_id = q.user_id)
+       ORDER BY q.user_id, q.rank, q.client_id
+    $fn$;
+
+    REVOKE ALL ON FUNCTION auth._user_scopes() FROM PUBLIC;
+
+    -- True when the caller looks after a user of this kind in this place. Never for the caller themself.
+    CREATE OR REPLACE FUNCTION auth._actor_manages_user(p_user uuid, p_kind text, p_partner uuid, p_client uuid) RETURNS boolean
+      LANGUAGE sql
+      STABLE
+      SECURITY DEFINER
+      SET search_path = pg_catalog, auth
+    AS $fn$
+      SELECT auth._request_user() IS NOT NULL AND p_user IS DISTINCT FROM auth._request_user() AND CASE p_kind
+        WHEN 'partner_admin' THEN auth.actor_is_global()
+        WHEN 'client_admin' THEN auth.actor_can_partner(p_partner)
+        WHEN 'supervisor' THEN auth.actor_can_partner(p_partner) OR auth.actor_can_client(p_client)
+        ELSE false END
+    $fn$;
+
+    REVOKE ALL ON FUNCTION auth._actor_manages_user(uuid, text, uuid, uuid) FROM PUBLIC;
+
+    -- One user as the Users screen shows them, or NULL when p_user has no active role or was removed.
+    -- No permission check: the callers below decide who may see it.
+    CREATE OR REPLACE FUNCTION auth._user_view(p_user uuid) RETURNS jsonb
+      LANGUAGE sql
+      STABLE
+      SECURITY DEFINER
+      SET search_path = pg_catalog, auth
+    AS $fn$
+      SELECT jsonb_build_object(
+        'user_id', s.user_id,
+        'username', coalesce(c.username, e.email),
+        'first_name', p.first_name,
+        'last_name', p.last_name,
+        'email', coalesce(p.email, e.email),
+        'role', s.kind,
+        'method', CASE WHEN c.user_id IS NOT NULL THEN 'database' WHEN e.user_id IS NOT NULL THEN 'entra' END,
+        -- The Microsoft account has signed in at least once, so its id is recorded.
+        'microsoft_linked', (e.object_id IS NOT NULL),
+        'status', CASE WHEN u.status = 'active' THEN 'active' ELSE 'inactive' END,
+        'partner_id', s.partner_id,
+        'partner_name', pa.name,
+        'client_id', s.client_id,
+        'client_name', cl.name,
+        'locations', CASE WHEN s.kind = 'supervisor' THEN coalesce((
+            SELECT jsonb_agg(jsonb_build_object('location_id', l.location_id, 'name', l.name) ORDER BY lower(l.name))
+              FROM auth.admin_assignment a JOIN auth.location l ON l.location_id = a.location_id
+             WHERE a.user_id = s.user_id AND a.scope_kind = 'location' AND a.status = 'active' AND a.revoked_at IS NULL), '[]'::jsonb)
+          ELSE '[]'::jsonb END,
+        'can_manage', auth._actor_manages_user(s.user_id, s.kind, s.partner_id, s.client_id))
+        FROM auth._user_scopes() s
+        JOIN auth.app_user u ON u.user_id = s.user_id
+        LEFT JOIN auth.user_credential c ON c.user_id = s.user_id
+        LEFT JOIN auth.user_entra_login e ON e.user_id = s.user_id
+        LEFT JOIN auth.user_profile p ON p.user_id = s.user_id
+        LEFT JOIN auth.partner pa ON pa.partner_id = s.partner_id
+        LEFT JOIN auth.client cl ON cl.client_id = s.client_id
+       WHERE s.user_id = p_user
+         AND NOT EXISTS (SELECT 1 FROM auth.user_removal r WHERE r.user_id = s.user_id)
+    $fn$;
+
+    REVOKE ALL ON FUNCTION auth._user_view(uuid) FROM PUBLIC;
+
+    -- The users the caller looks after, by user name. Each filter is optional: a client, a location,
+    -- a kind of user (the role id), and 'active' or 'inactive'. At most 500 are returned.
+    CREATE OR REPLACE FUNCTION auth.list_users(p_client uuid, p_location uuid, p_role text, p_status text) RETURNS jsonb
+      LANGUAGE plpgsql
+      STABLE
+      SECURITY DEFINER
+      SET search_path = pg_catalog, auth
+    AS $fn$
+    DECLARE
+      v_actor uuid := auth._request_user();
+      v_global boolean := auth.actor_is_global();
+      v_out jsonb;
+    BEGIN
+      IF v_actor IS NULL OR NOT (v_global OR EXISTS (
+           SELECT 1 FROM auth.admin_assignment a
+            WHERE a.user_id = v_actor AND a.role_id IN ('partner_admin', 'client_admin')
+              AND a.status = 'active' AND a.revoked_at IS NULL)) THEN
+        RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+      END IF;
+      SELECT coalesce(jsonb_agg(q.v ORDER BY q.sort, q.user_id), '[]'::jsonb) INTO v_out
+        FROM (
+          SELECT auth._user_view(s.user_id) AS v, s.user_id,
+                 lower(coalesce(c.username, e.email, '')) AS sort
+            FROM auth._user_scopes() s
+            JOIN auth.app_user u ON u.user_id = s.user_id
+            LEFT JOIN auth.user_credential c ON c.user_id = s.user_id
+            LEFT JOIN auth.user_entra_login e ON e.user_id = s.user_id
+           WHERE NOT EXISTS (SELECT 1 FROM auth.user_removal r WHERE r.user_id = s.user_id)
+             AND (v_global OR auth._actor_manages_user(s.user_id, s.kind, s.partner_id, s.client_id))
+             AND (p_role IS NULL OR s.kind = p_role)
+             AND (p_client IS NULL OR s.client_id = p_client)
+             AND (p_location IS NULL OR EXISTS (
+                   SELECT 1 FROM auth.admin_assignment a
+                    WHERE a.user_id = s.user_id AND a.scope_kind = 'location' AND a.location_id = p_location
+                      AND a.status = 'active' AND a.revoked_at IS NULL))
+             AND (p_status IS NULL OR (u.status = 'active') = (p_status = 'active'))
+           ORDER BY sort, s.user_id
+           LIMIT 500) q
+       WHERE q.v IS NOT NULL;
+      RETURN v_out;
+    END
+    $fn$;
+
+    REVOKE ALL ON FUNCTION auth.list_users(uuid, uuid, text, text) FROM PUBLIC;
+
+    -- One user, for the Edit user page. NULL when there is no such user; forbidden when the caller
+    -- does not look after them (a Super Admin may read any).
+    CREATE OR REPLACE FUNCTION auth.get_user(p_user uuid) RETURNS jsonb
+      LANGUAGE plpgsql
+      STABLE
+      SECURITY DEFINER
+      SET search_path = pg_catalog, auth
+    AS $fn$
+    DECLARE
+      v jsonb := auth._user_view(p_user);
+    BEGIN
+      IF auth._request_user() IS NULL THEN
+        RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+      END IF;
+      IF v IS NULL THEN
+        RETURN NULL;
+      END IF;
+      IF NOT (auth.actor_is_global() OR (v ->> 'can_manage')::boolean) THEN
+        RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+      END IF;
+      RETURN v;
+    END
+    $fn$;
+
+    REVOKE ALL ON FUNCTION auth.get_user(uuid) FROM PUBLIC;
+
+    -- Changes a user's first name, last name and email, and for a location user the locations they
+    -- work at (p_locations NULL leaves them as they are). The locations stay within the user's client
+    -- and must sign in the way the user does. Returns the user as auth.get_user does.
+    -- For a Microsoft user who has not signed in yet, the email is also the account they will sign in
+    -- with, so it changes too; once they have signed in, the account is fixed and only the contact
+    -- email changes.
+    CREATE OR REPLACE FUNCTION auth.update_user(p_user uuid, p_first_name text, p_last_name text, p_email text, p_locations uuid[]) RETURNS jsonb
+      LANGUAGE plpgsql
+      SECURITY DEFINER
+      SET search_path = pg_catalog, auth
+    AS $fn$
+    DECLARE
+      v_actor uuid := auth._request_user();
+      v_first text := btrim(regexp_replace(coalesce(p_first_name, ''), '\s+', ' ', 'g'));
+      v_last text := btrim(regexp_replace(coalesce(p_last_name, ''), '\s+', ' ', 'g'));
+      v_email text := lower(btrim(coalesce(p_email, '')));
+      v_at timestamptz := clock_timestamp();
+      s record;
+      e auth.user_entra_login%ROWTYPE;
+      v_is_entra boolean;
+      v_locs uuid[];
+      v_n integer;
+      v_method text;
+      v_tenant uuid;
+      l uuid;
+    BEGIN
+      SELECT * INTO s FROM auth._user_scopes() x WHERE x.user_id = p_user;
+      IF NOT FOUND OR EXISTS (SELECT 1 FROM auth.user_removal r WHERE r.user_id = p_user) THEN
+        RAISE EXCEPTION 'user_not_found' USING ERRCODE = '22023';
+      END IF;
+      IF NOT auth._actor_manages_user(p_user, s.kind, s.partner_id, s.client_id) THEN
+        RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+      END IF;
+      IF char_length(v_first) NOT BETWEEN 1 AND 50 OR v_first ~ '[[:cntrl:]]' THEN
+        RAISE EXCEPTION 'bad_first_name' USING ERRCODE = '22023';
+      END IF;
+      IF char_length(v_last) NOT BETWEEN 1 AND 50 OR v_last ~ '[[:cntrl:]]' THEN
+        RAISE EXCEPTION 'bad_last_name' USING ERRCODE = '22023';
+      END IF;
+      IF v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' OR char_length(v_email) > 254 THEN
+        RAISE EXCEPTION 'bad_email' USING ERRCODE = '22023';
+      END IF;
+
+      SELECT * INTO e FROM auth.user_entra_login x WHERE x.user_id = p_user FOR UPDATE;
+      v_is_entra := FOUND;
+      IF v_is_entra AND e.object_id IS NULL AND e.email <> v_email THEN
+        IF EXISTS (SELECT 1 FROM auth.user_entra_login x WHERE x.tenant_id = e.tenant_id AND x.email = v_email AND x.user_id <> p_user) THEN
+          RAISE EXCEPTION 'email_taken' USING ERRCODE = '23505';
+        END IF;
+        UPDATE auth.user_entra_login SET email = v_email WHERE user_id = p_user;
+      END IF;
+
+      IF s.kind = 'supervisor' AND p_locations IS NOT NULL THEN
+        SELECT coalesce(array_agg(DISTINCT x), ARRAY[]::uuid[]) INTO v_locs FROM unnest(p_locations) x;
+        IF cardinality(v_locs) NOT BETWEEN 1 AND 50 THEN
+          RAISE EXCEPTION 'location_required' USING ERRCODE = '22023';
+        END IF;
+        -- A location the user already has may have gone inactive since; it may stay. A new one must be active.
+        SELECT count(*) INTO v_n FROM auth.location lo
+         WHERE lo.location_id = ANY (v_locs) AND lo.client_id = s.client_id
+           AND (lo.status = 'active' OR EXISTS (
+                 SELECT 1 FROM auth.admin_assignment a
+                  WHERE a.user_id = p_user AND a.scope_kind = 'location' AND a.location_id = lo.location_id
+                    AND a.status = 'active' AND a.revoked_at IS NULL));
+        IF v_n <> cardinality(v_locs) THEN
+          RAISE EXCEPTION 'location_not_available' USING ERRCODE = '22023';
+        END IF;
+        SELECT count(DISTINCT (coalesce(r.method, 'database'), r.entra_tenant_id)),
+               min(coalesce(r.method, 'database')), min(r.entra_tenant_id::text)::uuid
+          INTO v_n, v_method, v_tenant
+          FROM unnest(v_locs) x LEFT JOIN auth.location_sign_in_rule r ON r.location_id = x;
+        IF v_n <> 1 OR v_method <> (CASE WHEN v_is_entra THEN 'entra' ELSE 'database' END)
+           OR (v_is_entra AND v_tenant IS DISTINCT FROM e.tenant_id) THEN
+          RAISE EXCEPTION 'mixed_sign_in_methods' USING ERRCODE = '22023';
+        END IF;
+        UPDATE auth.admin_assignment a
+           SET status = 'revoked', revoked_at = v_at, version = a.version + 1
+         WHERE a.user_id = p_user AND a.scope_kind = 'location' AND a.status = 'active' AND a.revoked_at IS NULL
+           AND NOT (a.location_id = ANY (v_locs));
+        FOREACH l IN ARRAY v_locs LOOP
+          IF NOT EXISTS (SELECT 1 FROM auth.admin_assignment a
+                          WHERE a.user_id = p_user AND a.scope_kind = 'location' AND a.location_id = l
+                            AND a.status = 'active' AND a.revoked_at IS NULL) THEN
+            INSERT INTO auth.admin_assignment (assignment_id, user_id, role_id, scope_kind, location_id, status, version, granted_by, granted_at)
+            VALUES (gen_random_uuid(), p_user, 'supervisor', 'location', l, 'active', 1, v_actor, v_at);
+          END IF;
+        END LOOP;
+      END IF;
+
+      INSERT INTO auth.user_profile (user_id, first_name, last_name, email, created_at)
+      VALUES (p_user, v_first, v_last, v_email, v_at)
+      ON CONFLICT (user_id) DO UPDATE SET first_name = EXCLUDED.first_name, last_name = EXCLUDED.last_name, email = EXCLUDED.email;
+      RETURN auth._user_view(p_user);
+    END
+    $fn$;
+
+    REVOKE ALL ON FUNCTION auth.update_user(uuid, text, text, text, uuid[]) FROM PUBLIC;
+
+    -- p_action: 'deactivate' (cannot sign in, still listed, can be activated again), 'activate', or
+    -- 'delete' (cannot sign in and is never listed again; the rows stay). Disabling the account closes
+    -- the person's open sessions (trigger on auth.app_user). Returns the user, or NULL after a delete.
+    CREATE OR REPLACE FUNCTION auth.set_user_status(p_user uuid, p_action text) RETURNS jsonb
+      LANGUAGE plpgsql
+      SECURITY DEFINER
+      SET search_path = pg_catalog, auth
+    AS $fn$
+    DECLARE
+      v_actor uuid := auth._request_user();
+      s record;
+    BEGIN
+      IF p_action IS NULL OR p_action NOT IN ('deactivate', 'activate', 'delete') THEN
+        RAISE EXCEPTION 'bad_action' USING ERRCODE = '22023';
+      END IF;
+      SELECT * INTO s FROM auth._user_scopes() x WHERE x.user_id = p_user;
+      IF NOT FOUND OR EXISTS (SELECT 1 FROM auth.user_removal r WHERE r.user_id = p_user) THEN
+        RAISE EXCEPTION 'user_not_found' USING ERRCODE = '22023';
+      END IF;
+      IF NOT auth._actor_manages_user(p_user, s.kind, s.partner_id, s.client_id) THEN
+        RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+      END IF;
+      UPDATE auth.app_user SET status = CASE WHEN p_action = 'activate' THEN 'active' ELSE 'disabled' END
+       WHERE user_id = p_user AND status IS DISTINCT FROM CASE WHEN p_action = 'activate' THEN 'active' ELSE 'disabled' END;
+      IF p_action = 'delete' THEN
+        INSERT INTO auth.user_removal (user_id, removed_at, removed_by) VALUES (p_user, clock_timestamp(), v_actor);
+        RETURN NULL;
+      END IF;
+      RETURN auth._user_view(p_user);
+    END
+    $fn$;
+
+    REVOKE ALL ON FUNCTION auth.set_user_status(uuid, text) FROM PUBLIC;
+
+    -- A new temporary password for a user who signs in with the database: a forgotten password or a
+    -- lost phone. The authenticator is removed so the person sets one up again, the wrong-try lock is
+    -- cleared and their open sessions are closed. Returns {"username"}.
+    CREATE OR REPLACE FUNCTION auth.reset_user_password(p_user uuid, p_salt bytea, p_hash bytea, p_iterations integer, p_valid_hours integer) RETURNS jsonb
+      LANGUAGE plpgsql
+      SECURITY DEFINER
+      SET search_path = pg_catalog, auth
+    AS $fn$
+    DECLARE
+      v_actor uuid := auth._request_user();
+      v_at timestamptz := clock_timestamp();
+      v_name text;
+      s record;
+    BEGIN
+      SELECT * INTO s FROM auth._user_scopes() x WHERE x.user_id = p_user;
+      IF NOT FOUND OR EXISTS (SELECT 1 FROM auth.user_removal r WHERE r.user_id = p_user) THEN
+        RAISE EXCEPTION 'user_not_found' USING ERRCODE = '22023';
+      END IF;
+      IF NOT auth._actor_manages_user(p_user, s.kind, s.partner_id, s.client_id) THEN
+        RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
+      END IF;
+      IF p_salt IS NULL OR p_hash IS NULL OR p_iterations IS NULL OR p_iterations < 100000
+         OR p_valid_hours IS NULL OR p_valid_hours NOT BETWEEN 1 AND 168 THEN
+        RAISE EXCEPTION 'bad_password_input' USING ERRCODE = '22023';
+      END IF;
+      UPDATE auth.user_credential
+         SET password_salt = p_salt, password_hash = p_hash, password_iterations = p_iterations,
+             password_set_at = v_at, must_change = true,
+             temp_expires_at = v_at + make_interval(hours => p_valid_hours),
+             failed_count = 0, locked_until = NULL,
+             totp_secret = NULL, totp_confirmed_at = NULL, totp_last_step = NULL, updated_at = v_at
+       WHERE user_id = p_user
+       RETURNING username INTO v_name;
+      IF v_name IS NULL THEN
+        RAISE EXCEPTION 'not_a_database_user' USING ERRCODE = '22023';
+      END IF;
+      UPDATE auth.request_session SET revoked_at = v_at WHERE user_id = p_user AND revoked_at IS NULL;
+      PERFORM auth.login_event('auth.password.reset', 'success', p_user,
+        jsonb_build_object('by', 'admin', 'by_user_id', v_actor, 'authenticator_removed', true), NULL, NULL);
+      RETURN jsonb_build_object('username', v_name);
+    END
+    $fn$;
+
+    REVOKE ALL ON FUNCTION auth.reset_user_password(uuid, bytea, bytea, integer, integer) FROM PUBLIC;
+
+    DO $user_admin_grants$
+    DECLARE
+      api text := current_database() || '_admin_api';
+    BEGIN
+      IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
+        EXECUTE format('REVOKE ALL ON TABLE auth.user_removal FROM %I', api);
+        EXECUTE format(
+          'GRANT EXECUTE ON FUNCTION auth.list_users(uuid, uuid, text, text), auth.get_user(uuid), '
+          || 'auth.update_user(uuid, text, text, text, uuid[]), auth.set_user_status(uuid, text), '
+          || 'auth.reset_user_password(uuid, bytea, bytea, integer, integer) TO %I', api);
+      END IF;
+    END
+    $user_admin_grants$;
+
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261209120000_UserAdmin') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261209120000_UserAdmin', '10.0.14');
     END IF;
 END $EF$;
 COMMIT;

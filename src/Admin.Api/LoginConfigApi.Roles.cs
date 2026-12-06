@@ -214,6 +214,10 @@ public sealed partial class LoginConfigApi
         if (roleId != "partner_admin"
             && levels[ScreenLevels.LocationOptions] is { } lo && lo.GetValue<int>() > ScreenLevels.View)
             throw Err(422, "location_options_edit_pa_only");
+        // Only Partner Admin and Client Admin look after users; the CHECK role_permission_users_admin_roles agrees.
+        if (roleId is not ("partner_admin" or "client_admin")
+            && levels[ScreenLevels.Users] is { } us && us.GetValue<int>() > 0)
+            throw Err(422, "users_admin_roles_only");
         try
         {
             await using var cmd = new NpgsqlCommand(

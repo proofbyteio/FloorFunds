@@ -437,7 +437,7 @@ export async function showFeeConfig(ctx) {
   /** Empties the box for the next fee. A fee is never changed: a new price is a new fee from its own date. */
   function resetForm() {
     clearErrors(form);
-    fillSelect(controls.transaction_type_id, { value: "", label: "Select…" }, state.transaction_types, "value_id");
+    fillSelect(controls.transaction_type_id, { value: "", label: (state.transaction_types || []).length ? "Select…" : "None selected for this location" }, state.transaction_types, "value_id");
     fillSelect(controls.tier_id, { value: "", label: "General (no player card)" }, state.tiers, "tier_id");
     fillSelect(controls.terminal_type_id, { value: "", label: "All" }, state.terminal_types, "value_id");
     for (const k of ["amount_from", "amount_to", "base_fee", "fee_percent", "min_fee", "max_fee"]) controls[k].value = "";
@@ -528,8 +528,11 @@ export async function showFeeConfig(ctx) {
     main.append(form);
     resetForm();
     if (!(state.transaction_types || []).length) {
-      form.before(banner("info", "No transaction types are selected for this location yet.",
-        "Select them under Supported types first, then add fees here.", "fc-no-types"));
+      // The list offers the Transaction types master table, narrowed to what this location supports.
+      const none = banner("info", "No transaction types are selected for this location yet.",
+        "The list offers the transaction types ticked for this location. Tick them first, then add fees here.", "fc-no-types");
+      none.append(h("a", { className: "banner__link", id: "fc-go-supported", href: "#/locations/" + id + "/supported-types" }, "Go to Supported types"));
+      form.before(none);
     }
   }
 
