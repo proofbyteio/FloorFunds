@@ -36,6 +36,12 @@ public sealed record LoginOptions
     public required string ProductName { get; init; }
     public required string UiDir { get; init; }
     public string? IssuerUrl { get; init; }
+    /// <summary>Microsoft's sign-in address. Changed only to point at a stand-in when testing.</summary>
+    public required string EntraAuthority { get; init; }
+    /// <summary>The app registration's Application (client) ID. Null turns Microsoft sign-in off.</summary>
+    public string? EntraClientId { get; init; }
+    public string? EntraClientSecret { get; init; }
+    public bool EntraEnabled => EntraClientId is not null;
     public string? IssuerCallerSecret { get; init; }
 
     public const string Audience = "backoffice-api";
@@ -80,6 +86,22 @@ public sealed record LoginOptions
                 || (u.Scheme == "http" && !(u.Host == "localhost" || (IPAddress.TryParse(u.Host, out var uip) && IPAddress.IsLoopback(uip)))))
                 throw new LoginConfigException($"config {key} must be an absolute https address (http only on loopback)");
 
+        // Microsoft sign-in is on when an app registration is named; then its secret is needed too.
+        var entraAuthority = (cfg["Login:Entra:Authority"] is { Length: > 0 } ea ? ea : "https://login.microsoftonline.com").TrimEnd('/');
+        if (!Uri.TryCreate(entraAuthority, UriKind.Absolute, out var eu) || eu.Query.Length > 0 || eu.Fragment.Length > 0 || eu.UserInfo.Length > 0
+            || !(eu.Scheme == "https" || (eu.Scheme == "http" && (eu.Host == "localhost" || (IPAddress.TryParse(eu.Host, out var eip) && IPAddress.IsLoopback(eip))))))
+            throw new LoginConfigException("config Login:Entra:Authority must be an absolute https address (http only on loopback)");
+        string? entraClientId = cfg["Login:Entra:ClientId"] is { Length: > 0 } ec ? ec : null;
+        string? entraSecret = null;
+        if (entraClientId is not null)
+        {
+            if (!Guid.TryParseExact(entraClientId, "D", out _)) throw new LoginConfigException("config Login:Entra:ClientId must be the Application (client) ID, a GUID");
+            var entraSecretPath = Need("Login:Entra:ClientSecretPath");
+            try { entraSecret = File.ReadAllText(entraSecretPath).Trim(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new LoginConfigException("the file named by Login:Entra:ClientSecretPath cannot be read"); }
+            if (entraSecret.Length < 8) throw new LoginConfigException("the file named by Login:Entra:ClientSecretPath holds no client secret");
+        }
+
         return new LoginOptions
         {
             Issuer = issuer,
@@ -101,6 +123,9 @@ public sealed record LoginOptions
             AccessTokenSeconds = Range(cfg["Login:AccessTokenSeconds"], 3600, 300, 3600, "Login:AccessTokenSeconds"),
             ProductName = (cfg["Branding:ProductName"] ?? "").Trim(),
             UiDir = cfg["Login:UiDir"] is { Length: > 0 } ui ? ui : Path.Combine(AppContext.BaseDirectory, "ui"),
+            EntraAuthority = entraAuthority,
+            EntraClientId = entraClientId,
+            EntraClientSecret = entraSecret,
             IssuerUrl = env("LOGIN_ISSUER_URL") is { Length: > 0 } url ? url : null,
             IssuerCallerSecret = env("LOGIN_ISSUER_CALLER_SECRET") is { Length: > 0 } sec ? sec : null,
         };

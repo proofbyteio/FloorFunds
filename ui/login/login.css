@@ -21,3 +21,6 @@
 .banner--error { color: var(--error-banner-text); }
 .banner--warning { color: var(--warning-banner-text); }
 .banner--success { color: var(--success-banner-text); }
+/* "or" between the user name form and the Microsoft button. */
+.login-or { display: flex; align-items: center; gap: .75rem; margin: 1rem 0; color: var(--text-muted, var(--color-text-muted)); font-size: .875rem; }
+.login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid var(--hairline, var(--color-border)); }

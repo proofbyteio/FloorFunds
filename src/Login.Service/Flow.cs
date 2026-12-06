@@ -38,7 +38,7 @@ public static partial class Flow
     }
 
     public static void Map(WebApplication app, LoginOptions opt, LoginStore store, LoginDb db, Pages pages,
-        SecretBox box, TokenMaker tokens, SigningKey key, TimeProvider clock, IHttpClientFactory http)
+        SecretBox box, TokenMaker tokens, SigningKey key, TimeProvider clock, IHttpClientFactory http, EntraClient entra)
     {
         var af = app.Services.GetRequiredService<IAntiforgery>();
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Login.Service");
@@ -79,7 +79,12 @@ public static partial class Flow
         {
             tx.Stage = "username"; tx.UserId = Guid.Empty; tx.Username = ""; tx.AdminType = ""; tx.PartnerId = null; tx.UsesAuthenticator = true;
             tx.CodeDone = false; tx.NeedsPassword = false; tx.NeedsAuthenticator = false; tx.PendingSecret = null;
+            tx.Provider = "database"; tx.EntraState = null; tx.EntraNonce = null; tx.EntraVerifier = null;
         }
+        // The Microsoft button, shown on the first page when an app registration is configured.
+        string MicrosoftChoice() => opt.EntraEnabled
+            ? $"<p class=\"login-or\"><span>or</span></p><a class=\"button button--secondary button--block btn-secondary\" data-testid=\"signin-microsoft\" href=\"{P}/signin/microsoft\">Sign in with Microsoft</a>"
+            : "";
 
         // The page for where this sign-in has got to. With the gate held.
         IResult Show(HttpContext c, SignInTx tx, string? error, IEnumerable<string>? items = null)
@@ -108,7 +113,7 @@ public static partial class Flow
                         "access_changed" => "Your access changed. Sign in again.",
                         _ => null,
                     };
-                    return pages.Page("Sign in", pages.Render("username", ("base", P), ("af", token), ("error", err), ("notice", pages.Notice(notice)), ("username", tx.EnteredName)));
+                    return pages.Page("Sign in", pages.Render("username", ("base", P), ("af", token), ("error", err), ("notice", pages.Notice(notice)), ("username", tx.EnteredName), ("microsoft", MicrosoftChoice())));
             }
         }
         IResult Unavailable() => pages.Page("Sign-in is not available", pages.Render("message", ("testid", "screen-unavailable"),
@@ -475,6 +480,82 @@ public static partial class Flow
             return await Finish(c, txId, ct);
         });
 
+        // ---- Sign in with Microsoft ---------------------------------------------------------------
+        const string MicrosoftFailed = "Microsoft sign-in didn't finish. Try again.";
+        const string MicrosoftNoAccess = "That Microsoft account can't sign in here. Ask the person who manages your location to add you.";
+
+        app.MapGet(P + "/signin/microsoft", (HttpContext c) =>
+        {
+            c.Response.Headers.CacheControl = "no-store";
+            if (!opt.EntraEnabled) return Results.Redirect(P + "/signin");
+            var now = Now();
+            lock (store.Gate)
+            {
+                var tx = Tx(c, now);
+                if (tx is null) return Results.Redirect(opt.StartUri);
+                if (tx.Stage is not ("username" or "password")) return Show(c, tx, null);
+                Restart(tx);
+                tx.EntraState = LoginStore.NewHandle();
+                tx.EntraNonce = LoginStore.NewHandle();
+                tx.EntraVerifier = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
+                var challenge = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(tx.EntraVerifier)));
+                return Results.Redirect(entra.AuthorizeUrl(tx.EntraState, tx.EntraNonce, challenge));
+            }
+        });
+
+        app.MapGet(P + "/signin/microsoft/callback", async (HttpContext c) =>
+        {
+            c.Response.Headers.CacheControl = "no-store";
+            if (!opt.EntraEnabled) return Results.Redirect(P + "/signin");
+            var q = c.Request.Query;
+            var now = Now();
+            var ct = c.RequestAborted;
+            string txId, nonce, verifier;
+            lock (store.Gate)
+            {
+                var tx = Tx(c, now);
+                if (tx is null) return Results.Redirect(opt.StartUri);
+                var state = q["state"].ToString();
+                // What comes back must answer what this browser's sign-in sent, once.
+                bool ours = tx.Stage == "username" && tx.EntraState is not null && state.Length == tx.EntraState.Length
+                    && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(state), Encoding.ASCII.GetBytes(tx.EntraState));
+                if (!ours) return Show(c, tx, null);
+                nonce = tx.EntraNonce!; verifier = tx.EntraVerifier!; txId = tx.Id;
+                tx.EntraState = null; tx.EntraNonce = null; tx.EntraVerifier = null;
+                // The person cancelled at Microsoft, or Microsoft refused.
+                if (q["code"].Count != 1 || q["code"].ToString() is not { Length: > 0 and <= 4096 }) return Show(c, tx, MicrosoftFailed);
+            }
+            EntraIdentity? who;
+            try { who = await entra.RedeemAsync(q["code"].ToString(), verifier, nonce, ct); }
+            catch (HttpRequestException) { return Unavailable(); }
+            catch (TaskCanceledException) { return Unavailable(); }
+            EntraUser? user = null;
+            try { if (who is not null) user = await db.FindEntraAsync(who, ct); }
+            catch (NpgsqlException) { return Unavailable(); }
+
+            if (who is null || user is null || !user.MaySignIn)
+            {
+                var reason = who is null ? "provider_refused" : user is null ? "unknown_account" : "not_allowed";
+                await db.EventAsync("auth.login.failed", false, user?.UserId, new { reason, provider_kind = "entra", tenant_id = who?.TenantId }, Ip(c), Ua(c), ct);
+                lock (store.Gate)
+                {
+                    if (!store.Tx.TryGetValue(txId, out var tx)) return Results.Redirect(opt.StartUri);
+                    return Show(c, tx, who is null ? MicrosoftFailed : MicrosoftNoAccess);
+                }
+            }
+            lock (store.Gate)
+            {
+                if (!store.Tx.TryGetValue(txId, out var tx) || tx.Stage != "username") return Results.Redirect(P + "/signin");
+                tx.UserId = user.UserId; tx.Username = user.Email; tx.AdminType = user.AdminType!; tx.PartnerId = user.PartnerId;
+                tx.Provider = "entra"; tx.UsesAuthenticator = false;
+                tx.NeedsPassword = false; tx.NeedsAuthenticator = false; tx.CodeDone = true;
+                Reissue(c, tx);
+                tx.Stage = "done";
+                txId = tx.Id;
+            }
+            return await Finish(c, txId, ct);
+        });
+
         // Every proof is in. The session starts and the browser goes back to the authorize request.
         async Task<IResult> Finish(HttpContext c, string txId, CancellationToken ct)
         {
@@ -485,14 +566,15 @@ public static partial class Flow
             var session = new LoginSession
             {
                 Sid = LoginStore.NewHandle(), UserId = tx.UserId, Username = tx.Username, AdminType = tx.AdminType, PartnerId = tx.PartnerId,
-                AuthTime = now, LastSeen = now, Amr = tx.UsesAuthenticator ? ["pwd", "otp", "mfa"] : ["pwd"],
+                // With Microsoft, the proofs were Microsoft's; all this service knows is that it vouched.
+                AuthTime = now, LastSeen = now, Amr = tx.Provider == "entra" ? ["fed"] : tx.UsesAuthenticator ? ["pwd", "otp", "mfa"] : ["pwd"],
             };
             bool recorded;
             try
             {
                 await db.CompletedAsync(tx.UserId, ct);
                 recorded = await db.EventAsync("auth.login.succeeded", true, tx.UserId,
-                    new { provider_kind = "database", amr = session.Amr, auth_time = now.ToUnixTimeSeconds(), admin_type = tx.AdminType }, Ip(c), Ua(c), ct);
+                    new { provider_kind = tx.Provider, amr = session.Amr, auth_time = now.ToUnixTimeSeconds(), admin_type = tx.AdminType }, Ip(c), Ua(c), ct);
             }
             catch (NpgsqlException) { recorded = false; }
             lock (store.Gate)

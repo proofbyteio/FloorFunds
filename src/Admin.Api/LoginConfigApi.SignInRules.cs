@@ -296,18 +296,25 @@ public sealed partial class LoginConfigApi
                     else { locations.Clear(); break; }
             if (locations.Count is < 1 or > 50) errs.Add(new("location_ids", "Select at least one location."));
         }
+        // Who the person is. The email is where they can be reached, and for Entra locations it is
+        // also their Microsoft account.
+        var firstName = System.Text.RegularExpressions.Regex.Replace(Text("first_name") ?? "", @"\s+", " ");
+        var lastName = System.Text.RegularExpressions.Regex.Replace(Text("last_name") ?? "", @"\s+", " ");
+        var email = (Text("email") ?? "").ToLowerInvariant();
+        if (firstName.Length is < 1 or > 50 || firstName.Any(char.IsControl)) errs.Add(new("first_name", "Enter a first name of up to 50 characters."));
+        if (lastName.Length is < 1 or > 50 || lastName.Any(char.IsControl)) errs.Add(new("last_name", "Enter a last name of up to 50 characters."));
+        if (email.Length > 254 || !System.Text.RegularExpressions.Regex.IsMatch(email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$")) errs.Add(new("email", "Enter an email address, like name@example.com."));
         if (errs.Count > 0) throw Validation(errs);
 
-        // Both are sent for a location user; the database uses the one the chosen locations call for.
+        // The user name is used only when the chosen locations sign in with the database.
         var username = Text("username") ?? "";
-        var email = Text("email") ?? "";
         var temporary = NewTemporaryPassword();
         var salt = System.Security.Cryptography.RandomNumberGenerator.GetBytes(16);
         var hash = System.Security.Cryptography.Rfc2898DeriveBytes.Pbkdf2(
             temporary.Normalize(System.Text.NormalizationForm.FormKC), salt, PasswordIterations, System.Security.Cryptography.HashAlgorithmName.SHA256, 32);
 
         JsonObject made;
-        await using (var cmd = new NpgsqlCommand("SELECT auth.create_user_login($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)::text", c, tx))
+        await using (var cmd = new NpgsqlCommand("SELECT auth.create_user_login($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)::text", c, tx))
         {
             cmd.Parameters.Add(new() { Value = role });
             cmd.Parameters.Add(new() { Value = (object?)partner ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
@@ -320,6 +327,8 @@ public sealed partial class LoginConfigApi
             cmd.Parameters.Add(new() { Value = hash });
             cmd.Parameters.Add(new() { Value = PasswordIterations });
             cmd.Parameters.Add(new() { Value = TemporaryPasswordHours });
+            cmd.Parameters.Add(new() { Value = firstName, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.Add(new() { Value = lastName, NpgsqlDbType = NpgsqlDbType.Text });
             try { made = (JsonObject)JsonNode.Parse((string)(await cmd.ExecuteScalarAsync())!)!; }
             // The database refuses a partner or client outside the caller's own.
             catch (PostgresException e) when (e.SqlState == "42501")
@@ -334,7 +343,9 @@ public sealed partial class LoginConfigApi
                 {
                     "bad_username" => ("username", "Enter a user name of 3 to 64 characters: lower-case letters, numbers, and . _ @ -"),
                     "username_taken" => ("username", "That user name is already in use."),
-                    "bad_email" => ("email", "Enter the person's Microsoft account email, like name@example.com."),
+                    "bad_email" => ("email", "Enter an email address, like name@example.com."),
+                    "bad_first_name" => ("first_name", "Enter a first name of up to 50 characters."),
+                    "bad_last_name" => ("last_name", "Enter a last name of up to 50 characters."),
                     "email_taken" => ("email", "That Microsoft account already has a user."),
                     "partner_not_available" => ("partner_id", "Select an active partner."),
                     "client_not_available" => ("client_id", "Select an active client."),
@@ -353,6 +364,9 @@ public sealed partial class LoginConfigApi
             ["user_id"] = made["user_id"]!.GetValue<string>(),
             ["role"] = role,
             ["method"] = method,
+            ["first_name"] = made["first_name"]!.GetValue<string>(),
+            ["last_name"] = made["last_name"]!.GetValue<string>(),
+            ["email"] = made["email"]!.GetValue<string>(),
         };
         if (method == "database")
         {
@@ -361,7 +375,6 @@ public sealed partial class LoginConfigApi
             body["temporary_password"] = temporary;
             body["valid_hours"] = TemporaryPasswordHours;
         }
-        else body["email"] = made["email"]!.GetValue<string>();
         ctx.Response.Headers.CacheControl = "no-store";
         return Json(201, body);
     });

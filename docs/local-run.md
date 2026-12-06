@@ -158,15 +158,16 @@ last 5 passwords. Five wrong tries in a row pause sign-in for 30 minutes. A code
 Admin needs a partner; a Client Admin a partner and a client; a location user a partner, a client and
 one or more of that client's locations. A Super Admin creates any of them, a Partner Admin creates
 Client Admins and location users under their partner, a Client Admin creates location users under
-their client. The page shows a temporary password once (24 hours, one sign-in); nobody types a
-password for someone else.
+their client. Every user has a first name, a last name and an email. The page shows a temporary
+password once (24 hours, one sign-in); nobody types a password for someone else. Sending that
+password to the person's email is not built: it needs a mail service.
 
 How a location's people sign in is set in the **Sign-in** part of its **Location options** page:
 
 | Setting | Meaning |
 |---|---|
 | User name and password | Kept in the database. Choose whether an authenticator code is required, and how often passwords expire (Never, 30, 60, 90 or a custom 1 to 365 days). |
-| Microsoft Entra | Enter the Entra tenant ID. Create user then asks only for the person's Microsoft account email. Signing in through Microsoft is not built yet. |
+| Microsoft Entra | Enter the Entra tenant ID. The email given on Create user is then the person's Microsoft account, and they choose **Sign in with Microsoft** on the sign-in page. |
 
 A person assigned to several locations follows the strictest of them, and the locations chosen for one
 person must all sign in the same way. Once a location has users, its way of signing in can't be
@@ -176,6 +177,21 @@ these settings and every change is kept with who made it.
 Partner Admins and Client Admins always sign in with a user name, password and authenticator code.
 **Sign-in rules** in the Super Admin menu sets how often Super, Partner and Client Admin passwords
 expire; an expired password still signs in, and the person then has to choose a new one.
+
+**Sign in with Microsoft.** The sign-in page shows the button once the login service knows an Entra
+app registration. In the Microsoft Entra admin center, register an application with:
+
+- Supported account types: accounts in any organizational directory (multitenant).
+- A **Web** redirect URI of `http://localhost:5099/login/signin/microsoft/callback`, then in the
+  app's manifest change `localhost` to `127.0.0.1` (the portal only accepts `localhost` when typed).
+- A client secret.
+
+Put the Application (client) ID in `.local-run/login/entra-client.id` and the secret's value in
+`.local-run/login/entra-client.secret`, then stop and start. Microsoft checks the password and the
+second step. Afterwards the person is let in only if a user was created for that Microsoft account
+at a location whose tenant ID is the account's tenant. The first sign-in matches the email; from
+then on the account's id decides, so a renamed address still signs in and a reused one does not.
+This was tested against a stand-in for Microsoft, not against a real tenant.
 
 The login service keeps three files in `.local-run/login/`: `data.key` (protects the authenticator
 keys stored in the database), `signing-key.pem` (signs tokens) and `shell-client.secret`. Keep

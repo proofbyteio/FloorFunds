@@ -111,6 +111,16 @@ if ($DbLogin) {
   $env:Login__StartUri = "http://127.0.0.1:${ShellPort}/"
   # The name shown beside the logo on the sign-in pages (the Admin API reads its own from appsettings.json).
   if (-not $env:Branding__ProductName) { $env:Branding__ProductName = 'FloorFunds' }
+  # Sign in with Microsoft is on when the app registration is named in two files beside the keys:
+  # entra-client.id (the Application (client) ID) and entra-client.secret (a client secret value).
+  $entraId = Join-Path $LoginDir 'entra-client.id'
+  $entraSecret = Join-Path $LoginDir 'entra-client.secret'
+  if ((Test-Path -LiteralPath $entraId) -and (Test-Path -LiteralPath $entraSecret)) {
+    $env:Login__Entra__ClientId = (Get-Content -LiteralPath $entraId -Raw).Trim()
+    $env:Login__Entra__ClientSecretPath = $entraSecret
+  } else {
+    Remove-Item Env:Login__Entra__ClientId, Env:Login__Entra__ClientSecretPath -ErrorAction SilentlyContinue
+  }
   # The admin shell hands off to the login service instead of the stand-in.
   $env:ADMIN_SHELL_LOGIN_PATH = '/login'
   $env:ADMIN_SHELL_CLIENT_ID = 'admin_shell'

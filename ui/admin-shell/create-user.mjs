@@ -6,6 +6,8 @@
 // Partner and Client Admins always sign in with a user name and password. A location user signs in
 // the way the chosen locations are set up on their Location options page (database or Microsoft
 // Entra); the locations chosen must all agree.
+// Every user has a first name, a last name and an email. For Entra locations the email is also the
+// person's Microsoft account.
 // Nobody types a password here: the server makes a temporary one and this page shows it once.
 // The server decides everything again (LoginConfigApi.SignInRules.cs, auth.create_user_login).
 import { fetchAllOrgRows } from "./org-list.mjs";
@@ -17,7 +19,9 @@ export const ROLE_CHOICES = [
 ];
 
 export const USERNAME_MESSAGE = "Enter a user name of 3 to 64 characters: lower-case letters, numbers, and . _ @ -";
-export const EMAIL_MESSAGE = "Enter the person's Microsoft account email, like name@example.com.";
+export const EMAIL_MESSAGE = "Enter an email address, like name@example.com.";
+export const FIRST_NAME_MESSAGE = "Enter a first name of up to 50 characters.";
+export const LAST_NAME_MESSAGE = "Enter a last name of up to 50 characters.";
 export const MIXED_MESSAGE = "These locations sign in different ways. Choose locations that all use the database, or all use the same Entra tenant.";
 
 /** The kinds of user this role may create. */
@@ -67,11 +71,17 @@ export function readCreateUser(raw, methods) {
     }
     body.location_ids = ids;
   }
-  if (method.method === "entra") {
-    const email = String(raw.email ?? "").trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) fields.push({ field: "email", code: EMAIL_MESSAGE });
-    body.email = email;
-  } else {
+  const first = String(raw.first_name ?? "").trim().replace(/\s+/g, " ");
+  const last = String(raw.last_name ?? "").trim().replace(/\s+/g, " ");
+  if (first.length < 1 || first.length > 50) fields.push({ field: "first_name", code: FIRST_NAME_MESSAGE });
+  if (last.length < 1 || last.length > 50) fields.push({ field: "last_name", code: LAST_NAME_MESSAGE });
+  body.first_name = first;
+  body.last_name = last;
+  const email = String(raw.email ?? "").trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) fields.push({ field: "email", code: EMAIL_MESSAGE });
+  body.email = email;
+  // A user name only where the database signs the person in; with Entra the Microsoft account does.
+  if (method.method !== "entra") {
     const name = String(raw.username ?? "").trim().toLowerCase();
     if (!/^[a-z0-9][a-z0-9._@-]{2,63}$/.test(name)) fields.push({ field: "username", code: USERNAME_MESSAGE });
     body.username = name;
@@ -99,7 +109,10 @@ function banner(kind, title, text, id) {
   return b;
 }
 
-const CONTROL = { role: "cu-role", partner_id: "cu-partner", client_id: "cu-client", location_ids: "cu-locations", username: "cu-username", email: "cu-email" };
+const CONTROL = {
+  role: "cu-role", partner_id: "cu-partner", client_id: "cu-client", location_ids: "cu-locations",
+  first_name: "cu-first-name", last_name: "cu-last-name", username: "cu-username", email: "cu-email",
+};
 
 function clearErrors(form) {
   form.querySelector(".error-summary")?.remove();
@@ -187,10 +200,33 @@ export async function showCreateUser(ctx) {
 
   const locField = h("div", { className: "field span-8" });
   locField.append(h("span", { className: "field__label", id: "cu-locations-label" }, "Locations"));
-  const locBox = h("div", { className: "lo-checks", id: "cu-locations", role: "group", "aria-labelledby": "cu-locations-label" });
+  // A box that scrolls, so a client with many locations does not push the rest of the form away.
+  const locBox = h("div", { className: "lo-checks cu-locations", id: "cu-locations", role: "group", "aria-labelledby": "cu-locations-label", tabIndex: 0 });
   const locHint = h("p", { className: "hint", id: "cu-locations-hint" }, "Select one or more. They must all sign in the same way.");
   locField.append(locBox, locHint);
   grid.append(locField);
+
+  const secP = h("section", { className: "section", "aria-labelledby": "cu-sec-person" });
+  secP.append(h("h2", { className: "section-title", id: "cu-sec-person" }, "Person"));
+  const gridP = h("div", { className: "grid" });
+  secP.append(gridP);
+  form.append(secP);
+  function textField(id, name, label, span, attrs, hint) {
+    const field = h("div", { className: "field span-" + span });
+    field.append(h("label", { htmlFor: id }, label));
+    const input = h("input", { id, name, type: "text", className: "field__input", autocomplete: "off", spellcheck: false, ...attrs });
+    field.append(input);
+    if (hint) {
+      field.append(h("p", { className: "hint", id: id + "-hint" }, hint));
+      input.setAttribute("aria-describedby", id + "-hint");
+    }
+    gridP.append(field);
+    return { field, input, hint: field.querySelector(".hint") };
+  }
+  const firstName = textField("cu-first-name", "first_name", "First name", 4, { maxLength: 50 }).input;
+  const lastName = textField("cu-last-name", "last_name", "Last name", 4, { maxLength: 50 }).input;
+  const emailBox = textField("cu-email", "email", "Email", 6, { maxLength: 254, inputMode: "email", autocapitalize: "none" }, "Where the person can be reached.");
+  const email = emailBox.input;
 
   const sec2 = h("section", { className: "section", "aria-labelledby": "cu-sec-signin" });
   sec2.append(h("h2", { className: "section-title", id: "cu-sec-signin" }, "Sign-in"));
@@ -205,12 +241,7 @@ export async function showCreateUser(ctx) {
   const username = h("input", { id: "cu-username", name: "username", type: "text", className: "field__input", autocomplete: "off", maxLength: 64, autocapitalize: "none", spellcheck: false });
   userField.append(username, h("p", { className: "hint", id: "cu-username-hint" }, "3 to 64 characters: lower-case letters, numbers, and . _ @ -"));
   username.setAttribute("aria-describedby", "cu-username-hint");
-  const emailField = h("div", { className: "field span-6" });
-  emailField.append(h("label", { htmlFor: "cu-email" }, "Microsoft account email"));
-  const email = h("input", { id: "cu-email", name: "email", type: "text", className: "field__input", autocomplete: "off", maxLength: 254, inputMode: "email", spellcheck: false });
-  emailField.append(email, h("p", { className: "hint", id: "cu-email-hint" }, "The address the person signs in to Microsoft with."));
-  email.setAttribute("aria-describedby", "cu-email-hint");
-  grid2.append(userField, emailField);
+  grid2.append(userField);
 
   const actions = h("div", { className: "actions" });
   const submit = h("button", { type: "submit", className: "button button--primary btn-primary" });
@@ -226,10 +257,12 @@ export async function showCreateUser(ctx) {
     if (kind === "supervisor") m = methodOf(chosenLocations(), methods) || { pending: true };
     const entra = m.method === "entra";
     userField.hidden = entra || m.mixed === true;
-    emailField.hidden = !entra;
+    emailBox.hint.textContent = entra
+      ? "The address the person signs in to Microsoft with. It must match their Microsoft account."
+      : "Where the person can be reached.";
     how.textContent = m.mixed ? MIXED_MESSAGE
       : m.pending ? "Choose locations first. The locations decide how this person signs in."
-      : entra ? "These locations use Microsoft Entra. The person signs in with their Microsoft account; no password is kept here."
+      : entra ? "These locations use Microsoft Entra. The person signs in with the Microsoft account of the email above; no password is kept here."
       : kind === "supervisor"
         ? "These locations use a user name and password. A temporary password is shown after you create the user."
         : "Signs in with a user name and password, and an authenticator app. A temporary password is shown after you create the user.";
@@ -281,6 +314,7 @@ export async function showCreateUser(ctx) {
     const read = readCreateUser({
       role: role.select.value, partner_id: partner.select.value, client_id: client.select.value,
       location_ids: chosenLocations(), username: username.value, email: email.value,
+      first_name: firstName.value, last_name: lastName.value,
     }, methods);
     if (!read.body) return renderErrors(form, read.fields);
     submit.disabled = true;
@@ -307,7 +341,9 @@ export async function showCreateUser(ctx) {
     card.append(h("h2", { className: "section-title", id: "cu-created-title" }, "User created"));
     const dl = h("dl", { className: "create-user-result__list" });
     const row = (k, v, id) => { dl.append(h("dt", {}, k), h("dd", { id }, v)); };
+    row("Name", [made.first_name, made.last_name].filter(Boolean).join(" "), "cu-made-name");
     row("Kind of user", ROLE_CHOICES.find((c) => c.role === made.role)?.label || made.role);
+    row("Email", made.email, "cu-made-email");
     if (made.method === "database") {
       row("User name", made.username, "cu-made-username");
       row("Temporary password", made.temporary_password, "cu-made-password");
@@ -315,12 +351,13 @@ export async function showCreateUser(ctx) {
       card.append(dl, h("p", { className: "hint" },
         "This password is shown once and is not stored. Pass it on in person or by phone. At the first sign-in the person chooses their own password."));
     } else {
-      row("Microsoft account", made.email, "cu-made-email");
-      card.append(dl, h("p", { className: "hint" }, "The person signs in with their Microsoft account. Nothing needs to be passed on."));
+      card.append(dl, h("p", { className: "hint" }, "The person chooses Sign in with Microsoft and uses the Microsoft account of this email. Nothing needs to be passed on."));
     }
     form.before(card);
     username.value = "";
     email.value = "";
+    firstName.value = "";
+    lastName.value = "";
     for (const c of locBox.querySelectorAll("input[type=checkbox]")) c.checked = false;
     showSignIn();
     card.scrollIntoView?.({ block: "start" });

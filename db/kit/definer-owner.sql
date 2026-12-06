@@ -693,7 +693,6 @@ DECLARE
     'auth.save_admin_sign_in_rule(bigint, integer, text)',
     'auth.get_location_sign_in_rule(uuid)',
     'auth.save_location_sign_in_rule(uuid, bigint, text, uuid, boolean, integer, text)',
-    'auth.create_user_login(text, uuid, uuid, uuid[], text, text, text, bytea, bytea, integer, integer)',
     'auth.list_sign_in_rule_changes(uuid)'
   ];
 BEGIN
@@ -729,8 +728,62 @@ BEGIN
     EXECUTE format(
       'GRANT EXECUTE ON FUNCTION auth.get_admin_sign_in_rule(), auth.save_admin_sign_in_rule(bigint, integer, text), '
       || 'auth.get_location_sign_in_rule(uuid), auth.save_location_sign_in_rule(uuid, bigint, text, uuid, boolean, integer, text), '
-      || 'auth.list_sign_in_rule_changes(uuid), '
-      || 'auth.create_user_login(text, uuid, uuid, uuid[], text, text, text, bytea, bytea, integer, integer) TO %I', api);
+      || 'auth.list_sign_in_rule_changes(uuid) TO %I', api);
   END IF;
 END
 $sign_in_rules_own$;
+
+-- Entra sign-in and user profiles (migration 20261208120000_EntraSignIn). auth.create_user_login is
+-- owned here: this migration replaced the stage 2 function with one that takes the person's names.
+DO $entra_sign_in_own$
+DECLARE
+  r text := current_database() || '_auth_definer';
+  api text := current_database() || '_admin_api';
+  l text := current_database() || '_login';
+  owner_name text := (SELECT pg_get_userbyid(d.datdba) FROM pg_database d WHERE d.datname = current_database());
+  fn text;
+  create_fn text;
+BEGIN
+  IF to_regclass('auth.location_sign_in_rule') IS NULL THEN
+    RETURN;
+  END IF;
+  -- The stage 3 signature when that migration has run, else the stage 2 one.
+  create_fn := CASE
+    WHEN to_regprocedure('auth.create_user_login(text, uuid, uuid, uuid[], text, text, text, bytea, bytea, integer, integer, text, text)') IS NOT NULL
+      THEN 'auth.create_user_login(text, uuid, uuid, uuid[], text, text, text, bytea, bytea, integer, integer, text, text)'
+    WHEN to_regprocedure('auth.create_user_login(text, uuid, uuid, uuid[], text, text, text, bytea, bytea, integer, integer)') IS NOT NULL
+      THEN 'auth.create_user_login(text, uuid, uuid, uuid[], text, text, text, bytea, bytea, integer, integer)'
+  END;
+  IF create_fn IS NOT NULL THEN
+    EXECUTE format('ALTER FUNCTION %s OWNER TO %I', create_fn, r);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', create_fn);
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', create_fn, api);
+    END IF;
+  END IF;
+  IF to_regclass('auth.user_profile') IS NULL THEN
+    RETURN;
+  END IF;
+  fn := 'auth.login_entra(uuid, text, uuid)';
+  EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, r);
+  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, %I', fn, owner_name);
+  EXECUTE 'REVOKE ALL ON TABLE auth.user_profile FROM PUBLIC';
+  EXECUTE 'DROP POLICY IF EXISTS user_profile_definer_select ON auth.user_profile';
+  EXECUTE 'DROP POLICY IF EXISTS user_profile_definer_insert ON auth.user_profile';
+  EXECUTE format('CREATE POLICY user_profile_definer_select ON auth.user_profile FOR SELECT TO %I USING (true)', r);
+  EXECUTE format('CREATE POLICY user_profile_definer_insert ON auth.user_profile FOR INSERT TO %I WITH CHECK (true)', r);
+  EXECUTE format('GRANT SELECT, INSERT ON auth.user_profile TO %I', r);
+  -- The first Microsoft sign-in records the account's id on the person's row.
+  EXECUTE format('GRANT UPDATE ON auth.user_entra_login TO %I', r);
+  EXECUTE 'DROP POLICY IF EXISTS user_entra_login_definer_update ON auth.user_entra_login';
+  EXECUTE format('CREATE POLICY user_entra_login_definer_update ON auth.user_entra_login FOR UPDATE TO %I USING (true) WITH CHECK (true)', r);
+  EXECUTE format('GRANT SELECT ON auth.app_user TO %I', r);
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
+    EXECUTE format('REVOKE ALL ON TABLE auth.user_profile FROM %I', api);
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = l) THEN
+    EXECUTE format('REVOKE ALL ON TABLE auth.user_profile, auth.user_entra_login FROM %I', l);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', fn, l);
+  END IF;
+END
+$entra_sign_in_own$;

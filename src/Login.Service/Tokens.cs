@@ -149,6 +149,12 @@ public sealed class SignInTx
     public string PasswordWhy { get; set; } = "temporary";
     /// <summary>A new authenticator key shown to the user and not stored until a code from it is checked.</summary>
     public byte[]? PendingSecret { get; set; }
+    /// <summary>"database", or "entra" once Microsoft has signed the person in.</summary>
+    public string Provider { get; set; } = "database";
+    /// <summary>What was sent to Microsoft with this sign-in, to check what comes back. Null until the person chooses Microsoft.</summary>
+    public string? EntraState { get; set; }
+    public string? EntraNonce { get; set; }
+    public string? EntraVerifier { get; set; }
 
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(30);
     /// <summary>After the password, the code has to follow within this time.</summary>
