@@ -154,6 +154,14 @@ it shows. Every later sign-in asks for the user name, the password and a new cod
 Rules: at least 12 characters with letters and numbers, not containing the user name, not one of the
 last 5 passwords. Five wrong tries in a row pause sign-in for 30 minutes. A code works once.
 
+Sign-in rules are set on two screens. **Sign-in rules** in the Super Admin menu sets how often Super,
+Partner and Client Admin passwords expire (Never, 30, 60, 90 or a custom 1 to 365 days); an expired
+password still signs in, and the person then has to choose a new one. **Sign-in rules** under an open
+location sets, for the people who sign in to that location, whether an authenticator is required and
+how often passwords expire. Super Admins and Partner Admins change a location's rules; every change is
+kept with who made it. The location rules are stored now and take effect when location users move to
+the database sign-in.
+
 The login service keeps three files in `.local-run/login/`: `data.key` (protects the authenticator
 keys stored in the database), `signing-key.pem` (signs tokens) and `shell-client.secret`. Keep
 `data.key`: without it every enrolled authenticator has to be reset. Switching between the stand-in and

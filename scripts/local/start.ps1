@@ -109,6 +109,8 @@ if ($DbLogin) {
   $env:Login__ClientSecretPath = $clientSecret
   $env:Login__RedirectUri = "http://127.0.0.1:${ShellPort}/signin-oidc"
   $env:Login__StartUri = "http://127.0.0.1:${ShellPort}/"
+  # The name shown beside the logo on the sign-in pages (the Admin API reads its own from appsettings.json).
+  if (-not $env:Branding__ProductName) { $env:Branding__ProductName = 'FloorFunds' }
   # The admin shell hands off to the login service instead of the stand-in.
   $env:ADMIN_SHELL_LOGIN_PATH = '/login'
   $env:ADMIN_SHELL_CLIENT_ID = 'admin_shell'

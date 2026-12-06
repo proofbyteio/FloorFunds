@@ -16,3 +16,8 @@
 .login-key dd { margin: 0; }
 .login-key code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1rem; letter-spacing: .04em; word-break: break-all; }
 .banner ul { margin: .35rem 0 0; padding-left: 1.1rem; }
+/* Banners are light panels on a dark page: their text takes the banner colours, not the page text colour. */
+.banner--info { color: var(--info-banner-text); }
+.banner--error { color: var(--error-banner-text); }
+.banner--warning { color: var(--warning-banner-text); }
+.banner--success { color: var(--success-banner-text); }

@@ -677,3 +677,56 @@ BEGIN
   END IF;
 END
 $db_login_own$;
+
+-- Sign-in rules (migration 20261207120000_SignInRules): definers + table access. The admins' rule
+-- lives in auth.login_setting, which the definer role could only read until now.
+DO $sign_in_rules_own$
+DECLARE
+  r text := current_database() || '_auth_definer';
+  api text := current_database() || '_admin_api';
+  owner_name text := (SELECT pg_get_userbyid(d.datdba) FROM pg_database d WHERE d.datname = current_database());
+  fn text;
+  t text;
+  names text[] := ARRAY[
+    'auth._sign_in_actor_name(text)',
+    'auth.get_admin_sign_in_rule()',
+    'auth.save_admin_sign_in_rule(bigint, integer, text)',
+    'auth.get_location_sign_in_rule(uuid)',
+    'auth.save_location_sign_in_rule(uuid, bigint, boolean, integer, text)',
+    'auth.list_sign_in_rule_changes(uuid)'
+  ];
+BEGIN
+  IF to_regclass('auth.location_sign_in_rule') IS NULL THEN
+    RETURN;
+  END IF;
+  FOREACH fn IN ARRAY names LOOP
+    IF to_regprocedure(fn) IS NULL THEN
+      CONTINUE;
+    END IF;
+    EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, r);
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', fn);
+  END LOOP;
+  FOREACH t IN ARRAY ARRAY['location_sign_in_rule', 'sign_in_rule_change'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE auth.%I FROM PUBLIC', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_select', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_insert', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_update', t);
+    EXECUTE format('CREATE POLICY %I ON auth.%I FOR SELECT TO %I USING (true)', t || '_definer_select', t, r);
+    EXECUTE format('CREATE POLICY %I ON auth.%I FOR INSERT TO %I WITH CHECK (true)', t || '_definer_insert', t, r);
+  END LOOP;
+  EXECUTE format('GRANT SELECT, INSERT, UPDATE ON auth.location_sign_in_rule TO %I', r);
+  EXECUTE format('CREATE POLICY location_sign_in_rule_definer_update ON auth.location_sign_in_rule FOR UPDATE TO %I USING (true) WITH CHECK (true)', r);
+  EXECUTE format('GRANT SELECT, INSERT ON auth.sign_in_rule_change TO %I', r);
+  EXECUTE format('GRANT SELECT, UPDATE ON auth.login_setting TO %I', r);
+  EXECUTE 'DROP POLICY IF EXISTS login_setting_definer_update ON auth.login_setting';
+  EXECUTE format('CREATE POLICY login_setting_definer_update ON auth.login_setting FOR UPDATE TO %I USING (true) WITH CHECK (true)', r);
+  EXECUTE format('GRANT SELECT ON auth.location, auth.admin_assignment TO %I', r);
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
+    EXECUTE format('REVOKE ALL ON TABLE auth.location_sign_in_rule, auth.sign_in_rule_change, auth.login_setting FROM %I', api);
+    EXECUTE format(
+      'GRANT EXECUTE ON FUNCTION auth.get_admin_sign_in_rule(), auth.save_admin_sign_in_rule(bigint, integer, text), '
+      || 'auth.get_location_sign_in_rule(uuid), auth.save_location_sign_in_rule(uuid, bigint, boolean, integer, text), '
+      || 'auth.list_sign_in_rule_changes(uuid) TO %I', api);
+  END IF;
+END
+$sign_in_rules_own$;

@@ -26,6 +26,8 @@ public sealed partial class LoginConfigApi
             screens.Add("config");
             screens.Add("roles");
             screens.Add("release_check");
+            // Password expiry for Super, Partner and Client Admins: a Super Admin screen.
+            screens.Add("sign_in_rules");
         }
         else if (who.IsPartnerAdmin)
         {
