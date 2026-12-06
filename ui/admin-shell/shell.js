@@ -69,7 +69,8 @@ const NAV_DEFS = [
   { id: "locations", label: "Locations", need: "list_locations", legacyNeed: "create_location", href: "#/locations" },
   // DEC-341: "Create Location Admin" nav shortcut removed (it opened the location
   // BUSINESS form via #/create). Keep the #/create route / showCreate() for deep links.
-  { id: "catalog", label: "Catalog", need: "catalog", href: "#/catalog" },
+  // Catalog is not in the menu (owner request 2026-12-06). The #/catalog route stays for direct
+  // links and still needs the server key "catalog".
   // Master tables: every admin role sees the lists; only a Super Admin changes them.
   { id: "master", label: "Master tables", need: "master_tables", href: MASTER_DEFAULT_HASH },
   // DEC-390: SA-only; no Assign roles item (HOLD DEC-454).

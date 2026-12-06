@@ -1893,6 +1893,22 @@ tr.no-results td {
   line-height: 1.25;
 }
 .roles-grid__perm { text-align: center; }
+/* The grid keeps to a readable width, so a screen's name sits near its boxes. The three access
+   columns are equal, wide enough for their notes on one line, and centred: the boxes and the
+   notes line up under their headings. (The th/td rule above is more specific than the two
+   single-class rules, so the centring is restated here.) */
+.roles-grid__table { max-width: 60rem; }
+.roles-grid__table th.roles-grid__perm-h,
+.roles-grid__table td.roles-grid__perm {
+  text-align: center;
+  width: 12rem;
+}
+.roles-grid__table .roles-grid__na { white-space: nowrap; }
+@media (max-width: 640px) {
+  .roles-grid__table th.roles-grid__perm-h,
+  .roles-grid__table td.roles-grid__perm { width: auto; }
+  .roles-grid__table .roles-grid__na { white-space: normal; }
+}
 .roles-grid__cellwrap {
   display: inline-flex;
   flex-direction: column;
@@ -2079,6 +2095,23 @@ tr.no-results td {
 }
 .release-check__list { padding-left: 1.25rem; }
 .release-check__list a { color: var(--foreground); }
+.release-check { max-width: 60rem; }
+.release-check__open { margin-top: 2rem; }
+.release-check__open h2 { font-size: 1.05rem; margin: 0 0 0.25rem; }
+.release-check__open-list { list-style: none; margin: 0.75rem 0 0; padding: 0; }
+.release-check__open-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  margin: 0 0 8px;
+  border: 1px solid var(--hairline, var(--color-border));
+  border-radius: var(--radius-card, var(--radius-md));
+  background: var(--surface, var(--color-surface));
+}
+.release-check__open-title { font-weight: 600; }
+.release-check__open-detail { color: var(--text-muted, var(--color-text-muted)); }
+.release-check__open-noted { font-size: var(--text-xs, 0.75rem); color: var(--text-muted, var(--color-text-muted)); }
 
 /* —— Location Options screen (ui/admin-shell/location-options.mjs). Reuses the .partner-form card. —— */
 .location-options-form .lo-checks {

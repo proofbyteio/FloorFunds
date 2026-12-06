@@ -1,6 +1,7 @@
 // DEC-390 / DEC-417: Super Admin Roles & permissions grid (PROVISIONAL UX).
 // No Assign roles page (HOLD DEC-454). Release check is a separate screen (DEC-432).
 import { roleNameTakenMessage } from "./role-name-taken.mjs";
+import { OPEN_ITEMS } from "./open-items.mjs";
 
 const LEVEL_LABELS = ["None", "View", "Edit", "Delete"];
 /** DEC-469 / r5: column index 1=View, 2=Edit, 3=Delete → stored integer level. */
@@ -595,15 +596,15 @@ export async function showRolesGrid(opts) {
       const editPaOnly = s.screen_key === "location_options" && selected !== "partner_admin" && selected !== "super_admin";
       // Only Partner Admin and Client Admin look after users. The server refuses any other role.
       const usersAdminsOnly = s.screen_key === "users" && selected !== "partner_admin" && selected !== "client_admin" && selected !== "super_admin";
+      if (usersAdminsOnly) {
+        // One note across the three columns, not the same words three times.
+        const td = h("td", { className: "roles-grid__perm", colSpan: PERM_COLS.length });
+        td.append(h("span", { className: "roles-grid__na", text: "Partner Admin and Client Admin only" }));
+        tbody.append(h("tr", h("td", { text: screenLabel(s.screen_key) }), td));
+        continue;
+      }
       const cells = PERM_COLS.map(({ col, name }) => {
         const td = h("td", { className: "roles-grid__perm" });
-        if (usersAdminsOnly) {
-          td.append(h("span", {
-            className: "roles-grid__na",
-            text: "Partner and Client Admin only",
-          }));
-          return td;
-        }
         if (catalogHideWrite && col >= 2) {
           td.append(h("span", {
             className: "roles-grid__na",
@@ -984,6 +985,24 @@ export async function showReleaseCheck(opts) {
         ul.append(h("li", a));
       }
       wrap.append(ul);
+    }
+    // Reminders written by hand (open-items.mjs), under the findings the server works out.
+    if (OPEN_ITEMS.length) {
+      const sec = h("section", { className: "release-check__open", "aria-labelledby": "release-open-title" });
+      sec.append(
+        h("h2", { id: "release-open-title", text: "To settle before release" }),
+        h("p", { className: "muted", text: "Noted for later. These are reminders, not checks: nothing here is tested by the server." }),
+      );
+      const ol = h("ul", { className: "release-check__open-list" });
+      for (const item of OPEN_ITEMS) {
+        ol.append(h("li",
+          h("span", { className: "release-check__open-title", text: item.title }),
+          h("span", { className: "release-check__open-detail", text: item.detail }),
+          h("span", { className: "release-check__open-noted", text: "Noted " + item.noted }),
+        ));
+      }
+      sec.append(ol);
+      wrap.append(sec);
     }
     main.replaceChildren(h("h1", { text: "Release check" }), wrap);
   };

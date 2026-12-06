@@ -1,4 +1,5 @@
-// F-07. The Catalog item follows the server need "catalog", and the read API stays 403 without it.
+// F-07. The Catalog screen follows the server need "catalog", and the read API stays 403 without it.
+// The menu no longer lists Catalog (owner request 2026-12-06); the screen opens by its link only.
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -56,7 +57,10 @@ function navLabels() { return navEl.children.map((a) => a.text); }
 
 const shell = await import("./shell.js");
 await shell.started;
-check("catalog-item-shows-with-permission", navLabels().includes("Catalog"), navLabels().join(","));
+check("catalog-is-not-in-the-menu-even-with-permission", !navLabels().includes("Catalog"), navLabels().join(","));
+loc.hash = "#/catalog";
+await shell.started;
+check("catalog-screen-opens-by-link-with-permission", !main.children.map((n) => n.text).join(" ").includes("Access denied"));
 
 screens = ["create_location"];
 loc.hash = "#/home";
