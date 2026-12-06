@@ -1,7 +1,8 @@
 // Sign-in rules (database sign-in, stage 2).
 //   #/sign-in-rules                  password expiry for Super, Partner and Client Admins. Super Admin only.
-//   #/locations/{id}/sign-in-rules   one location's rules: authenticator required, password expiry.
-//                                    Super Admin and Partner Admin change them; others view.
+//   #/locations/{id}/options         the Sign-in section of the Location options page: database or
+//                                    Microsoft Entra; for the database, authenticator required and
+//                                    password expiry. Super Admin and Partner Admin change it; others view.
 // The server decides (can_edit in the GET, and every PUT); this page only reflects it.
 // Client checks mirror LoginConfigApi.SignInRules.cs; the server is authoritative.
 
@@ -273,40 +274,193 @@ export function showAdminSignInRules(ctx) {
   });
 }
 
-/** #/locations/{id}/sign-in-rules: one location's rules. */
-export function showLocationSignInRules(ctx) {
-  const id = ctx.id;
-  return showRules(ctx, {
-    base: "/api/orgs/locations/" + encodeURIComponent(id) + "/sign-in-rules",
-    title: "Sign-in rules",
-    lead: (s) => [s.name, s.client_name].filter(Boolean).join(" · "),
-    section: "People who sign in to this location",
-    back: "#/locations/" + id,
-    crumbs: (s) => [
-      { label: "Locations", href: "#/locations" },
-      { label: s.name || "Location", href: "#/locations/" + id },
-      { label: "Sign-in rules" },
-    ],
-    viewOnly: (s) => (s.status === "inactive" && (ctx.role === "Super Admin" || ctx.role === "Partner Admin")
-      ? "This location is inactive, so its sign-in rules can't be changed."
-      : "You can view this setting but not change it."),
-    expiryHint: "When a password is older than this, the person chooses a new one at their next sign-in.",
-    neverSaved: "Not saved yet. These are the starting values.",
-    savedText: (s) => "Sign-in rules for " + (s.name || "this location") + " were saved.",
-    fields(grid, state, canEdit) {
-      const box = h("div", { className: "lo-checks" });
-      const lab = h("label", { className: "lo-check", htmlFor: "sr-authenticator" });
-      const cb = h("input", { id: "sr-authenticator", name: "authenticator_required", type: "checkbox" });
+const TENANT_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const TENANT_MESSAGE = "Enter the Entra tenant ID, like 11111111-2222-3333-4444-555555555555.";
+
+/**
+ * Turns the sign-in section as typed into the PUT body, or the one error that stops it.
+ * @returns {{ body: object } | { error: "tenant" | "expiry" }}
+ */
+export function readLocationSignIn(raw) {
+  if (raw.method === "entra") {
+    const tenant = String(raw.tenant ?? "").trim().toLowerCase();
+    return TENANT_RE.test(tenant) ? { body: { method: "entra", entra_tenant_id: tenant } } : { error: "tenant" };
+  }
+  const expiry = readExpiry(raw.expiryChoice, raw.expiryDays);
+  if (!expiry.ok) return { error: "expiry" };
+  return { body: { method: "database", authenticator_required: raw.authenticator === true, password_expiry_days: expiry.days } };
+}
+
+function signInChangeLines(ch) {
+  const lines = [];
+  const before = ch.before;
+  const after = ch.after || {};
+  const method = (v) => (v === "entra" ? "Microsoft Entra" : "Database");
+  if (!before || before.method !== after.method) {
+    lines.push(before ? `Sign-in method: ${method(before.method)} → ${method(after.method)}` : `Sign-in method: ${method(after.method)}`);
+  }
+  if (after.method === "entra") {
+    if (!before || before.entra_tenant_id !== after.entra_tenant_id) lines.push(`Entra tenant: ${after.entra_tenant_id || "(blank)"}`);
+    return lines;
+  }
+  return lines.concat(changeLines(ch));
+}
+
+/**
+ * The Sign-in section of the Location options page (#/locations/{id}/options). It has its own
+ * Save: how the location's people sign in (database or Microsoft Entra), and for the database
+ * whether an authenticator is required and when passwords expire.
+ * Adds nothing when the settings cannot be read, so the options above still show.
+ */
+export async function mountLocationSignIn(ctx) {
+  const { main, api, id, denied } = ctx;
+  const base = "/api/orgs/locations/" + encodeURIComponent(id) + "/sign-in-rules";
+  const got = await api(base);
+  if (got.status !== 200) return;
+  let state = got.body;
+  const canEdit = state.can_edit === true;
+
+  const form = h("form", { className: "card partner-form location-options-form sign-in-rules-form", noValidate: true, id: "sign-in-form" });
+  const sec = h("section", { className: "section", "aria-labelledby": "si-sec" });
+  sec.append(h("h2", { className: "section-title", id: "si-sec" }, "Sign-in"));
+  const grid = h("div", { className: "grid" });
+  sec.append(grid);
+  form.append(sec);
+
+  const methodField = h("div", { className: "field span-4" });
+  methodField.append(h("label", { htmlFor: "si-method" }, "People at this location sign in with"));
+  const method = h("select", { id: "si-method", name: "method", className: "field__input" });
+  method.append(h("option", { value: "database" }, "User name and password"), h("option", { value: "entra" }, "Microsoft Entra"));
+  method.value = state.method === "entra" ? "entra" : "database";
+  method.disabled = !canEdit;
+  methodField.append(method, h("p", { className: "hint", id: "si-method-hint" }, "This can't be changed once the location has users."));
+  method.setAttribute("aria-describedby", "si-method-hint");
+  grid.append(methodField);
+
+  // Database: authenticator and password expiry.
+  const dbPart = h("div", { className: "grid si-part", id: "si-database" });
+  const box = h("div", { className: "lo-checks" });
+  const lab = h("label", { className: "lo-check", htmlFor: "sr-authenticator" });
+  const cb = h("input", { id: "sr-authenticator", name: "authenticator_required", type: "checkbox" });
+  cb.checked = state.authenticator_required !== false;
+  cb.disabled = !canEdit;
+  lab.append(cb, h("span", {}, "Require an authenticator code at sign-in"));
+  box.append(lab);
+  dbPart.append(box, h("p", { className: "hint lo-note" },
+    "When on, each person adds this account to an authenticator app on their phone and enters its 6-digit code at every sign-in. A person assigned to several locations follows the strictest of them."));
+  const expiry = expiryControls(dbPart, state.password_expiry_days, canEdit, "When a password is older than this, the person chooses a new one at their next sign-in.");
+
+  // Entra: the tenant.
+  const entraPart = h("div", { className: "grid si-part", id: "si-entra" });
+  const tenantField = h("div", { className: "field span-6" });
+  tenantField.append(h("label", { htmlFor: "si-tenant" }, "Entra tenant ID"));
+  const tenant = h("input", { id: "si-tenant", name: "entra_tenant_id", type: "text", className: "field__input", autocomplete: "off", maxLength: 36, placeholder: "11111111-2222-3333-4444-555555555555" });
+  tenant.value = state.entra_tenant_id || "";
+  tenant.disabled = !canEdit;
+  tenantField.append(tenant, h("p", { className: "hint", id: "si-tenant-hint" }, "The Directory (tenant) ID from the Microsoft Entra admin center. Microsoft handles passwords and the second step."));
+  tenant.setAttribute("aria-describedby", "si-tenant-hint");
+  entraPart.append(tenantField);
+
+  sec.append(dbPart, entraPart);
+  const showParts = () => { dbPart.hidden = method.value !== "database"; entraPart.hidden = method.value !== "entra"; };
+  showParts();
+  method.addEventListener("change", showParts);
+
+  const saved = h("p", { className: "hint lo-note", id: "si-saved" });
+  const setSaved = () => {
+    saved.textContent = state.updated_at ? "Last changed " + when(state.updated_at) + (state.updated_by ? " by " + state.updated_by : "") + "." : "Not saved yet. These are the starting values.";
+  };
+  setSaved();
+  sec.append(saved);
+
+  const actions = h("div", { className: "actions" });
+  let submit = null;
+  if (canEdit) {
+    submit = h("button", { type: "submit", className: "button button--primary btn-primary", id: "si-save" });
+    submit.append(h("span", { className: "btn-primary__press" }, "Save sign-in settings"));
+    actions.append(submit);
+  }
+  form.append(actions);
+
+  const hist = historyBlock(api, base + "/changes", signInChangeLines);
+  hist.toggle.textContent = "View sign-in change history";
+  function note(kind, title, text) {
+    main.querySelector("#sr-result")?.remove();
+    form.before(banner(kind, title, text, "sr-result"));
+  }
+  function clearErrors() {
+    expiry.clearError(form);
+    form.querySelector(".error-summary")?.remove();
+    tenantField.classList.remove("has-error");
+    tenant.removeAttribute("aria-invalid");
+    tenantField.querySelector(".error-text")?.remove();
+  }
+  function tenantError(message) {
+    tenantField.classList.add("has-error");
+    tenant.setAttribute("aria-invalid", "true");
+    tenantField.append(h("p", { className: "error-text", id: "si-tenant-error" }, message));
+    const summary = h("div", { className: "error-summary", role: "alert", id: "error-summary" });
+    summary.append(h("h2", {}, "There is a problem"));
+    const ul = h("ul");
+    const li = h("li");
+    li.append(h("a", { href: "#si-tenant" }, message));
+    ul.append(li);
+    summary.append(ul);
+    form.prepend(summary);
+  }
+
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (!canEdit) return;
+    clearErrors();
+    main.querySelector("#sr-result")?.remove();
+    const expiryRaw = { choice: form.querySelector("#sr-expiry").value, days: form.querySelector("#sr-days").value };
+    const read = readLocationSignIn({ method: method.value, tenant: tenant.value, authenticator: cb.checked, expiryChoice: expiryRaw.choice, expiryDays: expiryRaw.days });
+    if (read.error === "tenant") return tenantError(TENANT_MESSAGE);
+    if (read.error === "expiry") return expiry.showError(form);
+    submit.disabled = true;
+    let res;
+    try {
+      res = await api(base, {
+        method: "PUT",
+        headers: { "content-type": "application/json", "if-match": '"' + String(state.row_version ?? 0) + '"' },
+        body: JSON.stringify(read.body),
+        signal: AbortSignal.timeout(12000),
+      });
+    } catch {
+      submit.disabled = false;
+      return note("error", "Timed out", "The request did not finish. Nothing was confirmed.");
+    }
+    submit.disabled = false;
+    if (res.status === 401) return;
+    if (res.status === 403) return denied();
+    if (res.status === 200) {
+      state = res.body;
+      method.value = state.method === "entra" ? "entra" : "database";
       cb.checked = state.authenticator_required !== false;
-      cb.disabled = !canEdit;
-      lab.append(cb, h("span", {}, "Require an authenticator code at sign-in"));
-      box.append(lab);
-      grid.append(box, h("p", { className: "hint lo-note" },
-        "When on, each person adds this account to an authenticator app on their phone and enters its 6-digit code at every sign-in. A person assigned to several locations follows the strictest of them."));
-      return {
-        read: () => ({ authenticator_required: cb.checked === true }),
-        set(s) { cb.checked = s.authenticator_required !== false; },
-      };
-    },
+      expiry.set(state.password_expiry_days);
+      tenant.value = state.entra_tenant_id || "";
+      showParts();
+      setSaved();
+      hist.close();
+      return note("info", "Saved", "Sign-in settings for " + (state.name || "this location") + " were saved.");
+    }
+    if (res.status === 422) {
+      const field = res.body?.fields?.[0];
+      if (field?.field === "entra_tenant_id") return tenantError(field.code || TENANT_MESSAGE);
+      return expiry.showError(form);
+    }
+    if (res.status === 409 && res.body?.error === "sign_in_method_in_use") {
+      return note("error", "Not saved", "This location already has users, so the way they sign in can't be changed.");
+    }
+    if (res.status === 409 && res.body?.error === "concurrency_conflict") {
+      return note("error", "Not saved", "Someone else changed these settings while you were editing. Reload the page to see their changes, then try again.");
+    }
+    if (res.status === 409 && res.body?.error === "org_inactive") {
+      return note("error", "Not saved", "This location is inactive, so its sign-in settings can't be changed.");
+    }
+    return note("error", "Could not save the sign-in settings", "The server refused the request.");
   });
+
+  main.append(form, hist.toggle, hist.history);
 }

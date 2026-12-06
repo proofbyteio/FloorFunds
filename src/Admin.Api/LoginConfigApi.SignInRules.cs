@@ -8,9 +8,12 @@ namespace Admin.Api;
 // Sign-in rules (database sign-in, stage 2).
 //   /api/sign-in-rules                          the password-expiry rule for Super, Partner and Client Admins.
 //                                               Super Admin only, to read and to change.
-//   /api/orgs/locations/{id}/sign-in-rules      one location's rules: authenticator required, password expiry.
+//   /api/orgs/locations/{id}/sign-in-rules      one location's sign-in settings, shown on the Location options page:
+//                                               database or Entra; for the database, authenticator required and
+//                                               password expiry; for Entra, the tenant.
 //                                               Read with View on location_options; change is Super Admin and
 //                                               Partner Admin with Edit, the same people as Location options.
+//   /api/users                                  create a Partner Admin, Client Admin or location user.
 // The database functions make the same decisions again; this file only gives the refusals their HTTP shape.
 // One part of the partial class LoginConfigApi; the class declaration and shared constants are in LoginConfigApi.cs.
 public sealed partial class LoginConfigApi
@@ -130,7 +133,9 @@ public sealed partial class LoginConfigApi
         ["client_name"] = loc.ClientName,
         ["status"] = loc.Status,
         ["saved"] = saved is not null,
-        // Nothing saved yet: an authenticator is required and passwords never expire.
+        // Nothing saved yet: the database, an authenticator is required and passwords never expire.
+        ["method"] = saved?["method"]?.GetValue<string>() ?? "database",
+        ["entra_tenant_id"] = saved?["entra_tenant_id"]?.GetValue<string>(),
         ["authenticator_required"] = saved?["authenticator_required"]?.GetValue<bool>() ?? true,
         ["password_expiry_days"] = saved?["password_expiry_days"]?.DeepClone(),
         ["row_version"] = saved?["row_version"]?.GetValue<long>() ?? 0L,
@@ -174,21 +179,43 @@ public sealed partial class LoginConfigApi
         await EnsureLocationEditAncestorsActiveAsync(c, tx, loc.ClientId, loc.PartnerId);
 
         var errs = new List<FieldError>();
-        bool required = false;
-        if (o.TryGetProperty("authenticator_required", out var a) && a.ValueKind is JsonValueKind.True or JsonValueKind.False) required = a.GetBoolean();
-        else errs.Add(new("authenticator_required", "Choose whether an authenticator is required."));
-        var (_, days) = ReadExpiryDays(o, errs);
+        string? method = o.TryGetProperty("method", out var mv) && mv.ValueKind == JsonValueKind.String ? mv.GetString() : null;
+        if (method is not ("database" or "entra")) errs.Add(new("method", "Choose Database or Microsoft Entra."));
+        Guid? tenant = null;
+        bool required = true;
+        int? days = null;
+        if (method == "entra")
+        {
+            // Entra decides its own second step and password age; only the tenant is kept.
+            if (o.TryGetProperty("entra_tenant_id", out var tv) && tv.ValueKind == JsonValueKind.String
+                && Guid.TryParseExact(tv.GetString()!.Trim(), "D", out var tid) && tid != Guid.Empty) tenant = tid;
+            else errs.Add(new("entra_tenant_id", "Enter the Entra tenant ID, like 11111111-2222-3333-4444-555555555555."));
+        }
+        else if (method == "database")
+        {
+            if (o.TryGetProperty("authenticator_required", out var a) && a.ValueKind is JsonValueKind.True or JsonValueKind.False) required = a.GetBoolean();
+            else errs.Add(new("authenticator_required", "Choose whether an authenticator is required."));
+            (_, days) = ReadExpiryDays(o, errs);
+        }
         if (errs.Count > 0) throw Validation(errs);
 
         long wrote;
-        await using (var up = new NpgsqlCommand("SELECT auth.save_location_sign_in_rule($1, $2, $3, $4, $5)", c, tx))
+        await using (var up = new NpgsqlCommand("SELECT auth.save_location_sign_in_rule($1, $2, $3, $4, $5, $6, $7)", c, tx))
         {
             up.Parameters.Add(new() { Value = loc.Id });
             up.Parameters.Add(new() { Value = expected });
+            up.Parameters.Add(new() { Value = method! });
+            up.Parameters.Add(new() { Value = (object?)tenant ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
             up.Parameters.Add(new() { Value = required });
             up.Parameters.Add(new() { Value = (object?)days ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Integer });
             up.Parameters.Add(new() { Value = (object?)who.Id.UserName ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Text });
-            wrote = await up.ExecuteScalarAsync() switch { long l => l, int i => i, _ => 0L };
+            try { wrote = await up.ExecuteScalarAsync() switch { long l => l, int i => i, _ => 0L }; }
+            catch (PostgresException e) when (e.MessageText == "sign_in_method_in_use")
+            {
+                // People already sign in to this location one way; changing it would lock them out.
+                await tx.RollbackAsync();
+                throw Err(409, "sign_in_method_in_use");
+            }
         }
         var current = await RuleJsonAsync(c, tx, "SELECT auth.get_location_sign_in_rule($1)::text", loc.Id);
         if (wrote == 0)
@@ -199,5 +226,143 @@ public sealed partial class LoginConfigApi
         }
         await tx.CommitAsync();
         return Json(200, LocationRuleView(who, loc, current));
+    });
+
+    // ---------- POST /api/users ----------
+
+    internal const int TemporaryPasswordHours = 24;
+    internal const int PasswordIterations = 600_000;
+    // No 0/O, 1/l/I: a temporary password is read aloud or copied by hand. Same as the login service's.
+    const string TemporaryAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+
+    /// <summary>Four groups of five characters, always with a letter and a number.</summary>
+    internal static string NewTemporaryPassword()
+    {
+        while (true)
+        {
+            var chars = new char[20];
+            for (var i = 0; i < chars.Length; i++) chars[i] = TemporaryAlphabet[System.Security.Cryptography.RandomNumberGenerator.GetInt32(TemporaryAlphabet.Length)];
+            var text = new string(chars);
+            if (!text.Any(char.IsLetter) || !text.Any(char.IsDigit)) continue;
+            return string.Join('-', Enumerable.Range(0, 4).Select(g => text.Substring(g * 5, 5)));
+        }
+    }
+
+    /// <summary>
+    /// Who may create which role. The database function decides again, by the caller's scope.
+    /// Super Admin: any. Partner Admin: Client Admins and location users. Client Admin: location users.
+    /// </summary>
+    internal static bool MayCreateUser(Caller who, string role) => role switch
+    {
+        "partner_admin" => who.IsSuper,
+        "client_admin" => who.IsSuper || who.IsPartnerAdmin,
+        "supervisor" => who.IsSuper || who.IsPartnerAdmin || who.IsClientAdmin,
+        _ => false,
+    };
+
+    public Task<IResult> CreateUserAsync(HttpContext ctx) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
+    {
+        if (!(who.IsSuper || who.IsPartnerAdmin || who.IsClientAdmin)) throw Err(403, "forbidden");
+        var read = await ReadBodyAsync(ctx);
+        if (read.TimedOut) throw BodyTimeout(ctx, who);
+        if (read.TooLarge) throw Err(413, "payload_too_large");
+        if (ParseObject(read.Bytes) is not { } o) throw Err(400, "malformed_body");
+
+        string? Text(string key) => o.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : null;
+        Guid? Id(string key) => Text(key) is { } t && Guid.TryParseExact(t, "D", out var g) && g != Guid.Empty ? g : null;
+
+        var errs = new List<FieldError>();
+        var role = Text("role");
+        if (role is not ("partner_admin" or "client_admin" or "supervisor")) { errs.Add(new("role", "Choose the kind of user.")); throw Validation(errs); }
+        if (!MayCreateUser(who, role)) throw Err(403, "forbidden");
+
+        Guid? partner = null, client = null;
+        var locations = new List<Guid>();
+        if (role == "partner_admin")
+        {
+            partner = Id("partner_id");
+            if (partner is null) errs.Add(new("partner_id", "Select a partner."));
+        }
+        else
+        {
+            client = Id("client_id");
+            if (client is null) errs.Add(new("client_id", "Select a client."));
+        }
+        if (role == "supervisor")
+        {
+            if (o.TryGetProperty("location_ids", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                foreach (var e in arr.EnumerateArray())
+                    if (e.ValueKind == JsonValueKind.String && Guid.TryParseExact(e.GetString(), "D", out var g) && g != Guid.Empty) locations.Add(g);
+                    else { locations.Clear(); break; }
+            if (locations.Count is < 1 or > 50) errs.Add(new("location_ids", "Select at least one location."));
+        }
+        if (errs.Count > 0) throw Validation(errs);
+
+        // Both are sent for a location user; the database uses the one the chosen locations call for.
+        var username = Text("username") ?? "";
+        var email = Text("email") ?? "";
+        var temporary = NewTemporaryPassword();
+        var salt = System.Security.Cryptography.RandomNumberGenerator.GetBytes(16);
+        var hash = System.Security.Cryptography.Rfc2898DeriveBytes.Pbkdf2(
+            temporary.Normalize(System.Text.NormalizationForm.FormKC), salt, PasswordIterations, System.Security.Cryptography.HashAlgorithmName.SHA256, 32);
+
+        JsonObject made;
+        await using (var cmd = new NpgsqlCommand("SELECT auth.create_user_login($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)::text", c, tx))
+        {
+            cmd.Parameters.Add(new() { Value = role });
+            cmd.Parameters.Add(new() { Value = (object?)partner ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+            cmd.Parameters.Add(new() { Value = (object?)client ?? DBNull.Value, NpgsqlDbType = NpgsqlDbType.Uuid });
+            cmd.Parameters.Add(new() { Value = locations.ToArray(), NpgsqlDbType = NpgsqlDbType.Array | NpgsqlDbType.Uuid });
+            cmd.Parameters.Add(new() { Value = username, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.Add(new() { Value = email, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.Add(new() { Value = opt.TokenIssuer, NpgsqlDbType = NpgsqlDbType.Text });
+            cmd.Parameters.Add(new() { Value = salt });
+            cmd.Parameters.Add(new() { Value = hash });
+            cmd.Parameters.Add(new() { Value = PasswordIterations });
+            cmd.Parameters.Add(new() { Value = TemporaryPasswordHours });
+            try { made = (JsonObject)JsonNode.Parse((string)(await cmd.ExecuteScalarAsync())!)!; }
+            // The database refuses a partner or client outside the caller's own.
+            catch (PostgresException e) when (e.SqlState == "42501")
+            {
+                await tx.RollbackAsync();
+                throw Err(403, "forbidden");
+            }
+            catch (PostgresException e) when (e.SqlState is "22023" or "23505")
+            {
+                await tx.RollbackAsync();
+                var (field, message) = e.MessageText switch
+                {
+                    "bad_username" => ("username", "Enter a user name of 3 to 64 characters: lower-case letters, numbers, and . _ @ -"),
+                    "username_taken" => ("username", "That user name is already in use."),
+                    "bad_email" => ("email", "Enter the person's Microsoft account email, like name@example.com."),
+                    "email_taken" => ("email", "That Microsoft account already has a user."),
+                    "partner_not_available" => ("partner_id", "Select an active partner."),
+                    "client_not_available" => ("client_id", "Select an active client."),
+                    "location_required" => ("location_ids", "Select at least one location."),
+                    "location_not_available" => ("location_ids", "Select active locations of this client."),
+                    "mixed_sign_in_methods" => ("location_ids", "These locations sign in different ways. Choose locations that all use the database, or all use the same Entra tenant."),
+                    _ => ("role", "The user could not be created."),
+                };
+                throw Validation([new(field, message)]);
+            }
+        }
+        await tx.CommitAsync();
+        var method = made["method"]!.GetValue<string>();
+        var body = new JsonObject
+        {
+            ["user_id"] = made["user_id"]!.GetValue<string>(),
+            ["role"] = role,
+            ["method"] = method,
+        };
+        if (method == "database")
+        {
+            body["username"] = made["username"]!.GetValue<string>();
+            // Shown once, here. Only its hash is stored.
+            body["temporary_password"] = temporary;
+            body["valid_hours"] = TemporaryPasswordHours;
+        }
+        else body["email"] = made["email"]!.GetValue<string>();
+        ctx.Response.Headers.CacheControl = "no-store";
+        return Json(201, body);
     });
 }

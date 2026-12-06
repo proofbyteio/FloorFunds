@@ -692,7 +692,8 @@ DECLARE
     'auth.get_admin_sign_in_rule()',
     'auth.save_admin_sign_in_rule(bigint, integer, text)',
     'auth.get_location_sign_in_rule(uuid)',
-    'auth.save_location_sign_in_rule(uuid, bigint, boolean, integer, text)',
+    'auth.save_location_sign_in_rule(uuid, bigint, text, uuid, boolean, integer, text)',
+    'auth.create_user_login(text, uuid, uuid, uuid[], text, text, text, bytea, bytea, integer, integer)',
     'auth.list_sign_in_rule_changes(uuid)'
   ];
 BEGIN
@@ -706,7 +707,7 @@ BEGIN
     EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, r);
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', fn);
   END LOOP;
-  FOREACH t IN ARRAY ARRAY['location_sign_in_rule', 'sign_in_rule_change'] LOOP
+  FOREACH t IN ARRAY ARRAY['location_sign_in_rule', 'sign_in_rule_change', 'user_entra_login'] LOOP
     EXECUTE format('REVOKE ALL ON TABLE auth.%I FROM PUBLIC', t);
     EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_select', t);
     EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_insert', t);
@@ -717,16 +718,19 @@ BEGIN
   EXECUTE format('GRANT SELECT, INSERT, UPDATE ON auth.location_sign_in_rule TO %I', r);
   EXECUTE format('CREATE POLICY location_sign_in_rule_definer_update ON auth.location_sign_in_rule FOR UPDATE TO %I USING (true) WITH CHECK (true)', r);
   EXECUTE format('GRANT SELECT, INSERT ON auth.sign_in_rule_change TO %I', r);
+  EXECUTE format('GRANT SELECT, INSERT ON auth.user_entra_login TO %I', r);
+  EXECUTE format('GRANT SELECT ON auth.partner, auth.client TO %I', r);
   EXECUTE format('GRANT SELECT, UPDATE ON auth.login_setting TO %I', r);
   EXECUTE 'DROP POLICY IF EXISTS login_setting_definer_update ON auth.login_setting';
   EXECUTE format('CREATE POLICY login_setting_definer_update ON auth.login_setting FOR UPDATE TO %I USING (true) WITH CHECK (true)', r);
   EXECUTE format('GRANT SELECT ON auth.location, auth.admin_assignment TO %I', r);
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
-    EXECUTE format('REVOKE ALL ON TABLE auth.location_sign_in_rule, auth.sign_in_rule_change, auth.login_setting FROM %I', api);
+    EXECUTE format('REVOKE ALL ON TABLE auth.location_sign_in_rule, auth.sign_in_rule_change, auth.login_setting, auth.user_entra_login FROM %I', api);
     EXECUTE format(
       'GRANT EXECUTE ON FUNCTION auth.get_admin_sign_in_rule(), auth.save_admin_sign_in_rule(bigint, integer, text), '
-      || 'auth.get_location_sign_in_rule(uuid), auth.save_location_sign_in_rule(uuid, bigint, boolean, integer, text), '
-      || 'auth.list_sign_in_rule_changes(uuid) TO %I', api);
+      || 'auth.get_location_sign_in_rule(uuid), auth.save_location_sign_in_rule(uuid, bigint, text, uuid, boolean, integer, text), '
+      || 'auth.list_sign_in_rule_changes(uuid), '
+      || 'auth.create_user_login(text, uuid, uuid, uuid[], text, text, text, bytea, bytea, integer, integer) TO %I', api);
   END IF;
 END
 $sign_in_rules_own$;

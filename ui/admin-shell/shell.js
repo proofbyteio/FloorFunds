@@ -37,7 +37,8 @@ import { showRolesGrid, showReleaseCheck } from "./roles-grid.mjs";
 import { showLocationOptions } from "./location-options.mjs";
 import { MASTER_DEFAULT_HASH, MASTER_LISTS, showMasterTable, showSupportedTypes } from "./master-table.mjs";
 import { showFeeConfig, showPlayerTiers } from "./fee-config.mjs";
-import { showAdminSignInRules, showLocationSignInRules } from "./sign-in-rules.mjs";
+import { mountLocationSignIn, showAdminSignInRules } from "./sign-in-rules.mjs";
+import { showCreateUser } from "./create-user.mjs";
 import { startIdleWatchInPage } from "./idle.mjs";
 
 const main = document.querySelector("#main");
@@ -72,6 +73,8 @@ const NAV_DEFS = [
   { id: "master", label: "Master tables", need: "master_tables", href: MASTER_DEFAULT_HASH },
   // DEC-390: SA-only; no Assign roles item (HOLD DEC-454).
   { id: "roles", label: "Roles & permissions", need: "roles", href: "#/roles" },
+  // Create a Partner Admin, Client Admin or location user. Super, Partner and Client Admins.
+  { id: "users", label: "Create user", need: "users", href: "#/users/new" },
   // Password expiry for Super, Partner and Client Admins. Super Admin only.
   { id: "sign-in-rules", label: "Sign-in rules", need: "sign_in_rules", href: "#/sign-in-rules" },
   // DEC-432: own Release check screen under SA menu (PROVISIONAL).
@@ -163,7 +166,7 @@ const uuidRe = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9
 const orgsNewRe = new RegExp("^/orgs/(" + uuidRe + ")/locations/new/?$");
 const orgsSignInRe = new RegExp("^/orgs/(" + uuidRe + ")/locations/(" + uuidRe + ")/sign-in/?$");
 const orgEntityRe = new RegExp(
-  "^(partners|clients|locations)(?:/(new)|/(" + uuidRe + ")(?:/(edit|options|supported-types|player-tiers|fees|sign-in-rules))?)?$",
+  "^(partners|clients|locations)(?:/(new)|/(" + uuidRe + ")(?:/(edit|options|supported-types|player-tiers|fees))?)?$",
 );
 
 function orgsRoute() {
@@ -192,6 +195,7 @@ function parseRoute() {
   if (path === "roles") return { nav: "roles", view: "roles" };
   if (path === "release-check") return { nav: "release-check", view: "release-check" };
   if (path === "sign-in-rules") return { nav: "sign-in-rules", view: "admin-sign-in-rules" };
+  if (path === "users/new") return { nav: "users", view: "create-user" };
   // Master tables: #/master opens the first list; #/master/{list} opens that list.
   if (path === "master") return { nav: "master", view: "master", list: MASTER_LISTS[0].list };
   if (path.startsWith("master/")) {
@@ -229,7 +233,7 @@ function parseRoute() {
     return kind === "locations" ? { nav: kind, view: "supported-types", entity, kind, id: m[3] } : { nav: "", view: "denied" };
   }
   // Player tiers and Fee configuration screens: locations only.
-  if (m[3] && (m[4] === "player-tiers" || m[4] === "fees" || m[4] === "sign-in-rules")) {
+  if (m[3] && (m[4] === "player-tiers" || m[4] === "fees")) {
     return kind === "locations" ? { nav: kind, view: m[4], entity, kind, id: m[3] } : { nav: "", view: "denied" };
   }
   if (m[3]) return { nav: kind, view: "detail", entity, kind, id: m[3] };
@@ -295,7 +299,6 @@ const LOCATION_SUBNAV = [
   { id: "supported-types", label: "Supported types", need: "location_options", href: (id) => `#/locations/${id}/supported-types`, views: ["supported-types"] },
   { id: "player-tiers", label: "Player tiers", need: "location_options", href: (id) => `#/locations/${id}/player-tiers`, views: ["player-tiers"] },
   { id: "fees", label: "Fee configuration", need: "location_options", href: (id) => `#/locations/${id}/fees`, views: ["fees"] },
-  { id: "sign-in-rules", label: "Sign-in rules", need: "location_options", href: (id) => `#/locations/${id}/sign-in-rules`, views: ["sign-in-rules"] },
 ];
 
 /** @param {{ locationId?: string, view?: string, list?: string }} [ctx] the open location, or the open master list */
@@ -1452,6 +1455,11 @@ async function draw() {
     if (!grant.includes("sign_in_rules")) return denied();
     return showAdminSignInRules({ main, api, denied, setCrumbs, setViewOnlyChrome });
   }
+  if (r.view === "create-user") {
+    // The server decides who may create which role; the menu key only hides the entry.
+    if (!grant.includes("users")) return denied();
+    return showCreateUser({ main, api, denied, setCrumbs, setViewOnlyChrome, role: navRole });
+  }
   if (r.view === "location-create-admin") return showCreate();
 
   if (r.view === "my-partner") {
@@ -1492,7 +1500,10 @@ async function draw() {
   }
   if (r.view === "options") {
     // The server decides View / Edit (screen key location_options); a 403 shows Access denied.
-    return showLocationOptions({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome, role: navRole });
+    await showLocationOptions({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome, role: navRole });
+    // The Sign-in section (database or Entra, authenticator, password expiry) has its own Save.
+    if (main.querySelector(".location-options-form")) await mountLocationSignIn({ main, api, id: r.id, denied });
+    return;
   }
   if (r.view === "supported-types") {
     // Same screen key as Location options: View to read, Edit (Super Admin, Partner Admin) to change.
@@ -1504,9 +1515,6 @@ async function draw() {
   }
   if (r.view === "fees") {
     return showFeeConfig({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome, role: navRole });
-  }
-  if (r.view === "sign-in-rules") {
-    return showLocationSignInRules({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome, role: navRole });
   }
   if (r.view === "create") {
     if (r.entity === "partner") return showPartners();

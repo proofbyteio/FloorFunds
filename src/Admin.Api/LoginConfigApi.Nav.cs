@@ -53,6 +53,8 @@ public sealed partial class LoginConfigApi
         // Location Options screen: the shell links it from location detail only with View on location_options.
         if (who.MayReadLocations && who.Grant.Meets(ScreenLevels.LocationOptions, ScreenLevels.View))
             screens.Add("location_options");
+        // Create user: Super Admin, Partner Admin and Client Admin, each for the roles below their own.
+        if (who.IsSuper || who.IsPartnerAdmin || who.IsClientAdmin) screens.Add("users");
         // Master tables (owner request 2026-12-01): every admin role sees the lists; only a Super Admin changes them.
         if (who.MayReadLocations) screens.Add("master_tables");
         // DEC-498 / DEC-499: catalog only when Catalog View (CatalogNav still applies for role class).

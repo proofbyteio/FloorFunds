@@ -2171,3 +2171,11 @@ table.mt-table tr.fc-general td { color: var(--text-muted, var(--color-text-mute
   }
   table.fc-table tbody td[data-label]:not([data-label="Transaction type"]):not([data-label="Status"]) { grid-column: 1 / -1; white-space: normal; }
 }
+
+/* Create user: the result card, and the sign-in parts on Location options. */
+.create-user-result { max-width: 720px; margin: 0 0 16px; }
+.create-user-result__list { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 12px; }
+.create-user-result__list dt { color: var(--text-muted, var(--color-text-muted)); }
+.create-user-result__list dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.create-user-form .field .lo-check { display: flex; }
+#cu-made-password { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: 0.04em; }

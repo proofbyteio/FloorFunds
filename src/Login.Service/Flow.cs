@@ -70,14 +70,14 @@ public static partial class Flow
         }
         void Advance(SignInTx tx)
         {
-            if (!tx.NeedsAuthenticator && !tx.CodeDone) tx.Stage = "code";
+            if (tx.UsesAuthenticator && !tx.NeedsAuthenticator && !tx.CodeDone) tx.Stage = "code";
             else if (tx.NeedsPassword) tx.Stage = "new-password";
-            else if (tx.NeedsAuthenticator) { tx.PendingSecret ??= RandomNumberGenerator.GetBytes(Totp.SecretBytes); tx.Stage = "authenticator"; }
+            else if (tx.UsesAuthenticator && tx.NeedsAuthenticator) { tx.PendingSecret ??= RandomNumberGenerator.GetBytes(Totp.SecretBytes); tx.Stage = "authenticator"; }
             else tx.Stage = "done";
         }
         void Restart(SignInTx tx)
         {
-            tx.Stage = "username"; tx.UserId = Guid.Empty; tx.Username = ""; tx.AdminType = "";
+            tx.Stage = "username"; tx.UserId = Guid.Empty; tx.Username = ""; tx.AdminType = ""; tx.PartnerId = null; tx.UsesAuthenticator = true;
             tx.CodeDone = false; tx.NeedsPassword = false; tx.NeedsAuthenticator = false; tx.PendingSecret = null;
         }
 
@@ -277,7 +277,7 @@ public static partial class Flow
                     if (await db.FailedAsync(user.UserId, opt.LockoutThreshold, opt.LockoutMinutes, ct))
                         await db.EventAsync("auth.account.locked", true, user.UserId, new { minutes = opt.LockoutMinutes, cause = "wrong_password" }, Ip(c), Ua(c), ct);
                 }
-                else if (!user.Active || user.AdminType != "super") reason = "not_allowed";
+                else if (!user.Active || !user.MaySignIn) reason = "not_allowed";
                 else if (user.TempExpired) { reason = "temporary_password_expired"; shown = "This temporary password has expired. Ask for a new one."; }
             }
             catch (NpgsqlException) { return Unavailable(); }
@@ -294,15 +294,19 @@ public static partial class Flow
             lock (store.Gate)
             {
                 if (!store.Tx.TryGetValue(txId, out var tx) || tx.Stage != "password") return Results.Redirect(P + "/signin");
-                tx.UserId = user!.UserId; tx.Username = user.Username; tx.AdminType = user.AdminType!; tx.PasswordAt = now;
+                tx.UserId = user!.UserId; tx.Username = user.Username; tx.AdminType = user.AdminType!; tx.PartnerId = user.PartnerId; tx.PasswordAt = now;
+                tx.UsesAuthenticator = user.AuthenticatorRequired;
                 tx.NeedsPassword = user.MustChange || user.PasswordExpired;
                 tx.PasswordWhy = user.MustChange ? "temporary" : "expired";
                 tx.NeedsAuthenticator = user.TotpSecret is null;
                 tx.CodeDone = false;
                 Reissue(c, tx);
                 Advance(tx);
-                return Show(c, tx, null);
+                // Only a location user whose locations ask for no authenticator is done at this point.
+                if (tx.Stage != "done") return Show(c, tx, null);
+                txId = tx.Id;
             }
+            return await Finish(c, txId, ct);
         });
 
         app.MapPost(P + "/signin/code", async (HttpContext c) =>
@@ -330,7 +334,7 @@ public static partial class Flow
             try
             {
                 var user = await db.FindAsync(username, ct);
-                bool usable = user is { Locked: false, Active: true, AdminType: "super", TotpSecret: not null } && user.UserId == userId;
+                bool usable = user is { Locked: false, Active: true, MaySignIn: true, TotpSecret: not null } && user.UserId == userId;
                 if (usable)
                 {
                     var secret = box.Open(user!.TotpSecret!, user.UserId);
@@ -478,7 +482,11 @@ public static partial class Flow
             lock (store.Gate) { store.Tx.TryGetValue(txId, out tx); }
             if (tx is null || tx.Stage != "done") return Results.Redirect(P + "/signin");
             var now = Now();
-            var session = new LoginSession { Sid = LoginStore.NewHandle(), UserId = tx.UserId, Username = tx.Username, AdminType = tx.AdminType, AuthTime = now, LastSeen = now };
+            var session = new LoginSession
+            {
+                Sid = LoginStore.NewHandle(), UserId = tx.UserId, Username = tx.Username, AdminType = tx.AdminType, PartnerId = tx.PartnerId,
+                AuthTime = now, LastSeen = now, Amr = tx.UsesAuthenticator ? ["pwd", "otp", "mfa"] : ["pwd"],
+            };
             bool recorded;
             try
             {

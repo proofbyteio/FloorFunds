@@ -131,9 +131,9 @@ Open:
 
 ## 5a. Database sign-in (user name, password, authenticator code)
 
-The stand-in above signs in fixture users. The database sign-in (`src/Login.Service`) signs in a real
-Super Admin whose password is kept in the database and who confirms each sign-in with a code from an
-authenticator app on their phone. Windows only for now; the `.sh` scripts still start the stand-in.
+The stand-in above signs in fixture users. The database sign-in (`src/Login.Service`) signs in real
+people whose passwords are kept in the database, starting with a Super Admin who confirms each sign-in
+with a code from an authenticator app on their phone. Windows only for now; the `.sh` scripts still start the stand-in.
 
 ```powershell
 pwsh -File scripts/local/start.ps1 -DbLogin
@@ -154,13 +154,28 @@ it shows. Every later sign-in asks for the user name, the password and a new cod
 Rules: at least 12 characters with letters and numbers, not containing the user name, not one of the
 last 5 passwords. Five wrong tries in a row pause sign-in for 30 minutes. A code works once.
 
-Sign-in rules are set on two screens. **Sign-in rules** in the Super Admin menu sets how often Super,
-Partner and Client Admin passwords expire (Never, 30, 60, 90 or a custom 1 to 365 days); an expired
-password still signs in, and the person then has to choose a new one. **Sign-in rules** under an open
-location sets, for the people who sign in to that location, whether an authenticator is required and
-how often passwords expire. Super Admins and Partner Admins change a location's rules; every change is
-kept with who made it. The location rules are stored now and take effect when location users move to
-the database sign-in.
+**Create user** in the menu adds the other people. Choose the kind of user, then work down: a Partner
+Admin needs a partner; a Client Admin a partner and a client; a location user a partner, a client and
+one or more of that client's locations. A Super Admin creates any of them, a Partner Admin creates
+Client Admins and location users under their partner, a Client Admin creates location users under
+their client. The page shows a temporary password once (24 hours, one sign-in); nobody types a
+password for someone else.
+
+How a location's people sign in is set in the **Sign-in** part of its **Location options** page:
+
+| Setting | Meaning |
+|---|---|
+| User name and password | Kept in the database. Choose whether an authenticator code is required, and how often passwords expire (Never, 30, 60, 90 or a custom 1 to 365 days). |
+| Microsoft Entra | Enter the Entra tenant ID. Create user then asks only for the person's Microsoft account email. Signing in through Microsoft is not built yet. |
+
+A person assigned to several locations follows the strictest of them, and the locations chosen for one
+person must all sign in the same way. Once a location has users, its way of signing in can't be
+switched; the authenticator and expiry settings still can. Super Admins and Partner Admins change
+these settings and every change is kept with who made it.
+
+Partner Admins and Client Admins always sign in with a user name, password and authenticator code.
+**Sign-in rules** in the Super Admin menu sets how often Super, Partner and Client Admin passwords
+expire; an expired password still signs in, and the person then has to choose a new one.
 
 The login service keeps three files in `.local-run/login/`: `data.key` (protects the authenticator
 keys stored in the database), `signing-key.pem` (signs tokens) and `shell-client.secret`. Keep

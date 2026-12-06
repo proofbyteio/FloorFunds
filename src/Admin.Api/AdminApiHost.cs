@@ -53,6 +53,7 @@ public static class AdminApiHost
         app.MapGet("/api/sign-in-rules", (Func<HttpContext, Task<IResult>>)(ctx => api.GetAdminSignInRuleAsync(ctx)));
         app.MapPut("/api/sign-in-rules", (Func<HttpContext, Task<IResult>>)(ctx => api.PutAdminSignInRuleAsync(ctx)));
         app.MapGet("/api/sign-in-rules/changes", (Func<HttpContext, Task<IResult>>)(ctx => api.AdminSignInRuleChangesAsync(ctx)));
+        app.MapPost("/api/users", (Func<HttpContext, Task<IResult>>)(ctx => api.CreateUserAsync(ctx)));
         // Master tables (owner request 2026-12-01): the supported values for a location, and the four lists.
         app.MapGet("/api/orgs/locations/{location_id}/supported-types", (HttpContext ctx, string location_id) => api.GetLocationSupportedTypesAsync(ctx, location_id));
         app.MapPut("/api/orgs/locations/{location_id}/supported-types", (HttpContext ctx, string location_id) => api.PutLocationSupportedTypesAsync(ctx, location_id));
