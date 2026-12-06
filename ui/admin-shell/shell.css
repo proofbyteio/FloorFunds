@@ -26,6 +26,10 @@
   width: 36px;
   height: 36px;
 }
+.shell__nav .admin-lockup--full .admin-lockup__mark {
+  width: auto;
+  height: var(--lockup-full-height-sidebar);
+}
 .shell__nav .admin-lockup__name {
   font-weight: 600;
   font-size: 1rem;
@@ -156,7 +160,7 @@
   flex: none;
 }
 .mobile-lockup__mark {
-  width: 28px;
+  width: auto;
   height: 28px;
   display: block;
 }

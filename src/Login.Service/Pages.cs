@@ -56,9 +56,9 @@ public sealed class Pages
 
     string Brand()
     {
-        var src = WebUtility.HtmlEncode(_opt.IssuerPath + "/ui/logo-1.svg");
+        var src = WebUtility.HtmlEncode(_opt.IssuerPath + "/ui/logo-lockup-dark.png");
         var name = WebUtility.HtmlEncode(_opt.ProductName);
-        return $"""<span class="admin-lockup admin-lockup--signin"><img class="admin-lockup__mark" src="{src}" alt=""><span class="admin-lockup__name" title="{name}">{name}</span></span>""";
+        return $"""<span class="admin-lockup admin-lockup--signin admin-lockup--full"><img class="admin-lockup__mark" src="{src}" alt=""><span class="admin-lockup__name" title="{name}">{name}</span></span>""";
     }
 
     public IResult Page(string title, string content, int status = 200) => new PageResult(
@@ -87,6 +87,7 @@ public sealed class Pages
         app.MapGet(p + "/ui/login.css", () => Ui("login.css", "text/css; charset=utf-8"));
         app.MapGet(p + "/ui/theme-tokens.css", () => Theme("theme-tokens.css", "text/css; charset=utf-8"));
         app.MapGet(p + "/ui/logo-1.svg", () => Theme("logo-1.svg", "image/svg+xml"));
+        app.MapGet(p + "/ui/logo-lockup-dark.png", () => Theme("logo-lockup-dark.png", "image/png"));
         app.MapGet(p + "/ui/favicon.ico", () => Theme("favicon.ico", "image/x-icon"));
         app.MapGet(p + "/ui/favicon-32x32.png", () => Theme("favicon-32x32.png", "image/png"));
         app.MapGet(p + "/ui/favicon-16x16.png", () => Theme("favicon-16x16.png", "image/png"));

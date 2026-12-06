@@ -24,3 +24,15 @@
 /* "or" between the user name form and the Microsoft button. */
 .login-or { display: flex; align-items: center; gap: .75rem; margin: 1rem 0; color: var(--text-muted, var(--color-text-muted)); font-size: .875rem; }
 .login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid var(--hairline, var(--color-border)); }
+
+/* The full logo (mark and name in one image). The product name stays in the page as the accessible
+   name; it is only hidden from view, because the image already shows it. */
+.admin-lockup--full.admin-lockup--signin .admin-lockup__mark { width: auto; height: 64px; }
+.admin-lockup--full .admin-lockup__name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
