@@ -94,10 +94,10 @@ const fontFiles = {
   "ui/theme/fonts/InterVariable-Italic.woff2": "e564f652916db6c139570fefb9524a77c4d48f30c92928de9db19b6b5c7a262a",
   "ui/theme/fonts/LICENSE.txt": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a",
   "ui/theme/logo-1.svg": "117217d83459f9215cd379a759b7e2e2902111760c2f853de85d9f7ef235165e",
-  "ui/theme/favicon.ico": "c568d5cf976ce09ce47fb914ee23529b96109b2b742bfecb065766932600aea8",
-  "ui/theme/favicon-32x32.png": "f9afacde45f3183612ab1d9fc79bf4aace22b3406e25e9d05a6c9e37cff4eb41",
-  "ui/theme/favicon-16x16.png": "8e0954cb63b1069135091de40160f08432387114b1ad760e0ff6111392151c6d",
-  "ui/theme/apple-touch-icon.png": "4c5ff5af68095839d9c4a13169fc0bd6656b8b807204076781801ec48e97d48e",
+  "ui/theme/favicon.ico": "6ab1d6c580c14d0b5e11c5151abff79466be668cbd269bb58e3008841ebc2fed",
+  "ui/theme/favicon-32x32.png": "4b36de6956b360a5a4933f8dc543336647611152aaf03719fe731d3edcad2714",
+  "ui/theme/favicon-16x16.png": "7d10721f8b8b2886a7fe35c89a9d5d4fd6e238314004f7b5317e04838c714401",
+  "ui/theme/apple-touch-icon.png": "6ef40ea71cfcc8822386429d0dfa8e6b21ae4cbacdaf81e17b8ea8993c9f5d46",
 };
 for (const [rel, want] of Object.entries(fontFiles)) {
   // Text files are hashed with LF line endings (the pinned values are of the committed files; a Windows checkout with core.autocrlf=true
