@@ -42,12 +42,13 @@ public static class FeeConfigurationDocs
         var readGate = Slice(api, "LocationForFeeReadAsync(Caller who,", "\n    }\n");
         Ok("write-gate-refuses-other-role-classes-first-and-audits-it", GateRefusesFirst(gate));
         Ok("write-gate-needs-edit-scope-active-location-and-active-parents",
-            Before(gate, "await EnsureLevel(who, ScreenLevels.LocationOptions, ScreenLevels.Edit);", "await LocationForOptionsAsync(who, c, tx, id);")
+            Before(gate, "await EnsureLevel(who, screen, need);", "await LocationForOptionsAsync(who, c, tx, id);")
             && Before(gate, "await LocationForOptionsAsync(who, c, tx, id);", "if (loc.Status == \"inactive\") throw Err(409, \"org_inactive\");")
             && Has(gate, "await EnsureLocationEditAncestorsActiveAsync(c, tx, loc.ClientId, loc.PartnerId);"));
         Ok("read-gate-needs-view-and-scope",
             Has(readGate, "if (!who.MayReadLocations) throw Err(403, \"forbidden\");")
-            && Before(readGate, "await EnsureLevel(who, ScreenLevels.LocationOptions, ScreenLevels.View);", "await LocationForOptionsAsync(who, c, tx, id);"));
+            && Before(readGate, "await EnsureLevel(who, screen, ScreenLevels.View);", "await LocationForOptionsAsync(who, c, tx, id);")
+            && Has(gate, "string screen = ScreenLevels.Fees, int need = ScreenLevels.Edit)") && Has(readGate, "string screen = ScreenLevels.Fees)"));
         var writers = new[] { "SaveLocationPlayerTierAsync(", "SetLocationPlayerTierActiveAsync(", "AddLocationFeeAsync(", "SetLocationFeeStateAsync(" }
             .Select(n => Slice(api, "public Task<IResult> " + n, "\n    });")).ToArray();
         var readers = new[] { "GetLocationPlayerTiersAsync(", "GetLocationFeesAsync(" }
@@ -58,7 +59,12 @@ public static class FeeConfigurationDocs
             readers.All(r => FirstStatement(r) == "var loc = await LocationForFeeReadAsync(who, c, tx, id);"));
         Ok("changes-and-status-need-if-match", Count(api, "ExpectedVersion(ctx);") == 3);
         Ok("writes-record-the-sign-in-name", Count(api, "cmd.Parameters.Add(TextOrNull(who.Id.UserName));") == 4);
-        Ok("can-edit-follows-the-location-options-rule", Has(api, "[\"can_edit\"] = MayEditLocationOptions(who) && loc.Status == \"active\","));
+        Ok("can-edit-and-can-delete-follow-the-screens-own-row",
+            Has(api, "[\"can_edit\"] = FeeEditorClass(who) && who.Grant.Meets(screen, ScreenLevels.Edit) && loc.Status == \"active\",")
+            && Has(api, "[\"can_delete\"] = FeeEditorClass(who) && who.Grant.Meets(screen, ScreenLevels.Delete) && loc.Status == \"active\",")
+            && Has(api, "static bool FeeEditorClass(Caller who) => who.IsAdmin || who.IsClientAdmin;"));
+        Ok("deleting-a-fee-needs-the-delete-level",
+            Has(api, "await LocationForFeeWriteAsync(who, c, tx, id, ScreenLevels.Fees, action == \"delete\" ? ScreenLevels.Delete : ScreenLevels.Edit);"));
         Ok("overlap-and-unknown-choices-are-field-errors",
             Has(api, "case \"overlap\": throw Validation([new(\"amount_from\", FeeOverlapCopy)]);")
             && Has(api, "case \"unknown_type\":") && Has(api, "case \"unknown_tier\":") && Has(api, "case \"unknown_terminal\":"));
@@ -142,6 +148,15 @@ public static class FeeConfigurationDocs
         Ok("editor-rule-is-super-admin-or-the-partners-admin",
             Has(edits, "AND (auth.actor_is_global() OR auth.actor_can_partner(l.partner_id)))")
             && !Has(edits, "actor_can_client") && !Has(edits, "actor_has_location"));
+        // Migration 20261210120000_DynamicPricing widens it to the client's Client Admin, never to a location user.
+        var pricing = Read("src", "Auth.Data", "Migrations", "DynamicPricing.sql");
+        var edits2 = Slice(pricing, "CREATE OR REPLACE FUNCTION auth._actor_edits_location(", "\n$fn$;");
+        Ok("editor-rule-now-includes-the-clients-admin-and-nobody-else",
+            Has(edits2, "OR auth.actor_can_partner(l.partner_id)") && Has(edits2, "OR (l.client_id IS NOT NULL AND auth.actor_can_client(l.client_id))))")
+            && !Has(edits2, "actor_has_location"));
+        Ok("fees-and-dynamic-pricing-have-their-own-rows",
+            Has(pricing, "('fees', 3, false, 68),") && Has(pricing, "('dynamic_pricing', 3, false, 69)")
+            && Has(pricing, "screen_key NOT IN ('fees', 'dynamic_pricing') OR level <= 1 OR role_id IN ('partner_admin', 'client_admin'));"));
         Ok("read-functions-use-the-view-scope",
             new[] { "auth.list_location_player_tiers(", "auth.get_location_fees(" }
                 .All(f => Has(Slice(sql, "CREATE OR REPLACE FUNCTION " + f, "\n$fn$;"), "IF NOT auth._actor_views_location(p_location) THEN")));
@@ -167,11 +182,11 @@ public static class FeeConfigurationDocs
 
         // ---- shell ----
         Ok("shell-routes-are-locations-only",
-            Has(shell, "(?:/(edit|options|supported-types|player-tiers|fees))?)?$\"")
+            Has(shell, "(?:/(edit|options|supported-types|player-tiers|fees|pricing))?)?$\"")
             && Has(shell, "return kind === \"locations\" ? { nav: kind, view: m[4], entity, kind, id: m[3] } : { nav: \"\", view: \"denied\" };"));
         Ok("location-submenu-links-them-only-with-the-screen-key",
-            Has(shell, "{ id: \"player-tiers\", label: \"Player tiers\", need: \"location_options\", href: (id) => `#/locations/${id}/player-tiers`, views: [\"player-tiers\"] },")
-            && Has(shell, "{ id: \"fees\", label: \"Fee configuration\", need: \"location_options\", href: (id) => `#/locations/${id}/fees`, views: [\"fees\"] },"));
+            Has(shell, "{ id: \"player-tiers\", label: \"Player tiers\", need: \"fees\", href: (id) => `#/locations/${id}/player-tiers`, views: [\"player-tiers\"] },")
+            && Has(shell, "{ id: \"fees\", label: \"Fee configuration\", need: \"fees\", href: (id) => `#/locations/${id}/fees`, views: [\"fees\"] },"));
         Ok("pages-follow-the-servers-can-edit", Count(page, "const canEdit = state.can_edit === true;") == 2);
         Ok("page-sends-if-match-on-change-and-row-actions",
             Count(page, "\"if-match\": '\"' + String(target.row_version) + '\"'") == 1
@@ -181,7 +196,7 @@ public static class FeeConfigurationDocs
             !Regex.IsMatch(page, "method: \"DELETE\"") && Has(page, "\"Confirm delete\"") && Has(page, "confirming = fee.fee_id;"));
 
         // ---- mutants ----
-        var m1 = gate.Replace("        if (!who.IsAdmin)\n", "        if (false)\n", StringComparison.Ordinal);
+        var m1 = gate.Replace("        if (!FeeEditorClass(who))\n", "        if (false)\n", StringComparison.Ordinal);
         Ok("mutant-role-class-check-removed-caught", m1 != gate && !GateRefusesFirst(m1));
         var m2 = writers[2].Replace("        var loc = await LocationForFeeWriteAsync(who, c, tx, id);\n", "", StringComparison.Ordinal);
         Ok("mutant-gate-removed-from-fee-save-caught", m2 != writers[2] && !GateFirst(m2));
@@ -239,13 +254,15 @@ public static class FeeConfigurationDocs
             .FirstOrDefault(l => l.Length > 0 && !l.StartsWith("//", StringComparison.Ordinal)) ?? "";
     }
 
-    static bool GateFirst(string handler) => FirstStatement(handler) == "var loc = await LocationForFeeWriteAsync(who, c, tx, id);";
+    static bool GateFirst(string handler) =>
+        FirstStatement(handler) is "var loc = await LocationForFeeWriteAsync(who, c, tx, id);"
+            or "var loc = await LocationForFeeWriteAsync(who, c, tx, id, ScreenLevels.Fees, action == \"delete\" ? ScreenLevels.Delete : ScreenLevels.Edit);";
 
     /// <summary>The role-class refusal, with its audit row, comes before the level check and the location lookup.</summary>
     static bool GateRefusesFirst(string gate)
     {
-        var role = gate.IndexOf("if (!who.IsAdmin)", StringComparison.Ordinal);
-        var audit = gate.IndexOf("await WriteLevelDeniedAsync(who, ScreenLevels.LocationOptions, \"edit\", ScreenLevels.Edit);", StringComparison.Ordinal);
+        var role = gate.IndexOf("if (!FeeEditorClass(who))", StringComparison.Ordinal);
+        var audit = gate.IndexOf("await WriteLevelDeniedAsync(who, screen, ActionForNeed(need), need);", StringComparison.Ordinal);
         var deny = gate.IndexOf("throw Err(403, \"forbidden\");", StringComparison.Ordinal);
         var level = gate.IndexOf("await EnsureLevel(", StringComparison.Ordinal);
         return role >= 0 && audit > role && deny > audit && level > deny;

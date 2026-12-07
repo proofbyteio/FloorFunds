@@ -69,5 +69,6 @@
     <EmbeddedResource Include="Migrations\SignInRules.sql" />
     <EmbeddedResource Include="Migrations\EntraSignIn.sql" />
     <EmbeddedResource Include="Migrations\UserAdmin.sql" />
+    <EmbeddedResource Include="Migrations\DynamicPricing.sql" />
   </ItemGroup>
 </Project>

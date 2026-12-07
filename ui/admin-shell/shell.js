@@ -37,6 +37,7 @@ import { showRolesGrid, showReleaseCheck } from "./roles-grid.mjs";
 import { showLocationOptions } from "./location-options.mjs";
 import { MASTER_DEFAULT_HASH, MASTER_LISTS, showMasterTable, showSupportedTypes } from "./master-table.mjs";
 import { showFeeConfig, showPlayerTiers } from "./fee-config.mjs";
+import { showDynamicPricing } from "./dynamic-pricing.mjs";
 import { showAdminSignInRules } from "./sign-in-rules.mjs";
 import { showCreateUser } from "./create-user.mjs";
 import { showUsers, showEditUser } from "./users.mjs";
@@ -168,7 +169,7 @@ const uuidRe = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9
 const orgsNewRe = new RegExp("^/orgs/(" + uuidRe + ")/locations/new/?$");
 const orgsSignInRe = new RegExp("^/orgs/(" + uuidRe + ")/locations/(" + uuidRe + ")/sign-in/?$");
 const orgEntityRe = new RegExp(
-  "^(partners|clients|locations)(?:/(new)|/(" + uuidRe + ")(?:/(edit|options|supported-types|player-tiers|fees))?)?$",
+  "^(partners|clients|locations)(?:/(new)|/(" + uuidRe + ")(?:/(edit|options|supported-types|player-tiers|fees|pricing))?)?$",
 );
 
 function orgsRoute() {
@@ -239,8 +240,8 @@ function parseRoute() {
   if (m[3] && m[4] === "supported-types") {
     return kind === "locations" ? { nav: kind, view: "supported-types", entity, kind, id: m[3] } : { nav: "", view: "denied" };
   }
-  // Player tiers and Fee configuration screens: locations only.
-  if (m[3] && (m[4] === "player-tiers" || m[4] === "fees")) {
+  // Player tiers, Fee configuration and Dynamic pricing screens: locations only.
+  if (m[3] && (m[4] === "player-tiers" || m[4] === "fees" || m[4] === "pricing")) {
     return kind === "locations" ? { nav: kind, view: m[4], entity, kind, id: m[3] } : { nav: "", view: "denied" };
   }
   if (m[3]) return { nav: kind, view: "detail", entity, kind, id: m[3] };
@@ -304,8 +305,9 @@ const LOCATION_SUBNAV = [
   { id: "details", label: "Details", href: (id) => `#/locations/${id}`, views: ["detail", "edit"] },
   { id: "options", label: "Location options", need: "location_options", href: (id) => `#/locations/${id}/options`, views: ["options"] },
   { id: "supported-types", label: "Supported types", need: "location_options", href: (id) => `#/locations/${id}/supported-types`, views: ["supported-types"] },
-  { id: "player-tiers", label: "Player tiers", need: "location_options", href: (id) => `#/locations/${id}/player-tiers`, views: ["player-tiers"] },
-  { id: "fees", label: "Fee configuration", need: "location_options", href: (id) => `#/locations/${id}/fees`, views: ["fees"] },
+  { id: "player-tiers", label: "Player tiers", need: "fees", href: (id) => `#/locations/${id}/player-tiers`, views: ["player-tiers"] },
+  { id: "fees", label: "Fee configuration", need: "fees", href: (id) => `#/locations/${id}/fees`, views: ["fees"] },
+  { id: "pricing", label: "Dynamic pricing", need: "dynamic_pricing", href: (id) => `#/locations/${id}/pricing`, views: ["pricing"] },
 ];
 
 /** @param {{ locationId?: string, view?: string, list?: string }} [ctx] the open location, or the open master list */
@@ -1524,12 +1526,15 @@ async function draw() {
     // Same screen key as Location options: View to read, Edit (Super Admin, Partner Admin) to change.
     return showSupportedTypes({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome, role: navRole });
   }
-  // Same screen key again: View to read, Edit (Super Admin, Partner Admin) to change.
+  // Player tiers and Fee configuration share the Fees row in Roles & permissions; Dynamic pricing has its own.
   if (r.view === "player-tiers") {
     return showPlayerTiers({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome, role: navRole });
   }
   if (r.view === "fees") {
     return showFeeConfig({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome, role: navRole });
+  }
+  if (r.view === "pricing") {
+    return showDynamicPricing({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome });
   }
   if (r.view === "create") {
     if (r.entity === "partner") return showPartners();

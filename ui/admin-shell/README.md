@@ -63,3 +63,27 @@ Two per-location screens in the Locations submenu. Both use the Location options
 - **Tidy-up job**: the Admin API calls `auth.retire_replaced_fees()` when it starts and then once an hour. It marks replaced fees inactive and stamps them as changed by System. Nothing depends on when it runs, because the lookup and the grid leave replaced fees out by the same rule; a failed run is logged and tried again the next hour.
 
 The screens are in `fee-config.mjs`; the API is `src/Admin.Api/LoginConfigApi.FeeConfiguration.cs`; the tables and functions are in `src/Auth.Data/Migrations/FeeConfiguration.sql`. Tests: `node ui/admin-shell/fee-config.test.mjs`, and the source checks `Dec444.Checks --fee-configuration-docs`.
+
+## Fees and Dynamic pricing in Roles & permissions (owner request 2026-12-06)
+
+Player tiers and Fee configuration no longer follow the Location options row. They have their own row, **Fees**, and Dynamic pricing has its own row too (migration `20261210120000_DynamicPricing`).
+
+- View shows the screen. Edit adds and deactivates (and adds and changes tiers). Delete deletes.
+- Partner Admin starts with all three. Client Admin starts with View and can be given Edit and Delete. Every other role can hold View only. A Super Admin is not held to levels.
+- Changing a role's levels signs the people who hold it out, as for every other row; they sign in again to pick the change up.
+
+## Dynamic pricing (owner request 2026-12-06)
+
+`#/locations/{id}/pricing`, in the location submenu. Pricing rules change the fee that Fee configuration gives, for a time.
+
+- A rule is **Every week** (days and a from/to time on the same day) or a **One-time event** (a start and an end). Times are on the location's own clock, in its time zone. A rule that runs past midnight is two rules.
+- A rule is for a transaction type, a player tier and a terminal type, or All for any of them.
+- A rule raises or lowers the fee by a percentage or by an amount, or sets a fixed fee (0 waives it).
+- One rule applies at a time. An event wins over a weekly rule; then the most specific rule wins (tier, then terminal type, then transaction type); then the newest. Two active rules of the same kind for the same group may not overlap in time: the save is refused and names the other rule.
+- The result is never below zero and never above the fee's own maximum. The fee's minimum is not applied again, so a rule can lower the fee below it.
+- Rules do nothing until **Enable dynamic pricing** is ticked in Location options. The page says so when it is off.
+- A rule is never edited. Each row has Deactivate and Delete; Delete asks for a second click and is a soft delete.
+- **Test a price** at the bottom shows the fee from Fee configuration, the rule that applies and the fee charged, for a chosen transaction and moment. It saves nothing.
+- `auth.quote_location_fee`, the lookup a transaction will call, now applies the rule in effect at that moment and returns `table_fee` (before the rule), `fee` (charged) and the rule.
+
+The screen is `dynamic-pricing.mjs`; the API is `src/Admin.Api/LoginConfigApi.DynamicPricing.cs`; the table and functions are in `src/Auth.Data/Migrations/DynamicPricing.sql`. Test: `node ui/admin-shell/dynamic-pricing.test.mjs`.

@@ -37,8 +37,14 @@ $env:CONNECTION_STRING = $line.Split('=', 2)[1].Trim("'")
 $ShellPort = if ($env:FF_SHELL_PORT) { [int]$env:FF_SHELL_PORT } else { 5099 }
 $env:Login__Issuer = "http://127.0.0.1:${ShellPort}/login"
 
-dotnet build src/Login.Service/Login.Service.csproj -v q --nologo
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+# While the login service is running its files are locked and a build fails, so the build it runs
+# from is used as it is. start.ps1 built it moments before.
+$Dll = Join-Path $Root 'src\Login.Service\bin\Debug\net10.0\Login.Service.dll'
+$Running = @(Get-Process -Name 'Login.Service' -ErrorAction SilentlyContinue).Count -gt 0
+if (-not ($Running -and (Test-Path -LiteralPath $Dll))) {
+  dotnet build src/Login.Service/Login.Service.csproj -v q --nologo
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
 $command = if ($Reset) { 'reset-super-admin' } else { 'create-super-admin' }
 $extra = if ($Additional) { @('--additional') } else { @() }
 dotnet run --project src/Login.Service/Login.Service.csproj --no-build -- $command --username $Username @extra

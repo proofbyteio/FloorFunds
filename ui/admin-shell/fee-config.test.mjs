@@ -1,5 +1,5 @@
 // Fee configuration (owner request 2026-12-02): a location's player tiers (#/locations/{id}/player-tiers)
-// and fees (#/locations/{id}/fees). Super Admin and Partner Admin change them; other admin roles view.
+// and fees (#/locations/{id}/fees). The Fees row in Roles & permissions decides who changes them; the rest view.
 // A deleted fee leaves the list; the server keeps the row.
 import { allNodes, el, findNamed, hasHeading, installDom, settle, textsOf } from "./fake-dom.mjs";
 import { amountRange, feeWords, money, percent, feeStatus, readFee, readPlayerTier, replacedByNewer, today } from "./fee-config.mjs";
@@ -42,7 +42,7 @@ check("fee-in-words",
 // ---------- a fake API ----------
 const location1 = "22222222-2222-4222-8222-222222222222";
 const viewOnlyLocation = "44444444-4444-4444-8444-444444444444";
-let nav = { screens: ["list_clients", "list_locations", "create_location", "location_options", "master_tables"], role: "Partner Admin" };
+let nav = { screens: ["list_clients", "list_locations", "create_location", "location_options", "fees", "dynamic_pricing", "master_tables"], role: "Partner Admin" };
 const calls = [];
 let writeMode = "ok";
 let nextId = 10;
@@ -60,7 +60,7 @@ let fees = [
   { fee_id: "f-3", transaction_type_id: "t-2", transaction_type_name: "Debit", tier_id: null, tier_name: null, terminal_type_id: null, terminal_type_name: null,
     amount_from: 0, amount_to: 200, base_fee: 2, fee_percent: 0, min_fee: null, max_fee: null, effective_from: "2026-12-01", is_active: true, row_version: 1 },
 ];
-const header = (id, editable) => ({ location_id: id, name: "North Desk", client_name: "Acme Client", partner_name: "Acme Partner", status: "active", can_edit: editable });
+const header = (id, editable) => ({ location_id: id, name: "North Desk", client_name: "Acme Client", partner_name: "Acme Partner", status: "active", can_edit: editable, can_delete: editable });
 const tiersView = (id, editable) => ({ ...header(id, editable), items: tiers.map((x) => ({ ...x })) });
 const feesView = (id, editable) => ({
   ...header(id, editable), fees: fees.map((x) => ({ ...x })),
@@ -154,7 +154,7 @@ let form = formOf();
 const tierRows = () => rows("data-tier-id");
 check("player-tiers-page", hasHeading(main, "Player tiers") && textsOf(main).includes("North Desk · Acme Client"));
 check("submenu-has-both-screens",
-  subs().map((s) => s.textContent).join("|") === "Details|Location options|Supported types|Player tiers|Fee configuration"
+  subs().map((s) => s.textContent).join("|") === "Details|Location options|Supported types|Player tiers|Fee configuration|Dynamic pricing"
   && subs().filter((s) => s.getAttribute("aria-current") === "true").map((s) => s.textContent).join() === "Player tiers"
   && subs()[3].href === "#/locations/" + location1 + "/player-tiers" && subs()[4].href === "#/locations/" + location1 + "/fees");
 check("tier-add-box-and-grid",
@@ -315,7 +315,7 @@ check("no-http-delete-is-ever-sent", !calls.some((c) => c.method === "DELETE"));
 check("no-fee-is-ever-changed", !calls.some((c) => c.method === "PUT" && c.path.includes("/fees")));
 
 // ---------- Client Admin: view only ----------
-nav = { screens: ["list_locations", "location_options", "master_tables"], role: "Client Admin" };
+nav = { screens: ["list_locations", "location_options", "fees", "master_tables"], role: "Client Admin" };
 loc.hash = "#/locations/" + viewOnlyLocation + "/fees";
 await settle(shell);
 check("view-only-fees",

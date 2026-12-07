@@ -1014,7 +1014,7 @@
           "required": ["type", "id"],
           "properties": {
             "type": { "const": "screen" },
-            "id": { "enum": ["home", "partners", "my_partner", "clients", "my_client", "locations", "catalog", "sign_in_config", "location_options", "users", "roles"] }
+            "id": { "enum": ["home", "partners", "my_partner", "clients", "my_client", "locations", "catalog", "sign_in_config", "location_options", "users", "fees", "dynamic_pricing", "roles"] }
           }
         },
         "action": { "enum": ["view", "create", "edit", "delete"] },
@@ -1022,7 +1022,7 @@
           "required": ["screen", "action", "need_level"],
           "additionalProperties": false,
           "properties": {
-            "screen": { "enum": ["home", "partners", "my_partner", "clients", "my_client", "locations", "catalog", "sign_in_config", "location_options", "users", "roles"] },
+            "screen": { "enum": ["home", "partners", "my_partner", "clients", "my_client", "locations", "catalog", "sign_in_config", "location_options", "users", "fees", "dynamic_pricing", "roles"] },
             "action": { "enum": ["view", "create", "edit", "delete"] },
             "need_level": { "description": "View=1 Edit=2 Delete=3 (ScreenLevels). Bounds via minimum + not minimum (JsonSchemaLite has no maximum).", "type": "integer", "minimum": 1, "not": { "minimum": 4 } }
           }

@@ -1,8 +1,8 @@
 // Fee configuration (owner request 2026-12-02): two screens that belong to one location.
 //   #/locations/{id}/player-tiers   the location's player tiers: add box on top, grid below
 //   #/locations/{id}/fees           the location's fees: add box on top, grid below
-// Super Admin and Partner Admin change them; Client Admin and Supervisor view them. The server decides
-// (can_edit in each GET, and every write); these pages only reflect it.
+// Who may change them is the Fees row in Roles & permissions: Edit adds and deactivates, Delete deletes.
+// The server decides (can_edit and can_delete in each GET, and every write); these pages only reflect it.
 // Nothing is removed from the database: a tier is deactivated; a fee is deactivated or deleted, and a
 // deleted fee is kept by the server and only hidden.
 // Client checks mirror LoginConfigApi.FeeConfiguration.cs; the server is authoritative.
@@ -183,8 +183,7 @@ function head(main, ctx, state, title, lead) {
   main.replaceChildren(pageHead);
   if (lead) main.append(h("p", { className: "fc-lead" }, lead));
   if (state.can_edit !== true) {
-    const editor = ctx.role === "Super Admin" || ctx.role === "Partner Admin";
-    const why = state.status === "inactive" && editor
+    const why = state.status === "inactive"
       ? "This location is inactive, so this can't be changed."
       : "You can view this but not change it.";
     main.append(banner("info", why, "", "banner-view-only"));
@@ -408,6 +407,7 @@ export async function showFeeConfig(ctx) {
   if (got.status !== 200) return notFound(main);
   let state = got.body;
   const canEdit = state.can_edit === true;
+  const canDelete = state.can_delete === true;
   ctx.setViewOnlyChrome?.(!canEdit);
   head(main, ctx, state, "Fee configuration",
     "The fee charged for each transaction type, by player tier, terminal type and amount range. The fee is the base fee plus the percentage of the amount.");
@@ -575,7 +575,7 @@ export async function showFeeConfig(ctx) {
     const table = h("table", { className: "data mt-table fc-table" });
     table.append(h("caption", { className: "sr-only" }, "Fees"));
     const cols = ["Transaction type", "Player tier", "Terminal type", "Amount range", "Fee", "Effective from", "Status"];
-    if (canEdit) cols.push("Actions");
+    if (canEdit || canDelete) cols.push("Actions");
     const headRow = h("tr");
     for (const name of cols) headRow.append(h("th", { scope: "col" }, name));
     const thead = h("thead");
@@ -600,7 +600,7 @@ export async function showFeeConfig(ctx) {
         h("td", { "data-label": "Effective from", className: "fc-num" }, fee.effective_from || ""),
         status,
       );
-      if (canEdit) {
+      if (canEdit || canDelete) {
         const td = h("td", { className: "mt-actions" });
         const label = (fee.transaction_type_name || "fee") + " " + amountRange(fee);
         if (confirming === fee.fee_id) {
@@ -614,15 +614,21 @@ export async function showFeeConfig(ctx) {
           td.append(yes, no);
         } else {
           // No Edit: a fee is deactivated or deleted, and its replacement is added as a new fee.
-          const toggle = h("button", { type: "button", className: "mt-action", "aria-label": "Deactivate " + label }, "Deactivate");
-          toggle.addEventListener("click", () => act(fee, "deactivate"));
-          const del = h("button", { type: "button", className: "mt-action", "aria-label": "Delete " + label }, "Delete");
-          del.addEventListener("click", () => {
-            main.querySelector("#fc-result")?.remove();
-            confirming = fee.fee_id;
-            drawGrid();
-          });
-          td.append(toggle, del);
+          // Deactivate needs Edit on the Fees row; Delete needs Delete.
+          if (canEdit) {
+            const toggle = h("button", { type: "button", className: "mt-action", "aria-label": "Deactivate " + label }, "Deactivate");
+            toggle.addEventListener("click", () => act(fee, "deactivate"));
+            td.append(toggle);
+          }
+          if (canDelete) {
+            const del = h("button", { type: "button", className: "mt-action", "aria-label": "Delete " + label }, "Delete");
+            del.addEventListener("click", () => {
+              main.querySelector("#fc-result")?.remove();
+              confirming = fee.fee_id;
+              drawGrid();
+            });
+            td.append(del);
+          }
         }
         tr.append(td);
       }
