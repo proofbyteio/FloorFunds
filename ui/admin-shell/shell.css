@@ -1795,11 +1795,19 @@ tr.no-results td {
   --control-height-button: 44px;
   font-family: var(--font-family, Inter, "Inter Fallback", sans-serif);
 }
+.roles-grid__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin: 0 0 1rem;
+}
+.roles-grid__head .btn-secondary { min-height: 44px; }
 .roles-grid__tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
-  margin: 0 0 1rem;
+  margin: 0;
 }
 /* DEC-472 / UX-5: Inter pill tabs (DEC-227). */
 .roles-grid__tab {
@@ -2030,7 +2038,8 @@ tr.no-results td {
 }
 /* DEC-472 / UX-5 / UX-13: labelled reason field (not placeholder-only). */
 .roles-grid__reason-field {
-  flex: 1 1 16rem;
+  /* The whole row: Discard and Save changes sit on the line below. */
+  flex: 1 1 100%;
   margin: 0;
   min-width: 12rem;
 }
@@ -2260,3 +2269,15 @@ a.mt-action { display: inline-block; }
 .edit-user-form .actions { gap: 12px; }
 .edit-user-reset { max-width: 720px; margin-top: 16px; padding: 20px 24px; }
 .edit-user-reset .hint { margin: 0 0 12px; }
+
+/* Dynamic pricing: the rule form's day boxes, the kind tag under a rule name, and the Test a price answer. */
+.partner-form fieldset.dp-days { border: 0; padding: 0; margin: 0; min-width: 0; flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 18px; }
+.partner-form fieldset.dp-days legend { float: left; width: 100%; padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 500; }
+.partner-form fieldset.dp-days .error-text { flex-basis: 100%; }
+.partner-form fieldset.dp-days label.dp-day { display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0 0 6px; font-weight: 400; white-space: nowrap; }
+.dp-kind { display: block; color: var(--text-muted, var(--color-text-muted)); font-size: var(--text-xs, 0.75rem); }
+.dp-test { margin-top: 24px; }
+.dp-result { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--border, var(--color-border)); }
+.dp-result dt { color: var(--text-muted, var(--color-text-muted)); }
+.dp-result dd { margin: 0; font-variant-numeric: tabular-nums; }
+.dp-result dd:last-of-type { font-weight: 600; }

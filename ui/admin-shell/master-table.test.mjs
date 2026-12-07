@@ -240,7 +240,7 @@ await settle(shell);
 check("no-menu-key-no-screen", hasHeading(main, "Access denied") && !navEl.children.some((x) => x.textContent === "Master tables"));
 
 // ---------- supported types for a location ----------
-nav = { screens: ["list_clients", "list_locations", "create_location", "location_options", "master_tables"], role: "Partner Admin" };
+nav = { screens: ["list_clients", "list_locations", "create_location", "location_options", "fees", "dynamic_pricing", "master_tables"], role: "Partner Admin" };
 loc.hash = "#/locations/" + location1 + "/supported-types";
 await settle(shell);
 form = formOf();
@@ -253,7 +253,7 @@ check("active-values-and-kept-inactive-ones-are-listed",
   boxes().length === 6 && box("m-1").checked === false && box("t-1").checked === true && box("t-2").checked === false && box("c-1").checked === false && box("c-2").checked === true
   && textsOf(form).includes("Diners (inactive)") && textsOf(form).includes("No active values in this list yet."));
 check("submenu-has-supported-types",
-  subs().map((s) => s.textContent).join("|") === "Details|Location options|Supported types|Player tiers|Fee configuration"
+  subs().map((s) => s.textContent).join("|") === "Details|Location options|Supported types|Player tiers|Fee configuration|Dynamic pricing"
   && subs().filter((s) => s.getAttribute("aria-current") === "true").map((s) => s.textContent).join() === "Supported types"
   && subs()[2].href === "#/locations/" + location1 + "/supported-types");
 

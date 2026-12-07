@@ -30,7 +30,7 @@ function defaults() {
   return o;
 }
 
-let nav = { screens: ["list_locations", "create_location", "location_options"], role: "Partner Admin" };
+let nav = { screens: ["list_locations", "create_location", "location_options", "fees", "dynamic_pricing"], role: "Partner Admin" };
 let stored = null; // the editable location's saved options
 let version = 0;
 let putMode = "ok";
@@ -218,7 +218,7 @@ const subs = () => navEl.children.filter((n) => n.tag === "a" && n.className ===
 const subLabels = () => subs().map((n) => n.textContent).join("|");
 const currentSub = () => subs().filter((n) => n.getAttribute("aria-current") === "true").map((n) => n.textContent).join("|");
 const optionsHref = "#/locations/" + editable + "/options";
-nav = { screens: ["list_locations", "create_location", "location_options"], role: "Partner Admin" };
+nav = { screens: ["list_locations", "create_location", "location_options", "fees", "dynamic_pricing"], role: "Partner Admin" };
 loc.hash = "#/locations";
 await settle(shell);
 check("no-submenu-on-the-locations-list", subs().length === 0);
@@ -226,7 +226,7 @@ loc.hash = "#/locations/" + editable;
 await settle(shell);
 check(
   "submenu-shows-when-a-location-is-open",
-  hasHeading(main, "North Desk") && subLabels() === "Details|Location options|Supported types|Player tiers|Fee configuration" && currentSub() === "Details"
+  hasHeading(main, "North Desk") && subLabels() === "Details|Location options|Supported types|Player tiers|Fee configuration|Dynamic pricing" && currentSub() === "Details"
     && subs()[0].href === "#/locations/" + editable && subs()[1].href === optionsHref
 );
 check("detail-page-has-no-options-button", !allNodes(main).some((n) => n.tag === "a" && n.href === optionsHref));
@@ -234,7 +234,7 @@ const locationsLink = navEl.children.find((n) => n.tag === "a" && n.textContent 
 check("submenu-sits-right-under-locations", navEl.children[navEl.children.indexOf(locationsLink) + 1] === subs()[0] && locationsLink.getAttribute("aria-current") === "page");
 loc.hash = optionsHref;
 await settle(shell);
-check("submenu-marks-location-options-current", subLabels() === "Details|Location options|Supported types|Player tiers|Fee configuration" && currentSub() === "Location options");
+check("submenu-marks-location-options-current", subLabels() === "Details|Location options|Supported types|Player tiers|Fee configuration|Dynamic pricing" && currentSub() === "Location options");
 loc.hash = "#/clients";
 await settle(shell);
 check("submenu-goes-away-off-locations", subs().length === 0);

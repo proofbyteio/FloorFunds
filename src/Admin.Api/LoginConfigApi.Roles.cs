@@ -218,6 +218,11 @@ public sealed partial class LoginConfigApi
         if (roleId is not ("partner_admin" or "client_admin")
             && levels[ScreenLevels.Users] is { } us && us.GetValue<int>() > 0)
             throw Err(422, "users_admin_roles_only");
+        // More than View on Fees or Dynamic pricing is for Partner Admin and Client Admin; the CHECK role_permission_fees_edit_roles agrees.
+        if (roleId is not ("partner_admin" or "client_admin"))
+            foreach (var key in new[] { ScreenLevels.Fees, ScreenLevels.DynamicPricing })
+                if (levels[key] is { } fl && fl.GetValue<int>() > ScreenLevels.View)
+                    throw Err(422, "fees_edit_admin_roles_only");
         try
         {
             await using var cmd = new NpgsqlCommand(

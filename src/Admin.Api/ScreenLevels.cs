@@ -18,6 +18,10 @@ public static class ScreenLevels
     public const string LocationOptions = "location_options";
     /// <summary>Users screen: View lists, Edit creates and changes, Delete deactivates, activates and deletes. Partner Admin and Client Admin only.</summary>
     public const string Users = "users";
+    /// <summary>Fees and player tiers of a location: View sees them, Edit adds and deactivates, Delete deletes. More than View is for Partner Admin and Client Admin only.</summary>
+    public const string Fees = "fees";
+    /// <summary>Dynamic pricing rules of a location: the same three levels and the same role rule as Fees.</summary>
+    public const string DynamicPricing = "dynamic_pricing";
 
     public const int View = 1;
     public const int Edit = 2;
@@ -25,6 +29,6 @@ public static class ScreenLevels
 
     public static readonly string[] All =
     [
-        Home, Partners, MyPartner, Clients, MyClient, Locations, Catalog, SignInConfig, LocationOptions, Users,
+        Home, Partners, MyPartner, Clients, MyClient, Locations, Catalog, SignInConfig, LocationOptions, Users, Fees, DynamicPricing,
     ];
 }

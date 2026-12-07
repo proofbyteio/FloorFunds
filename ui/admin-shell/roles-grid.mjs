@@ -68,6 +68,8 @@ function screenLabel(key) {
     sign_in_config: "Sign-in configuration",
     location_options: "Location options",
     users: "Users",
+    fees: "Fees",
+    dynamic_pricing: "Dynamic pricing",
   })[key] || key;
 }
 
@@ -116,6 +118,8 @@ export function roleRefusalMessage(code, ctx = {}) {
       return "Only Partner Admin can have Edit on Location options.";
     case "users_admin_roles_only":
       return "Only Partner Admin and Client Admin can have access to Users.";
+    case "fees_edit_admin_roles_only":
+      return "Only Partner Admin and Client Admin can have Edit or Delete on Fees and Dynamic pricing.";
     case "bad_levels":
     case "unknown_screen":
     case "bad_role_id":
@@ -477,7 +481,10 @@ export async function showRolesGrid(opts) {
   const tablist = h("div", { className: "roles-grid__tabs", role: "tablist", "aria-label": "Roles" });
   const panel = h("div", { className: "roles-grid__panel" });
   const status = h("p", { className: "roles-grid__status", "aria-live": "polite" });
-  root.append(tablist, panel, status);
+  // New role sits beside the list of roles, not in the save bar.
+  const head = h("div", { className: "roles-grid__head" });
+  head.append(tablist);
+  root.append(head, panel, status);
   main.replaceChildren(h("h1", { text: "Roles & permissions" }), root);
 
   function setStatus(msg, isError) {
@@ -596,6 +603,9 @@ export async function showRolesGrid(opts) {
       const editPaOnly = s.screen_key === "location_options" && selected !== "partner_admin" && selected !== "super_admin";
       // Only Partner Admin and Client Admin look after users. The server refuses any other role.
       const usersAdminsOnly = s.screen_key === "users" && selected !== "partner_admin" && selected !== "client_admin" && selected !== "super_admin";
+      // Fees and Dynamic pricing: every role may view; only Partner Admin and Client Admin may be given Edit and Delete.
+      const feesViewOnly = (s.screen_key === "fees" || s.screen_key === "dynamic_pricing")
+        && selected !== "partner_admin" && selected !== "client_admin" && selected !== "super_admin";
       if (usersAdminsOnly) {
         // One note across the three columns, not the same words three times.
         const td = h("td", { className: "roles-grid__perm", colSpan: PERM_COLS.length });
@@ -617,6 +627,13 @@ export async function showRolesGrid(opts) {
             className: "roles-grid__na",
             text: "Partner Admin only",
           }));
+          return td;
+        }
+        if (feesViewOnly && col >= 2) {
+          // One note across Edit and Delete, not the same words twice.
+          if (col === 3) return null;
+          td.colSpan = 2;
+          td.append(h("span", { className: "roles-grid__na", text: "Partner Admin and Client Admin only" }));
           return td;
         }
         if (col > max) {
@@ -648,7 +665,7 @@ export async function showRolesGrid(opts) {
           cb.addEventListener("change", () => {
             // Catalog View only: clamp dirty to 0..1 (DEC-470).
             let next = nextLevelFromTick(cur, col, cb.checked);
-            if (catalogHideWrite || editPaOnly) next = Math.min(1, Math.max(0, next));
+            if (catalogHideWrite || editPaOnly || feesViewOnly) next = Math.min(1, Math.max(0, next));
             dirty[s.screen_key] = next;
             paintPanel();
           });
@@ -671,7 +688,7 @@ export async function showRolesGrid(opts) {
         td.append(wrap);
         return td;
       });
-      tbody.append(h("tr", h("td", { text: screenLabel(s.screen_key) }), ...cells));
+      tbody.append(h("tr", h("td", { text: screenLabel(s.screen_key) }), ...cells.filter(Boolean)));
     }
     table.append(thead, tbody);
     panel.append(table);
@@ -886,52 +903,53 @@ export async function showRolesGrid(opts) {
       bar.append(rename, toggle);
     }
 
-    // DEC-472 / UX-4: themed secondary. DEC-478: label "+ New role".
-    const create = h("button", {
-      type: "button",
-      className: "button button--secondary btn-secondary",
-      text: "+ New role",
-      onClick: () => {
-        // DEC-464 / DEC-468: name-only dialog; create needs no reason.
-        openRoleFormDialog({
-          title: "New role", // PROVISIONAL (UX.md §2 item 3)
-          body: "A new role starts with no access. You'll choose its screens next.", // PROVISIONAL
-          nameLabel: "Role name *",
-          confirmLabel: "Create role",
-          opener: create,
-          existingRoles: roles,
-          excludeRoleId: null,
-          onConfirm: async (name) => {
-            const res = await api("/api/roles", {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ name, reason: "" }),
-            });
-            if (res.status === 201) {
-              roles.push({
-                role_id: res.body.role_id,
-                kind: "custom",
-                name,
-                active: true,
-                version: 1,
-                holder_count: 0,
-                held_by_me: false,
-                fixed: false,
-              });
-              selected = res.body.role_id;
-              paintTabs();
-              await loadRole(selected);
-              setStatus("Created.");
-            } else {
-              throw new Error(refusalFor(res));
-            }
-          },
-        });
-      },
-    });
-    bar.append(create);
     panel.append(bar);
   }
+
+  // DEC-472 / UX-4: themed secondary. DEC-478: label "+ New role".
+  const create = h("button", {
+    type: "button",
+    className: "button button--secondary btn-secondary",
+    text: "+ New role",
+    onClick: () => {
+      // DEC-464 / DEC-468: name-only dialog; create needs no reason.
+      openRoleFormDialog({
+        title: "New role", // PROVISIONAL (UX.md §2 item 3)
+        body: "A new role starts with no access. You'll choose its screens next.", // PROVISIONAL
+        nameLabel: "Role name *",
+        confirmLabel: "Create role",
+        opener: create,
+        existingRoles: roles,
+        excludeRoleId: null,
+        onConfirm: async (name) => {
+          const res = await api("/api/roles", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ name, reason: "" }),
+          });
+          if (res.status === 201) {
+            roles.push({
+              role_id: res.body.role_id,
+              kind: "custom",
+              name,
+              active: true,
+              version: 1,
+              holder_count: 0,
+              held_by_me: false,
+              fixed: false,
+            });
+            selected = res.body.role_id;
+            paintTabs();
+            await loadRole(selected);
+            setStatus("Created.");
+          } else {
+            throw new Error(refusalFor(res));
+          }
+        },
+      });
+    },
+  });
+  head.append(create);
 
   paintTabs();
   if (selected) await loadRole(selected);

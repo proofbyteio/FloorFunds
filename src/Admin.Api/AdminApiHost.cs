@@ -82,6 +82,12 @@ public static class AdminApiHost
         app.MapPost("/api/orgs/locations/{location_id}/fees/{fee_id}/activate", (HttpContext ctx, string location_id, string fee_id) => api.SetLocationFeeStateAsync(ctx, location_id, fee_id, "activate"));
         app.MapPost("/api/orgs/locations/{location_id}/fees/{fee_id}/deactivate", (HttpContext ctx, string location_id, string fee_id) => api.SetLocationFeeStateAsync(ctx, location_id, fee_id, "deactivate"));
         app.MapPost("/api/orgs/locations/{location_id}/fees/{fee_id}/delete", (HttpContext ctx, string location_id, string fee_id) => api.SetLocationFeeStateAsync(ctx, location_id, fee_id, "delete"));
+        // Dynamic pricing (owner request 2026-12-06): a location's pricing rules. A rule is added, deactivated or deleted, never edited.
+        app.MapGet("/api/orgs/locations/{location_id}/pricing-rules", (HttpContext ctx, string location_id) => api.GetLocationPricingRulesAsync(ctx, location_id));
+        app.MapPost("/api/orgs/locations/{location_id}/pricing-rules", (HttpContext ctx, string location_id) => api.AddLocationPricingRuleAsync(ctx, location_id));
+        app.MapPost("/api/orgs/locations/{location_id}/pricing-rules/test", (HttpContext ctx, string location_id) => api.TestLocationPriceAsync(ctx, location_id));
+        app.MapPost("/api/orgs/locations/{location_id}/pricing-rules/{rule_id}/deactivate", (HttpContext ctx, string location_id, string rule_id) => api.SetLocationPricingRuleStateAsync(ctx, location_id, rule_id, "deactivate"));
+        app.MapPost("/api/orgs/locations/{location_id}/pricing-rules/{rule_id}/delete", (HttpContext ctx, string location_id, string rule_id) => api.SetLocationPricingRuleStateAsync(ctx, location_id, rule_id, "delete"));
         app.MapPost("/api/orgs/locations", (Func<HttpContext, Task<IResult>>)(ctx => api.PostAsync(ctx)));
         app.MapGet("/api/orgs/locations/{location_id}", (HttpContext ctx, string location_id) => api.GetOrgLocationAsync(ctx, location_id));
         app.MapPut("/api/orgs/locations/{location_id}", (HttpContext ctx, string location_id) => api.PutOrgLocationAsync(ctx, location_id));

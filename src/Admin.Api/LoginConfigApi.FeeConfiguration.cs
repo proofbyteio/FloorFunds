@@ -12,8 +12,9 @@ namespace Admin.Api;
 //   Fees: one row per transaction type, tier, terminal type and amount range, with a base fee, a percentage,
 //   optional minimum and maximum, a status and an effective-from date. No tier means the general fee;
 //   no terminal type means all terminal types.
-//   Who: both are read with View on location_options and written with Edit, by Super Admin and Partner Admin
-//   only (the same rule as Location options, DEC-720).
+//   Who (owner request 2026-12-06): the Fees row in Roles & permissions. View reads both; Edit adds and
+//   changes tiers and adds and deactivates fees; Delete deletes a fee. Super Admin, Partner Admin and
+//   Client Admin may hold more than View; every other role views only.
 //   Nothing is removed: a tier is deactivated; a fee is deactivated or marked deleted and the row stays.
 // One part of the partial class LoginConfigApi; the class declaration and shared constants are in LoginConfigApi.cs.
 public sealed partial class LoginConfigApi
@@ -27,19 +28,23 @@ public sealed partial class LoginConfigApi
     internal const string FeeOverlapCopy =
         "This amount range overlaps another active fee for the same transaction type, tier, terminal type and effective date.";
 
+    /// <summary>The role classes that may change fees and pricing rules when their level allows: Super Admin, Partner Admin, Client Admin.</summary>
+    static bool FeeEditorClass(Caller who) => who.IsAdmin || who.IsClientAdmin;
+
     /// <summary>
-    /// The gate every tier and fee write goes through, in this order: role class (refusal audited), Edit level,
-    /// the caller's scope, an active location, active parents. Nothing is read from the body before it.
+    /// The gate every tier, fee and pricing rule write goes through, in this order: role class (refusal audited),
+    /// the level on the screen's own row, the caller's scope, an active location, active parents. Nothing is read
+    /// from the body before it.
     /// </summary>
     async Task<(Guid Id, Guid PartnerId, Guid? ClientId, string? ClientName, string? PartnerName, string Slug, string Name, OrgAddress? Address, string Status)>
-        LocationForFeeWriteAsync(Caller who, NpgsqlConnection c, NpgsqlTransaction tx, string id)
+        LocationForFeeWriteAsync(Caller who, NpgsqlConnection c, NpgsqlTransaction tx, string id, string screen = ScreenLevels.Fees, int need = ScreenLevels.Edit)
     {
-        if (!who.IsAdmin)
+        if (!FeeEditorClass(who))
         {
-            await WriteLevelDeniedAsync(who, ScreenLevels.LocationOptions, "edit", ScreenLevels.Edit);
+            await WriteLevelDeniedAsync(who, screen, ActionForNeed(need), need);
             throw Err(403, "forbidden");
         }
-        await EnsureLevel(who, ScreenLevels.LocationOptions, ScreenLevels.Edit);
+        await EnsureLevel(who, screen, need);
         var loc = await LocationForOptionsAsync(who, c, tx, id);
         if (loc.Status == "inactive") throw Err(409, "org_inactive");
         await EnsureLocationEditAncestorsActiveAsync(c, tx, loc.ClientId, loc.PartnerId);
@@ -47,15 +52,16 @@ public sealed partial class LoginConfigApi
     }
 
     async Task<(Guid Id, Guid PartnerId, Guid? ClientId, string? ClientName, string? PartnerName, string Slug, string Name, OrgAddress? Address, string Status)>
-        LocationForFeeReadAsync(Caller who, NpgsqlConnection c, NpgsqlTransaction tx, string id)
+        LocationForFeeReadAsync(Caller who, NpgsqlConnection c, NpgsqlTransaction tx, string id, string screen = ScreenLevels.Fees)
     {
         if (!who.MayReadLocations) throw Err(403, "forbidden");
-        await EnsureLevel(who, ScreenLevels.LocationOptions, ScreenLevels.View);
+        await EnsureLevel(who, screen, ScreenLevels.View);
         return await LocationForOptionsAsync(who, c, tx, id);
     }
 
     static JsonObject LocationHeader(
-        Caller who, (Guid Id, Guid PartnerId, Guid? ClientId, string? ClientName, string? PartnerName, string Slug, string Name, OrgAddress? Address, string Status) loc) => new()
+        Caller who, (Guid Id, Guid PartnerId, Guid? ClientId, string? ClientName, string? PartnerName, string Slug, string Name, OrgAddress? Address, string Status) loc,
+        string screen = ScreenLevels.Fees) => new()
     {
         ["location_id"] = loc.Id.ToString("D"),
         ["name"] = loc.Name,
@@ -63,7 +69,8 @@ public sealed partial class LoginConfigApi
         ["partner_name"] = loc.PartnerName,
         ["status"] = loc.Status,
         // The shell hides the form and the row actions on this; the server still decides every write.
-        ["can_edit"] = MayEditLocationOptions(who) && loc.Status == "active",
+        ["can_edit"] = FeeEditorClass(who) && who.Grant.Meets(screen, ScreenLevels.Edit) && loc.Status == "active",
+        ["can_delete"] = FeeEditorClass(who) && who.Grant.Meets(screen, ScreenLevels.Delete) && loc.Status == "active",
     };
 
     static void ThrowStale(JsonObject result)
@@ -366,7 +373,7 @@ public sealed partial class LoginConfigApi
     /// <summary>Delete is a soft delete: the row stays, marked deleted, and is not shown again.</summary>
     public Task<IResult> SetLocationFeeStateAsync(HttpContext ctx, string id, string fee, string action) => Run(ctx, async (Caller who, NpgsqlConnection c, NpgsqlTransaction tx) =>
     {
-        var loc = await LocationForFeeWriteAsync(who, c, tx, id);
+        var loc = await LocationForFeeWriteAsync(who, c, tx, id, ScreenLevels.Fees, action == "delete" ? ScreenLevels.Delete : ScreenLevels.Edit);
         if (ParseId(fee) is not { } feeId || feeId == Guid.Empty) throw Err(404, "not_found");
         var expected = ExpectedVersion(ctx);
 

@@ -845,3 +845,47 @@ BEGIN
   END IF;
 END
 $user_admin_own$;
+
+-- Fees and Dynamic pricing (migration 20261210120000_DynamicPricing): the definer role owns the
+-- pricing rule functions and the changed quote and edit rule. No DELETE for anyone.
+DO $dynamic_pricing_own$
+DECLARE
+  r text := current_database() || '_auth_definer';
+  api text := current_database() || '_admin_api';
+  fn text;
+  names text[] := ARRAY[
+    'auth._actor_edits_location(uuid)',
+    'auth._location_now(uuid)',
+    'auth._location_pricing_rule_clash(uuid, text, uuid, uuid, uuid, smallint[], smallint, smallint, timestamp, timestamp)',
+    'auth._location_pricing_rule_for(uuid, uuid, uuid, uuid, timestamp)',
+    'auth._price_location_fee(uuid, uuid, uuid, uuid, numeric, timestamp)',
+    'auth.quote_location_fee(uuid, uuid, uuid, uuid, numeric)',
+    'auth.test_location_price(uuid, uuid, uuid, uuid, numeric, timestamp)',
+    'auth.get_location_pricing_rules(uuid)',
+    'auth.add_location_pricing_rule(uuid, jsonb, text)',
+    'auth.set_location_pricing_rule_state(uuid, uuid, bigint, text, text)'
+  ];
+BEGIN
+  IF to_regclass('auth.location_pricing_rule') IS NULL THEN
+    RETURN;
+  END IF;
+  FOREACH fn IN ARRAY names LOOP
+    EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, r);
+  END LOOP;
+  EXECUTE format('GRANT SELECT, INSERT, UPDATE ON auth.location_pricing_rule TO %I', r);
+  EXECUTE 'DROP POLICY IF EXISTS location_pricing_rule_definer_select ON auth.location_pricing_rule';
+  EXECUTE 'DROP POLICY IF EXISTS location_pricing_rule_definer_insert ON auth.location_pricing_rule';
+  EXECUTE 'DROP POLICY IF EXISTS location_pricing_rule_definer_update ON auth.location_pricing_rule';
+  EXECUTE format('CREATE POLICY location_pricing_rule_definer_select ON auth.location_pricing_rule FOR SELECT TO %I USING (true)', r);
+  EXECUTE format('CREATE POLICY location_pricing_rule_definer_insert ON auth.location_pricing_rule FOR INSERT TO %I WITH CHECK (true)', r);
+  EXECUTE format('CREATE POLICY location_pricing_rule_definer_update ON auth.location_pricing_rule FOR UPDATE TO %I USING (true) WITH CHECK (true)', r);
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
+    -- No table grants for admin_api: it reads and writes through the functions only.
+    EXECUTE format('REVOKE ALL ON TABLE auth.location_pricing_rule FROM %I', api);
+    EXECUTE format(
+      'GRANT EXECUTE ON FUNCTION auth.quote_location_fee(uuid, uuid, uuid, uuid, numeric), '
+      || 'auth.test_location_price(uuid, uuid, uuid, uuid, numeric, timestamp), auth.get_location_pricing_rules(uuid), '
+      || 'auth.add_location_pricing_rule(uuid, jsonb, text), auth.set_location_pricing_rule_state(uuid, uuid, bigint, text, text) TO %I', api);
+  END IF;
+END
+$dynamic_pricing_own$;
