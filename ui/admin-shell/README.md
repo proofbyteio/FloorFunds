@@ -83,6 +83,7 @@ Player tiers and Fee configuration no longer follow the Location options row. Th
 - The result is never below zero and never above the fee's own maximum. The fee's minimum is not applied again, so a rule can lower the fee below it.
 - Rules do nothing until **Enable dynamic pricing** is ticked in Location options. The page says so when it is off.
 - A rule is never edited. Each row has Deactivate and Delete; Delete asks for a second click and is a soft delete.
+- **Week view** under the list draws the switched-on rules on a Monday-to-Sunday grid, midnight at the top. A weekly rule shows on its days from its effective-from date; an event shows on the days it touches. Rules that overlap sit side by side. Previous week, This week and Next week move the week; nothing is fetched again.
 - **Test a price** at the bottom shows the fee from Fee configuration, the rule that applies and the fee charged, for a chosen transaction and moment. It saves nothing.
 - `auth.quote_location_fee`, the lookup a transaction will call, now applies the rule in effect at that moment and returns `table_fee` (before the rule), `fee` (charged) and the rule.
 
