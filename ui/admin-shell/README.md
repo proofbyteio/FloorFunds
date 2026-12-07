@@ -87,4 +87,4 @@ Player tiers and Fee configuration no longer follow the Location options row. Th
 - **Test a price** at the bottom shows the fee from Fee configuration, the rule that applies and the fee charged, for a chosen transaction and moment. It saves nothing.
 - `auth.quote_location_fee`, the lookup a transaction will call, now applies the rule in effect at that moment and returns `table_fee` (before the rule), `fee` (charged) and the rule.
 
-The screen is `dynamic-pricing.mjs`; the API is `src/Admin.Api/LoginConfigApi.DynamicPricing.cs`; the table and functions are in `src/Auth.Data/Migrations/DynamicPricing.sql`. Test: `node ui/admin-shell/dynamic-pricing.test.mjs`.
+The screen is `dynamic-pricing.mjs`; the API is `src/Admin.Api/LoginConfigApi.DynamicPricing.cs`; the table and functions are in `src/Auth.Data/Migrations/DynamicPricing.sql`. Tests: `node ui/admin-shell/dynamic-pricing.test.mjs`, and the source checks `Dec444.Checks --dynamic-pricing-docs`.

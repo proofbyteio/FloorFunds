@@ -246,7 +246,7 @@ public static class FeeConfigurationDocs
     }
 
     /// <summary>The first statement of a handler body, comment lines skipped.</summary>
-    static string FirstStatement(string handler)
+    internal static string FirstStatement(string handler)
     {
         var open = handler.IndexOf("=>\n    {\n", StringComparison.Ordinal);
         if (open < 0) return "";
@@ -268,14 +268,14 @@ public static class FeeConfigurationDocs
         return role >= 0 && audit > role && deny > audit && level > deny;
     }
 
-    static bool Before(string text, string first, string second)
+    internal static bool Before(string text, string first, string second)
     {
         var a = text.IndexOf(first, StringComparison.Ordinal);
         var b = a < 0 ? -1 : text.IndexOf(second, a, StringComparison.Ordinal);
         return a >= 0 && b > a;
     }
 
-    static string Slice(string text, string start, string end)
+    internal static string Slice(string text, string start, string end)
     {
         var a = text.IndexOf(start, StringComparison.Ordinal);
         if (a < 0) return "";
@@ -284,7 +284,7 @@ public static class FeeConfigurationDocs
     }
 
     /// <summary>db/migrations.sql holds the migration SQL line for line (the generator indents each line by four spaces).</summary>
-    static bool ScriptCarries(string script, string sql, string migration)
+    internal static bool ScriptCarries(string script, string sql, string migration)
     {
         var at = script.IndexOf("WHERE \"MigrationId\" = '" + migration + "') THEN\n", StringComparison.Ordinal);
         if (at < 0) return false;
@@ -293,7 +293,7 @@ public static class FeeConfigurationDocs
         return Flat(block).Contains(Flat(sql), StringComparison.Ordinal);
     }
 
-    static string RepoRoot()
+    internal static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, ".git")) && !File.Exists(Path.Combine(dir.FullName, ".git")))
