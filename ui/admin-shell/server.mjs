@@ -126,7 +126,7 @@ function sendJson(res, status, obj) {
   res.end(raw);
 }
 
-async function proxy(req, res, target, body, extra) {
+async function proxy(req, res, target, body, extra, after) {
   const headers = { ...req.headers, host: new URL(target).host };
   delete headers.connection;
   delete headers["transfer-encoding"];
@@ -136,7 +136,11 @@ async function proxy(req, res, target, body, extra) {
   const out = Buffer.from(await upstream.arrayBuffer());
   const hop = new Set(["connection", "transfer-encoding", "keep-alive", "content-encoding"]);
   const headersOut = {};
-  upstream.headers.forEach((value, key) => { if (!hop.has(key)) headersOut[key] = value; });
+  upstream.headers.forEach((value, key) => { if (!hop.has(key) && key !== "set-cookie") headersOut[key] = value; });
+  // Each cookie keeps its own header line; joined into one they would be unreadable to the browser.
+  const cookies = typeof upstream.headers.getSetCookie === "function" ? upstream.headers.getSetCookie() : [];
+  if (after) after(upstream, cookies);
+  if (cookies.length) headersOut["set-cookie"] = cookies;
   headersOut["content-length"] = String(out.length);
   res.writeHead(upstream.status, headersOut);
   res.end(out);
@@ -301,7 +305,19 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith(loginPath + "/")) {
       const body = req.method === "GET" || req.method === "HEAD" ? null : await readBody(req);
-      await proxy(req, res, standinOrigin + url.pathname + url.search, body);
+      // A confirmed sign-out ends this application's own session too. The sign-in service answers a
+      // confirmed sign-out by sending the browser away from its sign-out page; anything else (the
+      // question page, a refused form) sends it back there and signs nobody out.
+      const signOut = req.method === "POST" && url.pathname === loginPath + "/connect/endsession";
+      await proxy(req, res, standinOrigin + url.pathname + url.search, body, null, signOut ? (upstream, cookies) => {
+        const to = upstream.headers.get("location") || "";
+        if (upstream.status < 300 || upstream.status > 399 || !to) return;
+        let toPath = "";
+        try { toPath = new URL(to, publicOrigin).pathname; } catch { return; }
+        if (toPath === url.pathname) return;
+        sessions.delete(cookie(req));
+        cookies.push("admin_shell=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0");
+      } : null);
       return;
     }
     if (url.pathname.startsWith("/api/")) {

@@ -1,7 +1,20 @@
 // Dynamic pricing (owner request 2026-12-06): a location's pricing rules (#/locations/{id}/pricing).
 // The client checks and the words the screen shows. The server decides every write and every price.
 import {
-  clockMinutes, daysWords, effectWords, minutesClock, priceLines, readRule, ruleStatus, scopeWords, whenWords,
+  clockMinutes,
+  daysWords,
+  effectWords,
+  minutesClock,
+  priceLines,
+  readRule,
+  ruleStatus,
+  scopeWords,
+  whenWords,
+  addDays,
+  weekStartOf,
+  weekWords,
+  effectTone,
+  weekBlocks,
 } from "./dynamic-pricing.mjs";
 
 let failed = 0;
@@ -84,6 +97,35 @@ check("event-status-follows-the-location-clock",
   ruleStatus({ is_active: true, kind: "event", effective_from: "2026-12-01", starts_at: "2026-12-07T13:00", ends_at: "2026-12-07T15:00" }, now) === "Future"
   && ruleStatus({ is_active: true, kind: "event", effective_from: "2026-12-01", starts_at: "2026-12-07T11:00", ends_at: "2026-12-07T15:00" }, now) === "Active"
   && ruleStatus({ is_active: true, kind: "event", effective_from: "2026-12-01", starts_at: "2026-12-07T09:00", ends_at: "2026-12-07T12:00" }, now) === "Ended");
+
+// ---------- week view ----------
+check("week-starts-on-monday", weekStartOf("2026-12-11") === "2026-12-07" && weekStartOf("2026-12-07") === "2026-12-07"
+  && weekStartOf("2026-12-13") === "2026-12-07" && weekStartOf("2027-01-01") === "2026-12-28" && weekStartOf("x") === "");
+check("days-add-across-months-and-years", addDays("2026-12-28", 7) === "2027-01-04" && addDays("2026-03-01", -1) === "2026-02-28");
+check("week-in-words", weekWords("2026-12-07") === "7 Dec to 13 Dec 2026" && weekWords("2026-12-28") === "28 Dec 2026 to 3 Jan 2027");
+check("tone-of-a-rule", effectTone({ effect: "percent", effect_value: 10 }) === "raise" && effectTone({ effect: "amount", effect_value: -2 }) === "lower"
+  && effectTone({ effect: "fixed", effect_value: 0 }) === "fixed");
+const wk = (rules, start = "2026-12-07") => weekBlocks(rules, start)
+  .map((d) => d.blocks.map((b) => `${b.rule.name}@${b.start}-${b.end}/${b.lane}of${b.lanes}`).join("+"));
+const fri = { name: "Fri", is_active: true, kind: "weekly", days: [5, 6], start_minute: 1080, end_minute: 1440, effective_from: "2026-12-01", effect: "percent", effect_value: 10 };
+check("weekly-rule-shows-on-its-days", JSON.stringify(wk([fri])) === JSON.stringify(["", "", "", "", "Fri@1080-1440/0of1", "Fri@1080-1440/0of1", ""]));
+check("days-run-monday-to-sunday", weekBlocks([], "2026-12-07").map((d) => d.day).join("") === "1234560"
+  && weekBlocks([], "2026-12-07")[6].date === "2026-12-13");
+check("inactive-rule-is-not-shown", wk([{ ...fri, is_active: false }]).join("") === "");
+check("rule-shows-only-from-its-effective-date", JSON.stringify(wk([{ ...fri, effective_from: "2026-12-12" }])) === JSON.stringify(["", "", "", "", "", "Fri@1080-1440/0of1", ""])
+  && wk([{ ...fri, effective_from: "2026-12-14" }]).join("") === "" && wk([{ ...fri, effective_from: "2026-12-14" }], "2026-12-14")[4] !== "");
+const ev = { name: "Ev", is_active: true, kind: "event", starts_at: "2026-12-11T20:00", ends_at: "2026-12-13T02:30", effective_from: "2026-12-01", effect: "fixed", effect_value: 0 };
+check("event-is-cut-at-midnight", JSON.stringify(wk([ev])) === JSON.stringify(["", "", "", "", "Ev@1200-1440/0of1", "Ev@0-1440/0of1", "Ev@0-150/0of1"]));
+check("event-outside-the-week-is-not-shown", wk([ev], "2026-12-14").join("") === "" && wk([ev], "2026-11-30").join("") === "");
+check("event-ending-at-midnight-does-not-touch-the-next-day",
+  wk([{ ...ev, starts_at: "2026-12-11T20:00", ends_at: "2026-12-12T00:00" }])[5] === "");
+check("overlapping-rules-sit-side-by-side", wk([fri, ev])[4] === "Fri@1080-1440/0of2+Ev@1200-1440/1of2");
+const a = { ...fri, name: "A", days: [1], start_minute: 0, end_minute: 600 };
+const b2 = { ...fri, name: "B", days: [1], start_minute: 600, end_minute: 900 };
+const c2 = { ...fri, name: "C", days: [1], start_minute: 840, end_minute: 960 };
+check("rules-that-only-touch-keep-full-width", wk([a, b2])[0] === "A@0-600/0of1+B@600-900/0of1");
+check("each-group-of-overlaps-has-its-own-width", wk([a, b2, c2])[0] === "A@0-600/0of1+B@600-900/0of2+C@840-960/1of2");
+check("a-freed-lane-is-used-again", wk([{ ...a, end_minute: 1440 }, b2, { ...c2, start_minute: 900, end_minute: 1000 }])[0] === "A@0-1440/0of2+B@600-900/1of2+C@900-1000/1of2");
 
 // ---------- Test a price ----------
 const lines = (r) => priceLines(r).map((l) => l.join(": ")).join(" | ");

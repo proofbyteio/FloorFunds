@@ -1,5 +1,6 @@
 // Dynamic pricing (owner request 2026-12-06): one screen that belongs to one location.
-//   #/locations/{id}/pricing   the location's pricing rules: add box on top, rule list, then Test a price
+//   #/locations/{id}/pricing   the location's pricing rules: add box on top, rule list, the week
+//                              view, then Test a price
 // A rule changes the fee from Fee configuration for a time: every week on chosen days between two
 // times, or once for a named event. Times are on the location's own clock. One rule applies at a time.
 // Who may add, deactivate and delete is the Dynamic pricing row in Roles & permissions. The server
@@ -195,6 +196,96 @@ export function priceLines(result) {
   return lines;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "2026-12-07", 3 -> "2026-12-10". Calendar days only; no clock or time zone is involved. */
+export function addDays(dateText, n) {
+  const d = new Date(dateText + "T00:00:00Z");
+  if (Number.isNaN(d.getTime())) return "";
+  d.setUTCDate(d.getUTCDate() + Number(n));
+  return d.toISOString().slice(0, 10);
+}
+
+/** The Monday of the week a date is in: "2026-12-11" -> "2026-12-07". */
+export function weekStartOf(dateText) {
+  const d = new Date(String(dateText).slice(0, 10) + "T00:00:00Z");
+  if (Number.isNaN(d.getTime())) return "";
+  return addDays(d.toISOString().slice(0, 10), -((d.getUTCDay() + 6) % 7));
+}
+
+/** "2026-12-07" -> "7 Dec to 13 Dec 2026" */
+export function weekWords(weekStart) {
+  const end = addDays(weekStart, 6);
+  if (!end) return "";
+  const part = (t, year) => Number(t.slice(8)) + " " + MONTHS[Number(t.slice(5, 7)) - 1] + (year ? " " + t.slice(0, 4) : "");
+  return part(weekStart, weekStart.slice(0, 4) !== end.slice(0, 4)) + " to " + part(end, true);
+}
+
+/** Whether a rule raises the fee, lowers it, or sets it: "raise", "lower" or "fixed". */
+export function effectTone(rule) {
+  if (rule?.effect === "fixed") return "fixed";
+  return Number(rule?.effect_value) < 0 ? "lower" : "raise";
+}
+
+/**
+ * The week view: for each day from Monday to Sunday, the stretches of that day each switched-on
+ * rule covers. A weekly rule shows on its days from its effective-from date. An event shows on the
+ * days it touches, cut at midnight. Stretches that overlap sit side by side: `lane` of `lanes`.
+ * @param {any[]} rules
+ * @param {string} weekStart  the Monday, "yyyy-mm-dd"
+ * @returns {{date: string, day: number, blocks: {rule: any, start: number, end: number, lane: number, lanes: number}[]}[]}
+ */
+export function weekBlocks(rules, weekStart) {
+  const out = [];
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(weekStart, i);
+    const day = DAY_ORDER[i];
+    const blocks = [];
+    for (const rule of Array.isArray(rules) ? rules : []) {
+      if (rule?.is_active !== true) continue;
+      if (typeof rule.effective_from === "string" && rule.effective_from > date) continue;
+      let start = null;
+      let end = null;
+      if (rule.kind === "event") {
+        const from = String(rule.starts_at || "");
+        const to = String(rule.ends_at || "");
+        if (!MOMENT_RE.test(from) || !MOMENT_RE.test(to)) continue;
+        if (to <= date + "T00:00" || from >= addDays(date, 1) + "T00:00") continue;
+        start = from.slice(0, 10) < date ? 0 : clockMinutes(from.slice(11));
+        end = to.slice(0, 10) > date ? 1440 : clockMinutes(to.slice(11));
+      } else {
+        if (!(rule.days || []).map(Number).includes(day)) continue;
+        start = Number(rule.start_minute);
+        end = Number(rule.end_minute);
+      }
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+      blocks.push({ rule, start, end, lane: 0, lanes: 1 });
+    }
+    blocks.sort((a, b) => a.start - b.start || b.end - a.end || String(a.rule.name).localeCompare(String(b.rule.name)));
+    // Stretches that touch form a group; each group is as wide as its own number of lanes.
+    let group = [];
+    let groupEnd = -1;
+    let laneEnds = [];
+    const close = () => { for (const b of group) b.lanes = laneEnds.length; };
+    for (const b of blocks) {
+      if (b.start >= groupEnd) {
+        close();
+        group = [];
+        laneEnds = [];
+      }
+      let lane = laneEnds.findIndex((e) => e <= b.start);
+      if (lane < 0) lane = laneEnds.length;
+      laneEnds[lane] = b.end;
+      b.lane = lane;
+      group.push(b);
+      groupEnd = Math.max(groupEnd, b.end);
+    }
+    close();
+    out.push({ date, day, blocks });
+  }
+  return out;
+}
+
 function notFound(main) {
   main.replaceChildren(h("h1", {}, "Not found"), h("p", {}, "That record is not available."));
 }
@@ -259,6 +350,9 @@ export async function showDynamicPricing(ctx) {
   let form = null;
   const controls = {};
   const gridHost = h("div", { className: "list-card fc-card" });
+  const weekHost = h("section", { className: "card dp-week", "aria-labelledby": "dp-week-title" });
+  /** The Monday of the week the week view shows. */
+  let weekStart = weekStartOf(state.today || String(state.now || "").slice(0, 10));
 
   function note(kind, title, text) {
     main.querySelector("#fc-result")?.remove();
@@ -500,10 +594,94 @@ export async function showDynamicPricing(ctx) {
     }
     table.append(thead, tbody);
     gridHost.replaceChildren(table);
+    drawWeek();
+  }
+
+  /** The week view: seven day columns, midnight at the top, one block per stretch a rule covers. */
+  function drawWeek() {
+    const thisWeek = weekStartOf(state.today || String(state.now || "").slice(0, 10));
+    const head = h("div", { className: "dp-week__head" });
+    head.append(h("h2", { className: "section-title", id: "dp-week-title" }, "Week view"));
+    const nav = h("div", { className: "dp-week__nav" });
+    const go = (label, to, id) => {
+      const b = h("button", { type: "button", className: "button button--secondary btn-secondary", id }, label);
+      b.disabled = to === weekStart;
+      b.addEventListener("click", () => {
+        weekStart = to;
+        drawWeek();
+        weekHost.querySelector("#" + id)?.focus();
+      });
+      return b;
+    };
+    nav.append(
+      go("Previous week", addDays(weekStart, -7), "dp-week-prev"),
+      go("This week", thisWeek, "dp-week-this"),
+      go("Next week", addDays(weekStart, 7), "dp-week-next"),
+    );
+    head.append(h("p", { className: "dp-week__range", id: "dp-week-range", "aria-live": "polite" }, weekWords(weekStart)), nav);
+
+    const days = weekBlocks(state.rules, weekStart);
+    const scroll = h("div", { className: "dp-week__scroll" });
+    const grid = h("div", { className: "dp-week__grid" });
+    const hours = h("div", { className: "dp-week__hours", "aria-hidden": "true" });
+    hours.append(h("div", { className: "dp-week__dayname" }, ""));
+    const ruler = h("div", { className: "dp-week__ruler" });
+    for (let hr = 0; hr < 24; hr += 3) {
+      const tick = h("span", { className: "dp-week__tick" }, minutesClock(hr * 60));
+      tick.style.top = (hr / 24 * 100) + "%";
+      ruler.append(tick);
+    }
+    hours.append(ruler);
+    grid.append(hours);
+    const nowDate = String(state.now || "").slice(0, 10);
+    for (const d of days) {
+      const col = h("div", { className: "dp-week__day" + (d.date === nowDate ? " is-today" : "") });
+      const label = DAY_NAMES[d.day] + " " + Number(d.date.slice(8));
+      col.append(h("div", { className: "dp-week__dayname" }, label));
+      const lane = h("ul", { className: "dp-week__lane", "aria-label": label + (d.blocks.length ? "" : ": no rules") });
+      for (const b of d.blocks) {
+        const li = h("li", { className: "dp-block dp-block--" + effectTone(b.rule) + (b.rule.kind === "event" ? " dp-block--event" : "") });
+        li.dataset.ruleId = b.rule.rule_id;
+        li.style.top = (b.start / 1440 * 100) + "%";
+        li.style.height = ((b.end - b.start) / 1440 * 100) + "%";
+        li.style.left = (b.lane / b.lanes * 100) + "%";
+        li.style.width = (100 / b.lanes) + "%";
+        const full = (b.rule.name || "") + ": " + effectWords(b.rule) + ", " + minutesClock(b.start) + " to " + minutesClock(b.end)
+          + (b.rule.kind === "event" ? ", event" : "") + ". " + scopeWords(b.rule) + ".";
+        li.title = full;
+        li.append(
+          h("span", { className: "dp-block__name", "aria-hidden": "true" }, b.rule.name || ""),
+          h("span", { className: "dp-block__what", "aria-hidden": "true" }, effectWords(b.rule)),
+          h("span", { className: "sr-only" }, full),
+        );
+        lane.append(li);
+      }
+      if (d.date === nowDate && MOMENT_RE.test(String(state.now || ""))) {
+        const line = h("li", { className: "dp-week__now", "aria-hidden": "true" });
+        line.style.top = (clockMinutes(state.now.slice(11)) / 1440 * 100) + "%";
+        lane.append(line);
+      }
+      col.append(lane);
+      grid.append(col);
+    }
+    scroll.append(grid);
+    const legend = h("p", { className: "dp-week__legend" });
+    for (const [tone, words] of [["raise", "Raises the fee"], ["lower", "Lowers the fee"], ["fixed", "Fixed fee"], ["event", "One-time event"]]) {
+      const key = h("span", { className: "dp-week__key" });
+      key.append(h("span", { className: "dp-swatch dp-block--" + (tone === "event" ? "raise dp-block--event" : tone), "aria-hidden": "true" }), document.createTextNode(words));
+      legend.append(key);
+    }
+    weekHost.replaceChildren(
+      head,
+      scroll,
+      legend,
+      h("p", { className: "fc-lead dp-week__foot" },
+        "Where rules overlap they sit side by side; only one applies: an event first, then the most specific rule. Inactive rules are not shown."),
+    );
   }
 
   drawGrid();
-  main.append(gridHost);
+  main.append(gridHost, weekHost);
 
   // ---- Test a price: anyone who can see the rules can ask what a transaction would be charged. ----
   const test = h("form", { className: "card partner-form master-form fee-form dp-test", noValidate: true });

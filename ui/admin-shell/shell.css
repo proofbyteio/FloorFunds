@@ -2277,6 +2277,42 @@ a.mt-action { display: inline-block; }
 .partner-form fieldset.dp-days label.dp-day { display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0 0 6px; font-weight: 400; white-space: nowrap; }
 .dp-kind { display: block; color: var(--text-muted, var(--color-text-muted)); font-size: var(--text-xs, 0.75rem); }
 .dp-test { margin-top: 24px; }
+/* Week view: seven day columns, midnight at the top. Block positions are set by the page. */
+.dp-week { margin-top: 24px; padding: 20px; }
+.dp-week__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 14px; }
+.dp-week__head .section-title { margin: 0; }
+.dp-week__range { margin: 0; color: var(--text-muted, var(--color-text-muted)); font-variant-numeric: tabular-nums; }
+.dp-week__nav { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.dp-week__nav .button { min-height: 44px; }
+.dp-week__scroll { overflow-x: auto; }
+.dp-week__grid { display: grid; grid-template-columns: 48px repeat(7, minmax(92px, 1fr)); min-width: 700px; }
+.dp-week__dayname { height: 28px; font-size: 13px; font-weight: 600; text-align: center; }
+.dp-week__day.is-today .dp-week__dayname { color: var(--primary); }
+.dp-week__ruler, .dp-week__lane { position: relative; height: 480px; margin: 0; padding: 0; list-style: none; }
+.dp-week__lane {
+  border-left: 1px solid var(--hairline);
+  background: repeating-linear-gradient(to bottom, var(--hairline) 0 1px, transparent 1px 60px);
+}
+.dp-week__day:last-child .dp-week__lane { border-right: 1px solid var(--hairline); }
+.dp-week__day.is-today .dp-week__lane { background-color: var(--color-surface-raised); }
+.dp-week__tick { position: absolute; right: 8px; transform: translateY(-50%); color: var(--text-muted, var(--color-text-muted)); font-size: 11px; font-variant-numeric: tabular-nums; }
+.dp-week__tick:first-child { transform: none; }
+.dp-block {
+  position: absolute; box-sizing: border-box; min-height: 6px; padding: 2px 5px; overflow: hidden;
+  border: 1px solid var(--border-neutral); border-left-width: 3px; border-radius: 4px;
+  background: var(--surface-locked); font-size: 11px; line-height: 1.25;
+}
+.dp-block__name { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dp-block__what { display: block; color: var(--text-muted, var(--color-text-muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dp-swatch { display: inline-block; box-sizing: border-box; width: 18px; height: 12px; border: 1px solid var(--border-neutral); border-left-width: 3px; border-radius: 3px; }
+.dp-block--raise { border-color: var(--primary); background: var(--hover-bg); }
+.dp-block--lower { border-color: var(--status-active); background: var(--status-active-bg); }
+.dp-block--fixed { border-color: var(--border-locked); background: var(--surface-locked); }
+.dp-block--event { border-style: dashed; border-left-style: solid; }
+.dp-week__now { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid var(--error); pointer-events: none; }
+.dp-week__legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 0; font-size: 13px; color: var(--text-muted, var(--color-text-muted)); }
+.dp-week__key { display: inline-flex; align-items: center; gap: 6px; }
+.dp-week__foot { margin: 8px 0 0; }
 .dp-result { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--border, var(--color-border)); }
 .dp-result dt { color: var(--text-muted, var(--color-text-muted)); }
 .dp-result dd { margin: 0; font-variant-numeric: tabular-nums; }
