@@ -148,7 +148,10 @@ public static class AdminApiHost
                    OR has_function_privilege(current_user, 'auth.revoke_login(text,text)', 'EXECUTE'),
                    current_setting('log_statement'),
                    current_setting('log_min_duration_statement'),
-                   current_setting('log_parameter_max_length')
+                   current_setting('log_parameter_max_length'),
+                   current_setting('log_parameter_max_length_on_error'),
+                   current_setting('log_min_duration_sample'),
+                   current_setting('log_statement_sample_rate')
             FROM pg_roles r WHERE r.rolname = current_user
             """, c);
         await using var r = await cmd.ExecuteReaderAsync();
@@ -158,16 +161,36 @@ public static class AdminApiHost
         if (r.GetBoolean(2)) throw new InvalidOperationException("startup guard: the API role owns auth objects");
         if (r.GetBoolean(3)) throw new InvalidOperationException("startup guard: the API role is the issuer role");
         if (r.GetBoolean(4)) throw new InvalidOperationException("startup guard: the API role can open or revoke a session");
-        RefuseStatementLogging(r.GetString(5), r.GetString(6), r.GetString(7));
+        RefuseStatementLogging(r.GetString(5), r.GetString(6), r.GetString(7), r.GetString(8), r.GetString(9), r.GetString(10));
     }
 
-    /// <summary>log_statement=all, or duration logging of every statement while parameters are logged, would put the session token in a superuser log.</summary>
-    public static void RefuseStatementLogging(string statement, string minDuration, string parameterLength)
+    /// <summary>
+    /// Refuses a server setting that could write the session token to the server log. The token is the parameter of
+    /// auth.begin_request, so it is at risk wherever PostgreSQL logs a statement together with its parameters:
+    ///   log_statement=all                                   every statement
+    ///   log_min_duration_statement at any threshold         a statement slower than the threshold (0 = every one); a slow
+    ///                                                       begin_request is enough, so no threshold is safe
+    ///   log_min_duration_sample with a sample rate above 0  a sampled slow statement
+    ///   log_parameter_max_length_on_error other than 0      a statement that fails, which a refused session does
+    /// The duration settings are safe only with log_parameter_max_length=0, which logs no parameters. Values are the text
+    /// current_setting returns: a duration is "-1" when off and otherwise carries a unit ("0", "250ms", "1s").
+    /// </summary>
+    public static void RefuseStatementLogging(string statement, string minDuration, string parameterLength,
+        string parameterLengthOnError = "0", string minDurationSample = "-1", string sampleRate = "0")
     {
-        if (string.Equals(statement, "all", StringComparison.OrdinalIgnoreCase))
+        static string T(string s) => (s ?? "").Trim();
+        if (string.Equals(T(statement), "all", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("startup guard: log_statement=all records the session token");
-        if (minDuration == "0" && parameterLength != "0")
-            throw new InvalidOperationException("startup guard: log_min_duration_statement=0 with parameter logging records the session token");
+        var parametersLogged = T(parameterLength) != "0";
+        if (T(minDuration) != "-1" && parametersLogged)
+            throw new InvalidOperationException(T(minDuration) == "0"
+                ? "startup guard: log_min_duration_statement=0 with parameter logging records the session token"
+                : "startup guard: log_min_duration_statement with parameter logging records the session token of a slow request; set log_parameter_max_length=0");
+        var sampled = !(double.TryParse(T(sampleRate), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var rate) && rate <= 0);
+        if (T(minDurationSample) != "-1" && sampled && parametersLogged)
+            throw new InvalidOperationException("startup guard: log_min_duration_sample with parameter logging records the session token of a sampled request; set log_parameter_max_length=0");
+        if (T(parameterLengthOnError) != "0")
+            throw new InvalidOperationException("startup guard: log_parameter_max_length_on_error records the session token of a refused request; set it to 0");
     }
 }
 
