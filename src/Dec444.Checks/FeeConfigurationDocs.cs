@@ -182,7 +182,7 @@ public static class FeeConfigurationDocs
 
         // ---- shell ----
         Ok("shell-routes-are-locations-only",
-            Has(shell, "(?:/(edit|options|supported-types|player-tiers|fees|pricing))?)?$\"")
+            Has(shell, "(?:/(edit|options|supported-types|player-tiers|fees|pricing|terminals))?)?$\"")
             && Has(shell, "return kind === \"locations\" ? { nav: kind, view: m[4], entity, kind, id: m[3] } : { nav: \"\", view: \"denied\" };"));
         Ok("location-submenu-links-them-only-with-the-screen-key",
             Has(shell, "{ id: \"player-tiers\", label: \"Player tiers\", need: \"fees\", href: (id) => `#/locations/${id}/player-tiers`, views: [\"player-tiers\"] },")

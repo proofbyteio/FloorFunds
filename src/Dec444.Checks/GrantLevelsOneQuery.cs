@@ -42,8 +42,8 @@ public static class GrantLevelsOneQuery
             resolver.IndexOf("return new AdminGrant(BuiltInRole.SuperAdmin", StringComparison.Ordinal) is var sa and >= 0
             && resolver.IndexOf("LoadLevelsAsync(connection", StringComparison.Ordinal) is var first and >= 0 && sa < first);
         Ok("a-null-level-still-means-no-access", load.Contains("reader.IsDBNull(1) ? 0", StringComparison.Ordinal));
-        Ok("all-twelve-screens-are-asked-for",
-            Regex.IsMatch(levels, @"All\s*=\s*\[\s*Home,\s*Partners,\s*MyPartner,\s*Clients,\s*MyClient,\s*Locations,\s*Catalog,\s*SignInConfig,\s*LocationOptions,\s*Users,\s*Fees,\s*DynamicPricing,?\s*\]"));
+        Ok("all-thirteen-screens-are-asked-for",
+            Regex.IsMatch(levels, @"All\s*=\s*\[\s*Home,\s*Partners,\s*MyPartner,\s*Clients,\s*MyClient,\s*Locations,\s*Catalog,\s*SignInConfig,\s*LocationOptions,\s*Users,\s*Fees,\s*DynamicPricing,\s*Terminals,?\s*\]"));
 
         // Mutant: back to one call per screen.
         var m = resolver.Replace(oneStatement, "SELECT auth.screen_level_for_wire($1, $2)", StringComparison.Ordinal);

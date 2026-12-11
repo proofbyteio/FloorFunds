@@ -11,9 +11,9 @@ function check(name, ok, detail) {
 }
 
 // ---------- the client checks ----------
-check("five-lists-in-menu-order",
-  MASTER_LISTS.map((l) => l.list).join() === "transaction-types,check-types,card-types,id-types,terminal-types"
-  && MASTER_LISTS.map((l) => l.label).join() === "Transaction types,Check types,Card types,ID types,Terminal types");
+check("six-lists-in-menu-order",
+  MASTER_LISTS.map((l) => l.list).join() === "transaction-types,check-types,card-types,id-types,terminal-types,processors"
+  && MASTER_LISTS.map((l) => l.label).join() === "Transaction types,Check types,Card types,ID types,Terminal types,Processors");
 check("name-is-required", readMasterValue({ name: "  " }).fields[0]?.code === "Enter a name.");
 check("name-is-at-most-100", readMasterValue({ name: "x".repeat(101) }).fields[0]?.field === "name" && readMasterValue({ name: "x".repeat(100) }).body !== null);
 check("code-is-letters-numbers-hyphen-underscore",
@@ -56,7 +56,7 @@ function supportedView(id, editable) {
   return {
     location_id: id, name: "North Desk", client_name: "Acme Client", partner_name: "Acme Partner", status: "active",
     row_version: selectionVersion, updated_at: null, updated_by_name: null, can_edit: editable,
-    lists: MASTER_LISTS.map((l) => ({
+    lists: MASTER_LISTS.filter((l) => l.list !== "processors").map((l) => ({
       list: l.list, label: l.label,
       items: store[l.list]
         .filter((x) => x.is_active || selection[l.list].includes(x.value_id))
@@ -131,12 +131,12 @@ const subs = () => navEl.children.filter((n) => n.tag === "a" && n.className ===
 // ---------- Super Admin: the menu and the first list ----------
 check("master-opens-the-first-list", hasHeading(main, "Transaction types") && rows().length === 2);
 const masterLink = navEl.children.find((n) => n.tag === "a" && n.textContent === "Master tables");
-check("menu-entry-and-five-lists-under-it",
+check("menu-entry-and-six-lists-under-it",
   Boolean(masterLink) && masterLink.getAttribute("aria-current") === "page"
-  && subs().map((n) => n.textContent).join("|") === "Transaction types|Check types|Card types|ID types|Terminal types"
+  && subs().map((n) => n.textContent).join("|") === "Transaction types|Check types|Card types|ID types|Terminal types|Processors"
   && navEl.children[navEl.children.indexOf(masterLink) + 1] === subs()[0]
   && subs().filter((n) => n.getAttribute("aria-current") === "true").map((n) => n.textContent).join() === "Transaction types");
-check("submenu-links", subs().map((n) => n.href).join() === "#/master/transaction-types,#/master/check-types,#/master/card-types,#/master/id-types,#/master/terminal-types");
+check("submenu-links", subs().map((n) => n.href).join() === "#/master/transaction-types,#/master/check-types,#/master/card-types,#/master/id-types,#/master/terminal-types,#/master/processors");
 
 let form = formOf();
 check("add-box-is-above-the-grid",

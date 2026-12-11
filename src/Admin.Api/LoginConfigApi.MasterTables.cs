@@ -27,6 +27,12 @@ public sealed partial class LoginConfigApi
         ("terminal-types", "terminal_type", "Terminal types"),
     ];
 
+    /// <summary>
+    /// Processors (2026-12-10): a master list like the others, but not selected per location, so it is kept out
+    /// of <see cref="MasterLists"/> (which also drives a location's supported types). A terminal names one per service.
+    /// </summary>
+    internal static readonly (string Slug, string Kind, string Label) ProcessorList = ("processors", "processor", "Processors");
+
     internal const int MasterNameMax = 100;
     internal const int MasterCodeMax = 20;
     internal const int MasterDescriptionMax = 500;
@@ -37,6 +43,7 @@ public sealed partial class LoginConfigApi
     /// <summary>The list for a URL name, or 404. Only the four names above reach the database.</summary>
     static (string Slug, string Kind, string Label) MasterListFromPath(string slug)
     {
+        if (slug == ProcessorList.Slug) return ProcessorList;
         foreach (var l in MasterLists) if (l.Slug == slug) return l;
         throw Err(404, "not_found");
     }
@@ -144,7 +151,7 @@ public sealed partial class LoginConfigApi
         return Json(200, new JsonObject
         {
             ["can_edit"] = who.IsSuper,
-            ["lists"] = new JsonArray(MasterLists.Select(l => (JsonNode)new JsonObject { ["list"] = l.Slug, ["label"] = l.Label }).ToArray()),
+            ["lists"] = new JsonArray(MasterLists.Append(ProcessorList).Select(l => (JsonNode)new JsonObject { ["list"] = l.Slug, ["label"] = l.Label }).ToArray()),
         });
     });
 

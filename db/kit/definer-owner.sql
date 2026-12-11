@@ -889,3 +889,44 @@ BEGIN
   END IF;
 END
 $dynamic_pricing_own$;
+
+-- Terminals and Processors (migration 20261211120000_Terminals): the definer role owns the terminal
+-- functions and may read and write the two tables. No DELETE for anyone.
+DO $terminals_own$
+DECLARE
+  r text := current_database() || '_auth_definer';
+  api text := current_database() || '_admin_api';
+  fn text;
+  t text;
+  names text[] := ARRAY[
+    'auth._master_table(text)',
+    'auth.get_location_terminals(uuid)',
+    'auth.save_location_terminal(uuid, uuid, bigint, jsonb, text)',
+    'auth.set_location_terminal_active(uuid, uuid, bigint, boolean, text)'
+  ];
+BEGIN
+  IF to_regclass('auth.terminal') IS NULL THEN
+    RETURN;
+  END IF;
+  FOREACH fn IN ARRAY names LOOP
+    EXECUTE format('ALTER FUNCTION %s OWNER TO %I', fn, r);
+  END LOOP;
+  FOREACH t IN ARRAY ARRAY['processor', 'terminal'] LOOP
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE ON auth.%I TO %I', t, r);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_select', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_insert', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON auth.%I', t || '_definer_update', t);
+    EXECUTE format('CREATE POLICY %I ON auth.%I FOR SELECT TO %I USING (true)', t || '_definer_select', t, r);
+    EXECUTE format('CREATE POLICY %I ON auth.%I FOR INSERT TO %I WITH CHECK (true)', t || '_definer_insert', t, r);
+    EXECUTE format('CREATE POLICY %I ON auth.%I FOR UPDATE TO %I USING (true) WITH CHECK (true)', t || '_definer_update', t, r);
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
+    -- No table grants for admin_api: it reads and writes through the functions only.
+    EXECUTE format('REVOKE ALL ON TABLE auth.processor, auth.terminal FROM %I', api);
+    EXECUTE format(
+      'GRANT EXECUTE ON FUNCTION auth.get_location_terminals(uuid), '
+      || 'auth.save_location_terminal(uuid, uuid, bigint, jsonb, text), '
+      || 'auth.set_location_terminal_active(uuid, uuid, bigint, boolean, text) TO %I', api);
+  END IF;
+END
+$terminals_own$;

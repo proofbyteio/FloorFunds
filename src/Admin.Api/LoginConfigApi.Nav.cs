@@ -56,6 +56,8 @@ public sealed partial class LoginConfigApi
         // Fees (with Player tiers) and Dynamic pricing: linked from location detail, each with View on its own row.
         if (who.MayReadLocations && who.Grant.Meets(ScreenLevels.Fees, ScreenLevels.View)) screens.Add("fees");
         if (who.MayReadLocations && who.Grant.Meets(ScreenLevels.DynamicPricing, ScreenLevels.View)) screens.Add("dynamic_pricing");
+        // Terminals: linked from location detail with View on its own row.
+        if (who.MayReadLocations && who.Grant.Meets(ScreenLevels.Terminals, ScreenLevels.View)) screens.Add("terminals");
         // Users (the list, Create user, Edit user): Super Admin, Partner Admin and Client Admin, each for the roles below their own.
         // View lists them; Edit also offers Create user and Edit user.
         if (who.IsSuper || who.IsPartnerAdmin || who.IsClientAdmin)

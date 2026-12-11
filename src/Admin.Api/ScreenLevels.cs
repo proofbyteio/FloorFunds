@@ -22,6 +22,8 @@ public static class ScreenLevels
     public const string Fees = "fees";
     /// <summary>Dynamic pricing rules of a location: the same three levels and the same role rule as Fees.</summary>
     public const string DynamicPricing = "dynamic_pricing";
+    /// <summary>Terminals of a location (max level Edit): View sees them, Edit adds, changes, deactivates and activates. More than View is for Partner Admin and Client Admin only.</summary>
+    public const string Terminals = "terminals";
 
     public const int View = 1;
     public const int Edit = 2;
@@ -29,6 +31,6 @@ public static class ScreenLevels
 
     public static readonly string[] All =
     [
-        Home, Partners, MyPartner, Clients, MyClient, Locations, Catalog, SignInConfig, LocationOptions, Users, Fees, DynamicPricing,
+        Home, Partners, MyPartner, Clients, MyClient, Locations, Catalog, SignInConfig, LocationOptions, Users, Fees, DynamicPricing, Terminals,
     ];
 }

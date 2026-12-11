@@ -14,6 +14,8 @@ export const MASTER_LISTS = [
   { list: "card-types", label: "Card types", one: "card type" },
   { list: "id-types", label: "ID types", one: "ID type" },
   { list: "terminal-types", label: "Terminal types", one: "terminal type" },
+  // Processors (2026-12-10) are chosen on a terminal, not ticked per location, so Supported types never lists them.
+  { list: "processors", label: "Processors", one: "processor" },
 ];
 
 export const MASTER_DEFAULT_HASH = "#/master/" + MASTER_LISTS[0].list;

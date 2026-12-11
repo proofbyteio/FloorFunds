@@ -38,6 +38,7 @@ import { showLocationOptions } from "./location-options.mjs";
 import { MASTER_DEFAULT_HASH, MASTER_LISTS, showMasterTable, showSupportedTypes } from "./master-table.mjs";
 import { showFeeConfig, showPlayerTiers } from "./fee-config.mjs";
 import { showDynamicPricing } from "./dynamic-pricing.mjs";
+import { showTerminals } from "./terminals.mjs";
 import { showAdminSignInRules } from "./sign-in-rules.mjs";
 import { showCreateUser } from "./create-user.mjs";
 import { showUsers, showEditUser } from "./users.mjs";
@@ -169,7 +170,7 @@ const uuidRe = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9
 const orgsNewRe = new RegExp("^/orgs/(" + uuidRe + ")/locations/new/?$");
 const orgsSignInRe = new RegExp("^/orgs/(" + uuidRe + ")/locations/(" + uuidRe + ")/sign-in/?$");
 const orgEntityRe = new RegExp(
-  "^(partners|clients|locations)(?:/(new)|/(" + uuidRe + ")(?:/(edit|options|supported-types|player-tiers|fees|pricing))?)?$",
+  "^(partners|clients|locations)(?:/(new)|/(" + uuidRe + ")(?:/(edit|options|supported-types|player-tiers|fees|pricing|terminals))?)?$",
 );
 
 function orgsRoute() {
@@ -240,8 +241,8 @@ function parseRoute() {
   if (m[3] && m[4] === "supported-types") {
     return kind === "locations" ? { nav: kind, view: "supported-types", entity, kind, id: m[3] } : { nav: "", view: "denied" };
   }
-  // Player tiers, Fee configuration and Dynamic pricing screens: locations only.
-  if (m[3] && (m[4] === "player-tiers" || m[4] === "fees" || m[4] === "pricing")) {
+  // Player tiers, Fee configuration, Dynamic pricing and Terminals screens: locations only.
+  if (m[3] && (m[4] === "player-tiers" || m[4] === "fees" || m[4] === "pricing" || m[4] === "terminals")) {
     return kind === "locations" ? { nav: kind, view: m[4], entity, kind, id: m[3] } : { nav: "", view: "denied" };
   }
   if (m[3]) return { nav: kind, view: "detail", entity, kind, id: m[3] };
@@ -308,6 +309,7 @@ const LOCATION_SUBNAV = [
   { id: "player-tiers", label: "Player tiers", need: "fees", href: (id) => `#/locations/${id}/player-tiers`, views: ["player-tiers"] },
   { id: "fees", label: "Fee configuration", need: "fees", href: (id) => `#/locations/${id}/fees`, views: ["fees"] },
   { id: "pricing", label: "Dynamic pricing", need: "dynamic_pricing", href: (id) => `#/locations/${id}/pricing`, views: ["pricing"] },
+  { id: "terminals", label: "Terminals", need: "terminals", href: (id) => `#/locations/${id}/terminals`, views: ["terminals"] },
 ];
 
 /** @param {{ locationId?: string, view?: string, list?: string }} [ctx] the open location, or the open master list */
@@ -1535,6 +1537,10 @@ async function draw() {
   }
   if (r.view === "pricing") {
     return showDynamicPricing({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome });
+  }
+  // Terminals has its own row in Roles & permissions: View to read, Edit to add, change and deactivate.
+  if (r.view === "terminals") {
+    return showTerminals({ main, api, id: r.id, denied, setCrumbs, setViewOnlyChrome });
   }
   if (r.view === "create") {
     if (r.entity === "partner") return showPartners();

@@ -70,6 +70,7 @@ function screenLabel(key) {
     users: "Users",
     fees: "Fees",
     dynamic_pricing: "Dynamic pricing",
+    terminals: "Terminals",
   })[key] || key;
 }
 
@@ -119,7 +120,7 @@ export function roleRefusalMessage(code, ctx = {}) {
     case "users_admin_roles_only":
       return "Only Partner Admin and Client Admin can have access to Users.";
     case "fees_edit_admin_roles_only":
-      return "Only Partner Admin and Client Admin can have Edit or Delete on Fees and Dynamic pricing.";
+      return "Only Partner Admin and Client Admin can have Edit or Delete on Fees, Dynamic pricing and Terminals.";
     case "bad_levels":
     case "unknown_screen":
     case "bad_role_id":
@@ -603,8 +604,8 @@ export async function showRolesGrid(opts) {
       const editPaOnly = s.screen_key === "location_options" && selected !== "partner_admin" && selected !== "super_admin";
       // Only Partner Admin and Client Admin look after users. The server refuses any other role.
       const usersAdminsOnly = s.screen_key === "users" && selected !== "partner_admin" && selected !== "client_admin" && selected !== "super_admin";
-      // Fees and Dynamic pricing: every role may view; only Partner Admin and Client Admin may be given Edit and Delete.
-      const feesViewOnly = (s.screen_key === "fees" || s.screen_key === "dynamic_pricing")
+      // Fees, Dynamic pricing and Terminals: every role may view; only Partner Admin and Client Admin may be given more.
+      const feesViewOnly = (s.screen_key === "fees" || s.screen_key === "dynamic_pricing" || s.screen_key === "terminals")
         && selected !== "partner_admin" && selected !== "client_admin" && selected !== "super_admin";
       if (usersAdminsOnly) {
         // One note across the three columns, not the same words three times.
