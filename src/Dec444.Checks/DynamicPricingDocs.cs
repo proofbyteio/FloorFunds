@@ -211,7 +211,7 @@ public static class DynamicPricingDocs
 
         // ---- shell and page ----
         Ok("shell-route-is-locations-only-and-linked-with-its-own-key",
-            Has(shell, "(?:/(edit|options|supported-types|player-tiers|fees|pricing))?)?$\"")
+            Has(shell, "(?:/(edit|options|supported-types|player-tiers|fees|pricing|terminals))?)?$\"")
             && Has(shell, "{ id: \"pricing\", label: \"Dynamic pricing\", need: \"dynamic_pricing\", href: (id) => `#/locations/${id}/pricing`, views: [\"pricing\"] },"));
         Ok("roles-grid-names-the-row", Has(grid, "Dynamic pricing") && Has(grid, "\"Partner Admin and Client Admin only\""));
         var screen = Slice(page, "export async function showDynamicPricing(", "\n}\n");

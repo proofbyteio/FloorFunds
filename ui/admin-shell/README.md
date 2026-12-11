@@ -88,3 +88,15 @@ Player tiers and Fee configuration no longer follow the Location options row. Th
 - `auth.quote_location_fee`, the lookup a transaction will call, now applies the rule in effect at that moment and returns `table_fee` (before the rule), `fee` (charged) and the rule.
 
 The screen is `dynamic-pricing.mjs`; the API is `src/Admin.Api/LoginConfigApi.DynamicPricing.cs`; the table and functions are in `src/Auth.Data/Migrations/DynamicPricing.sql`. Tests: `node ui/admin-shell/dynamic-pricing.test.mjs`, and the source checks `Dec444.Checks --dynamic-pricing-docs`.
+
+## Terminals and Processors (owner request 2026-12-10)
+
+`#/locations/{id}/terminals`, in the location submenu. A terminal is one cage window, kiosk or other device at a location.
+
+- A terminal has a name (unique in its location), a **terminal identifier** (used once across all locations, whatever its letter case), a terminal type the location supports, and for each service (credit, debit, check, ATM) an optional processor with the ids that processor issued (terminal ID and merchant ID; the ATM has a TID only). An id is refused when its processor is not chosen.
+- A terminal belongs to one location. Its partner and client are the location's, so they are not stored again.
+- The grid lists every terminal with **Edit** and **Deactivate** / **Activate**. **+ New terminal** above the grid opens the form. Nothing is removed: a deactivated terminal stays and can be activated again.
+- Access is the **Terminals** row in Roles & permissions (View, Edit). Partner Admin and Client Admin start with Edit; every other role may hold View at most. A Super Admin is not held to levels.
+- **Processors** is a new list under Master tables (`#/master/processors`), kept by a Super Admin like the other lists. It is not ticked per location, so Supported types does not show it.
+
+The screen is `terminals.mjs`; the API is `src/Admin.Api/LoginConfigApi.Terminals.cs`; the tables and functions are in `src/Auth.Data/Migrations/Terminals.sql` (migration `20261211120000_Terminals`). Tests: `node ui/admin-shell/terminals.test.mjs`, and the source checks `Dec444.Checks --terminals-docs`.

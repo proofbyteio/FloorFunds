@@ -2317,3 +2317,15 @@ a.mt-action { display: inline-block; }
 .dp-result dt { color: var(--text-muted, var(--color-text-muted)); }
 .dp-result dd { margin: 0; font-variant-numeric: tabular-nums; }
 .dp-result dd:last-of-type { font-weight: 600; }
+
+/* —— Terminals (ui/admin-shell/terminals.mjs). Reuses the master table card and grid. —— */
+.tm-bar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin: 0 0 1rem; }
+.tm-bar:empty { display: none; }
+.tm-bar .btn-secondary { min-height: 44px; }
+.tm-form .grid { align-items: end; }
+.tm-empty { margin: 0; padding: 20px; color: var(--text-muted, var(--color-text-muted)); }
+table.mt-table td[data-label="Processors"] { white-space: normal; }
+table.mt-table td.tm-ident { white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .tm-form .tm-gap { display: none; }
+}

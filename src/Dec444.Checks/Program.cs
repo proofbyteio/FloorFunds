@@ -32,6 +32,7 @@
 //   --master-tables-docs       Master tables: Super Admin writes, soft delete only, storage gates
 //   --fee-configuration-docs   Fee configuration: player tiers and fees per location, soft delete only, storage gates
 //   --dynamic-pricing-docs     Dynamic pricing: rules per location, who may change them, which rule applies, the fee cap
+//   --terminals-docs           Terminals: who may change them, the system-wide identifier, processors, nothing deleted
 //
 using Dec444.Checks;
 
@@ -176,6 +177,9 @@ if (args is ["--fee-configuration-docs"])
 if (args is ["--dynamic-pricing-docs"])
     return DynamicPricingDocs.RunDocs();
 
+if (args is ["--terminals-docs"])
+    return TerminalsDocs.RunDocs();
+
 if (args is ["--request-gate-docs"])
     return RequestGate.RunDocs();
 
@@ -213,5 +217,5 @@ if (args is ["--ca-location-403"])
     return await CaLocationWrites403.RunHttpAsync();
 
 Console.Error.WriteLine(
-    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs | --dec470-docs | --dec471-docs | --dec472-docs | --dec476-docs | --dec479-docs | --dec480-docs | --dec480 | --dec481-docs | --dec482-docs | --dec516-docs | --dec516 | --dec539-docs | --dec552-docs | --dec552 | --dec553-docs | --dec553 | --dec551-docs | --dec551 | --dec555-docs | --dec555 | --dec554-docs | --dec554 | --dec579-docs | --dec579 | --dec562-docs | --dec576-docs | --dec517-skip-docs | --dec604 | --dec524-docs | --dec525-l2-docs | --dec525-e2e | --dec592-docs | --dec593-docs | --dec503-roles-audit-docs | --ca-my-client-list-docs | --ca-my-client-list | --pa-partner-list-docs | --pa-partner-list | --dec605 | --dec612 | --dec615 | --roles-malformed-docs | --roles-malformed | --api-source-docs | --run-abort-docs | --run-abort | --request-gate-docs | --request-gate | --grant-levels-docs | --location-options-docs | --master-tables-docs | --fee-configuration-docs | --dynamic-pricing-docs");
+    "usage: --dec421-docs | --dec421 | --ca-location-403-docs | --ca-location-403 | --release-docs | --dec461-docs | --dec461 | --dec468-docs | --dec468 | --dec469-docs | --dec470-docs | --dec471-docs | --dec472-docs | --dec476-docs | --dec479-docs | --dec480-docs | --dec480 | --dec481-docs | --dec482-docs | --dec516-docs | --dec516 | --dec539-docs | --dec552-docs | --dec552 | --dec553-docs | --dec553 | --dec551-docs | --dec551 | --dec555-docs | --dec555 | --dec554-docs | --dec554 | --dec579-docs | --dec579 | --dec562-docs | --dec576-docs | --dec517-skip-docs | --dec604 | --dec524-docs | --dec525-l2-docs | --dec525-e2e | --dec592-docs | --dec593-docs | --dec503-roles-audit-docs | --ca-my-client-list-docs | --ca-my-client-list | --pa-partner-list-docs | --pa-partner-list | --dec605 | --dec612 | --dec615 | --roles-malformed-docs | --roles-malformed | --api-source-docs | --run-abort-docs | --run-abort | --request-gate-docs | --request-gate | --grant-levels-docs | --location-options-docs | --master-tables-docs | --fee-configuration-docs | --dynamic-pricing-docs | --terminals-docs");
 return 2;

@@ -88,6 +88,12 @@ public static class AdminApiHost
         app.MapPost("/api/orgs/locations/{location_id}/pricing-rules/test", (HttpContext ctx, string location_id) => api.TestLocationPriceAsync(ctx, location_id));
         app.MapPost("/api/orgs/locations/{location_id}/pricing-rules/{rule_id}/deactivate", (HttpContext ctx, string location_id, string rule_id) => api.SetLocationPricingRuleStateAsync(ctx, location_id, rule_id, "deactivate"));
         app.MapPost("/api/orgs/locations/{location_id}/pricing-rules/{rule_id}/delete", (HttpContext ctx, string location_id, string rule_id) => api.SetLocationPricingRuleStateAsync(ctx, location_id, rule_id, "delete"));
+        // Terminals (owner request 2026-12-10): a location's terminals. Added, changed, deactivated and activated; never removed.
+        app.MapGet("/api/orgs/locations/{location_id}/terminals", (HttpContext ctx, string location_id) => api.GetLocationTerminalsAsync(ctx, location_id));
+        app.MapPost("/api/orgs/locations/{location_id}/terminals", (HttpContext ctx, string location_id) => api.SaveLocationTerminalAsync(ctx, location_id, null));
+        app.MapPut("/api/orgs/locations/{location_id}/terminals/{terminal_id}", (HttpContext ctx, string location_id, string terminal_id) => api.SaveLocationTerminalAsync(ctx, location_id, terminal_id));
+        app.MapPost("/api/orgs/locations/{location_id}/terminals/{terminal_id}/activate", (HttpContext ctx, string location_id, string terminal_id) => api.SetLocationTerminalActiveAsync(ctx, location_id, terminal_id, true));
+        app.MapPost("/api/orgs/locations/{location_id}/terminals/{terminal_id}/deactivate", (HttpContext ctx, string location_id, string terminal_id) => api.SetLocationTerminalActiveAsync(ctx, location_id, terminal_id, false));
         app.MapPost("/api/orgs/locations", (Func<HttpContext, Task<IResult>>)(ctx => api.PostAsync(ctx)));
         app.MapGet("/api/orgs/locations/{location_id}", (HttpContext ctx, string location_id) => api.GetOrgLocationAsync(ctx, location_id));
         app.MapPut("/api/orgs/locations/{location_id}", (HttpContext ctx, string location_id) => api.PutOrgLocationAsync(ctx, location_id));
