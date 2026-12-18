@@ -100,3 +100,15 @@ The screen is `dynamic-pricing.mjs`; the API is `src/Admin.Api/LoginConfigApi.Dy
 - **Processors** is a new list under Master tables (`#/master/processors`), kept by a Super Admin like the other lists. It is not ticked per location, so Supported types does not show it.
 
 The screen is `terminals.mjs`; the API is `src/Admin.Api/LoginConfigApi.Terminals.cs`; the tables and functions are in `src/Auth.Data/Migrations/Terminals.sql` (migration `20261211120000_Terminals`). Tests: `node ui/admin-shell/terminals.test.mjs`, and the source checks `Dec444.Checks --terminals-docs`.
+
+## Transaction tables (owner request 2026-12-10)
+
+No screen yet. Migration `20261217120000_TransactionTables` adds the tables the cash advance and check cashing screens will use, in a new `txn` schema:
+
+- `txn.transaction_session`: one row per customer request, with the final status (open, approved, completed, declined, voided, abandoned).
+- `txn.transaction`: one row per message to the processor, the sale and any void. A void has its own receipt number. A row is written as pending, updated once with the answer, and then never changes.
+- `txn.session_payout`: how a session was paid out (cash, chip, ticket), one row per kind.
+- `txn.customer`: the person, once per partner.
+- `auth.payout_type`: a master list seeded with Cash, Chip and Ticket. It has no screen yet.
+
+Only the first 6 to 8 and last 4 card digits are kept, and an ID number is kept as its last 4 plus a keyed hash. Nothing is deleted. Nothing reads or writes these tables yet. Source checks: `Dec444.Checks --transaction-tables-docs`.
