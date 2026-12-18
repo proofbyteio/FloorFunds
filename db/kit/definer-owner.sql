@@ -930,3 +930,32 @@ BEGIN
   END IF;
 END
 $terminals_own$;
+
+-- Transaction tables (20261217120000_TransactionTables): the definer may read, add and change rows in
+-- the txn tables and the payout type list; nobody may delete. The Admin API gets nothing on them.
+DO $transaction_tables_own$
+DECLARE
+  r text := current_database() || '_auth_definer';
+  api text := current_database() || '_admin_api';
+  t text;
+BEGIN
+  IF to_regclass('txn.transaction_session') IS NULL THEN
+    RETURN;
+  END IF;
+  EXECUTE format('GRANT USAGE ON SCHEMA txn TO %I', r);
+  EXECUTE format('GRANT EXECUTE ON FUNCTION txn._emv_tags_ok(jsonb) TO %I', r);
+  FOREACH t IN ARRAY ARRAY['auth.payout_type', 'txn.customer', 'txn.transaction_session', 'txn.transaction', 'txn.session_payout'] LOOP
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE ON %s TO %I', t, r);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON %s', split_part(t, '.', 2) || '_definer_select', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON %s', split_part(t, '.', 2) || '_definer_insert', t);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON %s', split_part(t, '.', 2) || '_definer_update', t);
+    EXECUTE format('CREATE POLICY %I ON %s FOR SELECT TO %I USING (true)', split_part(t, '.', 2) || '_definer_select', t, r);
+    EXECUTE format('CREATE POLICY %I ON %s FOR INSERT TO %I WITH CHECK (true)', split_part(t, '.', 2) || '_definer_insert', t, r);
+    EXECUTE format('CREATE POLICY %I ON %s FOR UPDATE TO %I USING (true) WITH CHECK (true)', split_part(t, '.', 2) || '_definer_update', t, r);
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = api) THEN
+    EXECUTE format('REVOKE ALL ON TABLE auth.payout_type, txn.customer, txn.transaction_session, txn.transaction, txn.session_payout FROM %I', api);
+    EXECUTE format('REVOKE ALL ON SCHEMA txn FROM %I', api);
+  END IF;
+END
+$transaction_tables_own$;

@@ -71,5 +71,6 @@
     <EmbeddedResource Include="Migrations\UserAdmin.sql" />
     <EmbeddedResource Include="Migrations\DynamicPricing.sql" />
     <EmbeddedResource Include="Migrations\Terminals.sql" />
+    <EmbeddedResource Include="Migrations\TransactionTables.sql" />
   </ItemGroup>
 </Project>
