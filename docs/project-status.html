@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FloorFunds - project status, 13 December 2026</title>
+<style>
+  :root { --ink: #1c1a17; --muted: #5f5a52; --line: #e3ded4; --paper: #fbfaf7; --card: #ffffff; --gold: #8a6a1f; --gold-soft: #f4ecd9; --ok: #05603a; --ok-bg: #ecfdf3; --wait: #9a5800; --wait-bg: #fff4e0; --todo: #4b5563; --todo-bg: #f1f2f4; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.6 Inter, "Segoe UI", system-ui, sans-serif; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 40px 24px 80px; }
+  header h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; }
+  header p { color: var(--muted); margin: 0; }
+  .brand { color: var(--gold); }
+  nav.toc { margin: 22px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  nav.toc a { color: var(--ink); text-decoration: none; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 14px; font-size: 13px; }
+  nav.toc a:hover { border-color: var(--gold); }
+  h2 { font-size: 21px; margin: 44px 0 12px; padding-top: 16px; border-top: 2px solid var(--ink); }
+  h3 { font-size: 16px; margin: 26px 0 8px; }
+  p { margin: 0 0 12px; }
+  ul, ol { margin: 0 0 12px; padding-left: 22px; }
+  li { margin-bottom: 4px; }
+  code { font: 13px/1.4 Consolas, "Cascadia Mono", monospace; background: #f0ece3; padding: 1px 5px; border-radius: 4px; }
+  .lead { font-size: 17px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 20px 0 0; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .stat b { display: block; font-size: 26px; line-height: 1.1; color: var(--gold); font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 13px; }
+  .tablewrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: #f6f3ec; }
+  tr:last-child td { border-bottom: 0; }
+  td.n { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .tag { display: inline-block; border-radius: 999px; padding: 1px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .tag.ok { color: var(--ok); background: var(--ok-bg); }
+  .tag.wait { color: var(--wait); background: var(--wait-bg); }
+  .tag.todo { color: var(--todo); background: var(--todo-bg); }
+  .callout { background: var(--gold-soft); border-left: 4px solid var(--gold); border-radius: 0 8px 8px 0; padding: 12px 16px; margin: 16px 0; }
+  .callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
+  figure { margin: 18px 0; }
+  figcaption { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .diagram { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .diagram svg { display: block; max-width: 640px; margin: 0 auto; }
+  .diagram .th { font: 600 14px Inter, "Segoe UI", sans-serif; fill: #1c1a17; }
+  .diagram .ts { font: 12px Inter, "Segoe UI", sans-serif; fill: #5f5a52; }
+  .diagram .arr { stroke: #5f5a52; stroke-width: 1.5; fill: none; }
+  .diagram .box { fill: #f6f3ec; stroke: #b9b2a3; }
+  .diagram .c-purple rect, .diagram rect.c-purple { fill: #f4ecd9; stroke: #8a6a1f; }
+  .diagram .c-teal rect, .diagram rect.c-teal { fill: #dff3ee; stroke: #0f6e5b; }
+  iframe.mock { width: 100%; height: 900px; border: 1px solid #2a2a2a; border-radius: 12px; background: #0a0a0a; display: block; }
+  details { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; margin: 12px 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details[open] summary { margin-bottom: 10px; }
+  details .tablewrap { border: 0; }
+  footer { margin-top: 48px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
+  @media print { body { background: #fff; } nav.toc { display: none; } iframe.mock { height: 760px; } h2 { break-after: avoid; } details { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1><span class="brand">FloorFunds</span> project status</h1>
+  <p>As of 13 December 2026 &middot; repository <code>proofbyteio/FloorFunds</code>, branch <code>main</code> at <code>323f809</code></p>
+  <nav class="toc" aria-label="Sections">
+    <a href="#summary">Summary</a><a href="#built">What is built</a><a href="#cash-advance">Cash advance design</a><a href="#mockup">Cash advance screen</a><a href="#data">Planned tables</a><a href="#open">Open items</a><a href="#history">Merge history</a>
+  </nav>
+</header>
+
+<h2 id="summary">Summary</h2>
+<p class="lead">The admin side of FloorFunds is built: sign-in, the partner / client / location structure, users and roles, and everything a location needs configured before it can take a transaction (options, supported types, player tiers, fees, dynamic pricing, terminals). The cage transaction screens are designed but not built.</p>
+<div class="stats">
+  <div class="stat"><b>35</b><span>pull requests merged to main</span></div>
+  <div class="stat"><b>7</b><span>setup screens per location</span></div>
+  <div class="stat"><b>6</b><span>master lists</span></div>
+  <div class="stat"><b>0</b><span>transaction screens built so far</span></div>
+</div>
+<div class="callout">
+  <p><strong>Next up:</strong> the session, transaction, payout and customer tables, then the cash advance screen shown in this document. Two things hold part of it back: Fiserv's answers on the card device, and one decision on card numbers for kiosk-started transactions (see <a href="#open">Open items</a>).</p>
+</div>
+
+<h2 id="built">What is built</h2>
+<p>Everything in this table is merged to <code>main</code>. The screens added since late November each have an automated screen test and a source check.</p>
+<div class="tablewrap"><table>
+<thead><tr><th style="width:22%">Area</th><th>What it does</th><th style="width:13%">Status</th></tr></thead>
+<tbody>
+<tr><td><strong>Sign-in</strong></td><td>User name and password with an authenticator-app code and recovery codes, or Microsoft Entra sign-in. Sign-in settings are kept per location. Sign-out after 15 minutes without activity.</td><td><span class="tag ok">Built</span></td></tr>
+<tr><td><strong>Application hub</strong></td><td>The page a person lands on after sign-in, listing the applications they may open.</td><td><span class="tag ok">Built</span></td></tr>
+<tr><td><strong>Partners, clients, locations</strong></td><td>List, create and edit screens for the three levels, with US and Canadian address forms. Each admin role sees only its own part of the structure.</td><td><span class="tag ok">Built</span></td></tr>
+<tr><td><strong>Users</strong></td><td>Create users and give each an access level and a role.</td><td><span class="tag ok">Built</span></td></tr>
+<tr><td><strong>Roles &amp; permissions</strong></td><td>A grid of View / Edit / Delete per screen for each role. Changing a role signs its holders out so the change takes effect.</td><td><span class="tag ok">Built</span></td></tr>
+<tr><td><strong>Master tables</strong></td><td>Six lists kept by the Super Admin: transaction types, check types, card types, ID types, terminal types and processors. Values are deactivated, never deleted.</td><td><span class="tag ok">Built</span></td></tr>
+<tr><td><strong>Location options</strong></td><td>Eleven on/off settings (tier-based fees, receipt copies, player card entry, dynamic pricing) plus the player validation address, beginning receipt number, gaming day start and MTL threshold. Keeps a change history.</td><td><span class="tag ok">Built</span></td></tr>
+<tr><td><strong>Supported types</strong></td><td>Which master-list values a location accepts.</td><td><span class="tag ok">Built</span></td></tr>
+<tr><td><strong>Player tiers</strong></td><td>Each location's tiers, with the code its player card lookup returns.</td><td><span class="tag ok">Built</span></td></tr>
+<tr><td><strong>Fee configuration</strong></td><td>A fee per transaction type, tier, terminal type and amount range: base fee, percentage, optional minimum and maximum, effective-from date. A database lookup returns the fee for one transaction; an hourly job retires replaced fees.</td><td><span class="tag ok">Built</span></td></tr>
+<tr><td><strong>Dynamic pricing</strong></td><td>Weekly or one-time rules that raise, lower or fix the fee for a period. Week view and a "test a price" tool. The fee lookup applies the rule in effect.</td><td><span class="tag ok">Built</span></td></tr>
+<tr><td><strong>Terminals</strong></td><td>Each cage window, kiosk or device at a location: name, system-wide unique identifier, type, and a processor with its ids for credit, debit, check and ATM. Editable by Super, Partner and Client Admins.</td><td><span class="tag ok">Built</span></td></tr>
+<tr><td><strong>Safeguards</strong></td><td>Row-level security in the database, changes made through database functions, soft delete throughout, an audit event contract, and an API that refuses to start if the database would log statement text.</td><td><span class="tag ok">Built</span></td></tr>
+</tbody></table></div>
+
+<h3>How it is put together</h3>
+<ul>
+  <li><strong>Admin shell</strong> (browser, plain JavaScript) &rarr; <strong>Login service</strong> and <strong>token issuer</strong> &rarr; <strong>Admin API</strong> (.NET) &rarr; <strong>PostgreSQL 18</strong>.</li>
+  <li>Database changes are hand-written migrations, also kept as one script in <code>db/migrations.sql</code>.</li>
+  <li>Local run guide: <code>docs/local-run.md</code>. Screen-by-screen notes: <code>ui/admin-shell/README.md</code>.</li>
+</ul>
+
+<h2 id="cash-advance">Cash advance: the agreed design</h2>
+<p>Worked out in discussion between 3 and 10 December. None of this is built yet. Scope for now is cash advance at the cage; check cashing through TeleCheck was designed and then parked.</p>
+
+<h3>Steps at the cage</h3>
+<ol>
+  <li><strong>Cashier scans the ID.</strong> Checked for expiry, the location's age limit and a supported ID type.</li>
+  <li><strong>Cashier swipes or enters the player card</strong>, if there is one. The lookup returns the tier. No card, or the lookup is down: the General fee applies and the reason is recorded.</li>
+  <li><strong>Patron selects Credit or Debit and enters the amount.</strong> Checked against the location's limits.</li>
+  <li><strong>FloorFunds works out the fee</strong> from location, type, tier and terminal type, applies any dynamic pricing rule, and shows amount, fee and total. The patron confirms.</li>
+  <li><strong>One charge for the total goes to the card device.</strong> The patron presents the card, and enters a PIN for Debit.</li>
+  <li><strong>On approval the cashier pays out</strong> in cash, chip, ticket or a mix, and a receipt prints. Nothing is paid before the charge is known to be approved.</li>
+</ol>
+
+<h3>Rules agreed</h3>
+<div class="tablewrap"><table>
+<thead><tr><th style="width:26%">Topic</th><th>Rule</th></tr></thead>
+<tbody>
+<tr><td>Credit and Debit</td><td>Credit is a Sale; Debit is a Purchase with a PIN. PIN-less debit is not allowed. The patron's selection sets the fee shown; the transaction is recorded as what actually ran, and cash is paid only when the two agree.</td></tr>
+<tr><td>Fee</td><td>Base fee, a percentage, or both. Dynamic pricing shows as its own line. The fee is fixed before the patron confirms, and the transaction keeps how it was reached.</td></tr>
+<tr><td>Fee override</td><td>Starts at zero; the cashier may enter any amount below the calculated fee. It replaces the whole fee, needs a supervisor's approval and a reason.</td></tr>
+<tr><td>Void</td><td>A void is its own transaction with its own receipt. Allowed for a number of hours set per location. An approved void changes the session from success to voided.</td></tr>
+<tr><td>Kiosk or ATM, then cage</td><td>A patron can be approved at a kiosk or ATM and collect at the cage. An approval never collected is voided after a set number of hours by a separate scheduler application.</td></tr>
+<tr><td>Card data</td><td>Only the first 6 and last 4 digits are kept. Card numbers and PINs are handled only by the processor's app.</td></tr>
+</tbody></table></div>
+
+<h3>Planned architecture</h3>
+<figure>
+  <div class="diagram"><svg width="100%" viewBox="0 0 680 570" role="img"><title>Cage cash advance architecture</title><desc>The Verifone device holds two applications: the FloorFunds device app for patron screens and the Commerce Hub app for card and PIN, linked by HTTP on localhost. The FloorFunds device app and the cashier workstation both reach the FloorFunds API over HTTPS. The Commerce Hub app reaches Commerce Hub over Fiserv's secured link.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<g class="node c-purple"><rect x="60" y="40" width="210" height="56" rx="8" stroke-width="0.5"/><text class="th" x="165" y="58" text-anchor="middle" dominant-baseline="central">Cashier workstation</text><text class="ts" x="165" y="78" text-anchor="middle" dominant-baseline="central">ID scan, pay out</text></g>
+<line x1="165" y1="96" x2="165" y2="146" class="arr" marker-end="url(#arrow)"/>
+<text class="ts" x="177" y="121" dominant-baseline="central">HTTPS</text>
+<g class="node c-purple"><rect x="60" y="150" width="210" height="56" rx="8" stroke-width="0.5"/><text class="th" x="165" y="168" text-anchor="middle" dominant-baseline="central">FloorFunds API</text><text class="ts" x="165" y="188" text-anchor="middle" dominant-baseline="central">Fees, limits, records</text></g>
+<g class="node c-teal"><rect x="410" y="150" width="210" height="56" rx="8" stroke-width="0.5"/><text class="th" x="515" y="168" text-anchor="middle" dominant-baseline="central">Commerce Hub</text><text class="ts" x="515" y="188" text-anchor="middle" dominant-baseline="central">Approves the charge</text></g>
+<rect class="box" x="40" y="300" width="600" height="200" rx="20" stroke-width="0.5"/>
+<text class="th" x="340" y="326" text-anchor="middle" dominant-baseline="central">Verifone device</text>
+<text class="ts" x="340" y="346" text-anchor="middle" dominant-baseline="central">At the cage window</text>
+<line x1="165" y1="366" x2="165" y2="210" class="arr" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<text class="ts" x="177" y="254" dominant-baseline="central">HTTPS</text>
+<line x1="515" y1="366" x2="515" y2="210" class="arr" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<text class="ts" x="503" y="254" text-anchor="end" dominant-baseline="central">Fiserv secured link</text>
+<g class="node c-purple"><rect x="60" y="370" width="210" height="100" rx="8" stroke-width="0.5"/><text class="th" x="165" y="410" text-anchor="middle" dominant-baseline="central">FloorFunds device app</text><text class="ts" x="165" y="430" text-anchor="middle" dominant-baseline="central">Patron screens</text></g>
+<g class="node c-teal"><rect x="410" y="370" width="210" height="100" rx="8" stroke-width="0.5"/><text class="th" x="515" y="410" text-anchor="middle" dominant-baseline="central">Commerce Hub app</text><text class="ts" x="515" y="430" text-anchor="middle" dominant-baseline="central">Card and PIN</text></g>
+<text class="ts" x="340" y="404" text-anchor="middle" dominant-baseline="central">HTTP, localhost</text>
+<line x1="274" y1="420" x2="406" y2="420" class="arr" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<rect class="c-purple" x="60" y="530" width="14" height="14" rx="3" stroke-width="0.5"/><text class="ts" x="82" y="537" dominant-baseline="central">FloorFunds builds</text>
+<rect class="c-teal" x="230" y="530" width="14" height="14" rx="3" stroke-width="0.5"/><text class="ts" x="252" y="537" dominant-baseline="central">Fiserv provides</text>
+</svg></div>
+  <figcaption>Our own app on the card device shows the patron screens and calls the processor's app on the same device. The cashier's workstation and the device both talk only to the FloorFunds API. Gold boxes are FloorFunds; green boxes are Fiserv's. This depends on Fiserv allowing our app on the device.</figcaption>
+</figure>
+<ul>
+  <li><strong>FloorFunds decides, the device app only displays.</strong> Fee, limits and the transaction number come from the server.</li>
+  <li><strong>Each device proves who it is.</strong> A device is registered to one window and has its own credential.</li>
+  <li><strong>A lost answer is recoverable.</strong> The session stays open, nothing is paid, and the outcome is looked up by our transaction number.</li>
+</ul>
+
+<footer>Written from the repository and the project's working notes on 13 December 2026. The cash advance design and the planned tables record decisions made in discussion; they are not yet in the code.</footer>
+</div>
+</body>
+</html>

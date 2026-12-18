@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cash advance - cashier screen mockup</title>
+<style>
+  :root {
+    --background: #0a0a0a; --surface: #141414; --sunken: #111111; --foreground: #f0ede8; --muted: #9ca3af;
+    --primary: #d1b26f; --primary-hover: #a58a51; --on-primary: #0a0a0a; --hairline: #ffffff14; --border-muted: #6b6458;
+    --hover: #27241d; --ok: #2fb37a; --ok-bg: #0f1a14; --err: #f07a70; --err-bg: #1a0f0e; --note-bg: #1a1812; --note-border: #5c4f31;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--background); color: var(--foreground); font: 14px/1.45 Inter, "Segoe UI", system-ui, sans-serif; }
+  .mock-banner { background: var(--note-bg); border-bottom: 1px solid var(--note-border); color: var(--primary); font-size: 12px; padding: 6px 20px; }
+  header.top { display: flex; align-items: center; gap: 16px; padding: 14px 20px; background: var(--surface); border-bottom: 1px solid var(--hairline); flex-wrap: wrap; }
+  .brand { font-weight: 600; font-size: 16px; }
+  .brand span { color: var(--primary); }
+  .crumbs { color: var(--muted); font-size: 13px; }
+  .crumbs b { color: var(--foreground); font-weight: 600; }
+  .who { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; padding: 20px; max-width: 1180px; margin: 0 auto; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  ol.steps { list-style: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding: 0; margin: 0 0 16px; }
+  @media (max-width: 700px) { ol.steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  ol.steps li { border-top: 3px solid var(--border-muted); padding: 8px 4px 0; color: var(--muted); font-size: 12px; }
+  ol.steps li b { display: block; font-size: 13px; font-weight: 600; }
+  ol.steps li.done { border-color: var(--ok); color: var(--foreground); }
+  ol.steps li.now { border-color: var(--primary); color: var(--foreground); }
+  .card { background: var(--surface); border: 1px solid var(--hairline); border-radius: 12px; padding: 20px; }
+  .card h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--primary); margin: 0 0 14px; }
+  .card h3 { font-size: 16px; margin: 0 0 6px; }
+  .row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+  @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+  label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 4px; }
+  input[type=text], input[type=number] { width: 100%; height: 38px; background: var(--surface); color: var(--foreground); border: 1px solid var(--primary); border-radius: 6px; padding: 0 10px; font: inherit; }
+  input:focus-visible, button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  input[readonly] { border-color: var(--border-muted); background: #101010; }
+  .amount { font-size: 26px; height: 54px !important; font-variant-numeric: tabular-nums; }
+  .btns { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; align-items: center; }
+  button { font: inherit; font-weight: 600; height: 40px; padding: 0 20px; border-radius: 9999px; cursor: pointer; }
+  .primary { background: linear-gradient(180deg, #e2c888, #c4a35a); color: var(--on-primary); border: 0; }
+  .primary:hover { background: var(--primary-hover); }
+  .secondary { background: transparent; color: var(--foreground); border: 1px solid var(--foreground); }
+  .linkish { background: none; border: 0; color: var(--foreground); text-decoration: underline; padding: 0 4px; height: auto; font-weight: 500; }
+  .danger { background: transparent; color: var(--err); border: 1px solid var(--err); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .seg button { height: auto; padding: 12px; border-radius: 10px; background: var(--sunken); color: var(--foreground); border: 1px solid var(--border-muted); text-align: left; font-weight: 500; }
+  .seg button small { display: block; color: var(--muted); font-weight: 400; }
+  .seg button[aria-pressed=true] { border-color: var(--primary); background: var(--hover); }
+  ul.checks { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 6px; }
+  ul.checks li::before { content: "\2713"; color: var(--ok); margin-right: 8px; font-weight: 700; }
+  .note { background: var(--note-bg); border: 1px solid var(--note-border); border-radius: 8px; padding: 10px 12px; color: var(--foreground); font-size: 13px; margin-top: 14px; }
+  .bad { background: var(--err-bg); border: 1px solid var(--err); border-radius: 8px; padding: 10px 12px; margin-top: 14px; }
+  table.money { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  table.money td { padding: 7px 0; border-bottom: 1px solid var(--hairline); }
+  table.money td:last-child { text-align: right; }
+  table.money tr.total td { font-size: 18px; font-weight: 600; border-bottom: 0; padding-top: 12px; }
+  table.money small { color: var(--muted); display: block; }
+  .chip { display: inline-block; border: 1px solid var(--border-muted); border-radius: 9999px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
+  .chip.ok { color: var(--ok); border-color: var(--ok); background: var(--ok-bg); }
+  .chip.gold { color: var(--primary); border-color: var(--primary); }
+  .chip.err { color: var(--err); border-color: var(--err); background: var(--err-bg); }
+  dl.sum { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: 13px; }
+  dl.sum dt { color: var(--muted); }
+  dl.sum dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .pulse { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--primary); margin-right: 8px; animation: p 1.2s infinite; }
+  @keyframes p { 50% { opacity: .25; } }
+  @media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="mock-banner">Mockup with sample data. Nothing is saved or sent, and no real card, ID or person is shown. Buttons marked "simulate" stand in for the scanner and the card device.</div>
+<header class="top">
+  <div class="brand">Floor<span>Funds</span></div>
+  <div class="crumbs">Cage / <b>Cash advance</b></div>
+  <div class="who">Northwind Casino &middot; Main cage window 1 (NW-CAGE-001)<br>Cashier: sample.cashier</div>
+</header>
+<main>
+  <section>
+    <h1>Cash advance</h1>
+    <p class="sub">One session per customer request. Nothing is paid out until the charge is approved.</p>
+    <ol class="steps" id="steps"></ol>
+    <div class="card" id="panel" aria-live="polite"></div>
+  </section>
+  <aside>
+    <div class="card">
+      <h2>Session</h2>
+      <dl class="sum" id="summary"></dl>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Who does what</h2>
+      <p class="muted" style="margin:0;font-size:13px">Cashier: ID, player card, pay out.<br>Patron, on the device: Credit or Debit, amount, fee confirmation.<br>Processor's app on the device: card and PIN only.</p>
+    </div>
+  </aside>
+</main>
+<script>
+(function () {
+  var STEPS = [["Customer", "Scan ID"], ["Player card", "Find the tier"], ["Type and amount", "Patron, on device"], ["Fee", "Patron confirms"], ["Card", "On the device"], ["Pay out", "Cash, chip, ticket"]];
+  // Sample fee rows, as Fee configuration would return them for the Gold tier at a Cage terminal.
+  var FEES = { credit: { base: 5, pct: 3 }, debit: { base: 3.5, pct: 2 } };
+  var RULE = { name: "Friday evening", pct: 10 }; // sample Dynamic pricing rule: raises the fee by 10%
+  var LIMIT = 2500;
+  var s = { step: 0, scanned: false, tier: null, type: "credit", amount: 500, override: null, result: null, pay: { cash: 500, chip: 0, ticket: 0 }, done: false };
+  var $ = function (id) { return document.getElementById(id); };
+  var money = function (n) { return "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var r2 = function (n) { return Math.round(n * 100) / 100; };
+  function fee() {
+    var f = FEES[s.type], table = r2(f.base + s.amount * f.pct / 100), surge = r2(table * RULE.pct / 100);
+    var charged = s.override === null ? r2(table + surge) : s.override;
+    return { table: table, surge: surge, charged: charged, total: r2(s.amount + charged) };
+  }
+  function status() {
+    if (s.done) return ["Completed", "ok"];
+    if (s.result === "approved") return ["Approved", "gold"];
+    if (s.result === "declined") return ["Declined", "err"];
+    return ["Open", ""];
+  }
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function render() {
+    $("steps").innerHTML = STEPS.map(function (x, i) {
+      var c = s.done || i < s.step ? "done" : i === s.step ? "now" : "";
+      return '<li class="' + c + '"' + (i === s.step && !s.done ? ' aria-current="step"' : "") + "><b>" + (i + 1) + ". " + x[0] + "</b>" + x[1] + "</li>";
+    }).join("");
+    var f = fee(), st = status();
+    var rows = [["Status", '<span class="chip ' + st[1] + '">' + st[0] + "</span>"], ["Customer", s.scanned ? "Jordan Sample" : "-"], ["ID", s.scanned ? "Driver licence &bull;&bull;&bull;&bull;4821" : "-"],
+      ["Tier", s.tier || "-"], ["Type", s.step > 2 ? (s.type === "credit" ? "Credit (Sale)" : "Debit (Purchase)") : "-"],
+      ["Amount", s.step > 2 ? money(s.amount) : "-"], ["Fee", s.step > 2 ? money(f.charged) : "-"], ["Total", s.step > 2 ? "<b>" + money(f.total) + "</b>" : "-"],
+      ["Card", s.result === "approved" ? "Visa 424242&bull;&bull;4242" : "-"], ["Auth code", s.result === "approved" ? "08215Z" : "-"], ["Receipt no.", s.result === "approved" ? "0147" : "-"]];
+    $("summary").innerHTML = rows.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + r[1] + "</dd>"; }).join("");
+    $("panel").innerHTML = (s.done ? done : [customer, player, typeAmount, feeStep, card, payout][s.step])(f);
+  }
+  var back = '<button class="secondary" data-act="back">Back</button>';
+  function customer() {
+    if (!s.scanned) return "<h2>Step 1</h2><h3>Scan the customer's ID</h3><p class='muted'>Scan the barcode on the back of the licence or state ID. A passport is typed in.</p>" +
+      '<div class="btns"><button class="primary" data-act="scan">Simulate ID scan</button><button class="linkish" data-act="scan">Enter ID by hand</button></div>';
+    return "<h2>Step 1</h2><h3>Customer</h3><div class='row'>" +
+      ro("Name", "Jordan Sample") + ro("ID type", "Driver licence") + ro("ID number", "••••4821") + ro("Issued by", "NV, United States") + ro("Date of birth", "1985 (age 41)") + ro("Expires", "2029") +
+      "</div><ul class='checks'><li>ID is not expired</li><li>Customer meets the location's age limit</li><li>ID type is supported at this location</li><li>Returning customer: found in this partner's customer list</li></ul>" +
+      '<div class="btns"><button class="primary" data-act="next">Continue</button></div>';
+  }
+  function ro(l, v) { return "<div><label>" + l + '</label><input type="text" readonly value="' + esc(v) + '"></div>'; }
+  function player() {
+    return "<h2>Step 2</h2><h3>Player card</h3><p class='muted'>Swipe or enter the player card to find the customer's tier. The tier sets the fee.</p>" +
+      '<div class="row"><div><label for="pc">Player card number</label><input id="pc" type="text" value="' + (s.tier === "Gold" ? "7700 1234 5678" : "") + '" placeholder="Swipe or type"></div>' +
+      "<div><label>Tier found</label><input type='text' readonly value='" + (s.tier || "") + "'></div></div>" +
+      "<div class='note'>No player card, or the lookup is down: the General fee applies and the session records why.</div>" +
+      '<div class="btns">' + back + '<button class="primary" data-act="lookup">' + (s.tier === "Gold" ? "Continue" : "Simulate lookup") + '</button><button class="linkish" data-act="nocard">No player card</button></div>';
+  }
+  function typeAmount() {
+    var over = s.amount > LIMIT, bad = !(s.amount > 0);
+    return "<h2>Step 3</h2><h3>Type and amount</h3><p class='muted'>The patron chooses these on the device; this screen mirrors them.</p>" +
+      '<div class="seg"><button data-type="credit" aria-pressed="' + (s.type === "credit") + '">Credit<small>Sale, no PIN</small></button><button data-type="debit" aria-pressed="' + (s.type === "debit") + '">Debit<small>Purchase, PIN required</small></button></div>' +
+      '<div style="margin-top:14px"><label for="amt">Amount</label><input id="amt" class="amount" type="number" min="1" step="1" value="' + s.amount + '"></div>' +
+      (over ? "<div class='bad'>Over this location's limit of " + money(LIMIT) + " for one transaction.</div>" : bad ? "<div class='bad'>Enter an amount.</div>" : "<div class='note'>Within the location limit of " + money(LIMIT) + ".</div>") +
+      '<div class="btns">' + back + '<button class="primary" data-act="next"' + (over || bad ? " disabled" : "") + ">Calculate fee</button></div>";
+  }
+  function feeStep(f) {
+    var fr = FEES[s.type];
+    return "<h2>Step 4</h2><h3>Fee</h3><table class='money'>" +
+      "<tr><td>Amount</td><td>" + money(s.amount) + "</td></tr>" +
+      "<tr><td>Fee<small>" + (s.tier || "General") + " tier, " + (s.type === "credit" ? "Credit" : "Debit") + ": " + money(fr.base) + " + " + fr.pct + "%</small></td><td>" + money(f.table) + "</td></tr>" +
+      "<tr><td>Dynamic pricing<small>Rule \"" + RULE.name + "\": +" + RULE.pct + "% of the fee</small></td><td>" + money(f.surge) + "</td></tr>" +
+      (s.override !== null ? "<tr><td>Fee override<small>Replaces the whole fee. Approved by a supervisor, reason recorded.</small></td><td>" + money(s.override) + "</td></tr>" : "") +
+      "<tr class='total'><td>Total to charge</td><td>" + money(f.total) + "</td></tr></table>" +
+      "<div class='note'><span class='pulse'></span>Waiting for the patron to confirm the fee on the device.</div>" +
+      '<div class="btns">' + back + '<button class="primary" data-act="next">Simulate: patron confirmed</button>' +
+      (s.override === null ? '<button class="linkish" data-act="override">Override fee (supervisor)</button>' : '<button class="linkish" data-act="clearoverride">Remove override</button>') + "</div>";
+  }
+  function card(f) {
+    if (s.result === "approved") return "<h2>Step 5</h2><h3>Approved <span class='chip ok'>Approved</span></h3><div class='row'>" +
+      ro("Card", "Visa 424242••4242") + ro("Ran as", s.type === "credit" ? "Sale (no PIN)" : "Purchase (PIN verified)") + ro("Auth code", "08215Z") + ro("Reference", "CH-7F3A91") +
+      "</div><ul class='checks'><li>What ran matches what the patron selected</li><li>Only the first 6 and last 4 card digits are kept</li></ul>" +
+      '<div class="btns"><button class="primary" data-act="next">Go to pay out</button><button class="danger" data-act="void">Void</button></div>';
+    if (s.result === "declined") return "<h2>Step 5</h2><h3>Declined <span class='chip err'>Declined</span></h3><div class='bad'>The processor declined the charge. Nothing is paid out. The attempt is kept on the session.</div>" +
+      '<div class="btns"><button class="primary" data-act="retry">Try another card</button><button class="secondary" data-act="reset">End session</button></div>';
+    return "<h2>Step 5</h2><h3>Card on the device</h3><p>Charge of <b>" + money(f.total) + "</b> sent to the device as a " + (s.type === "credit" ? "Credit Sale" : "Debit Purchase") + ".</p>" +
+      "<div class='note'><span class='pulse'></span>Waiting for the patron to present the card" + (s.type === "debit" ? " and enter the PIN" : "") + ".</div>" +
+      "<p class='muted'>If no answer comes back, the session stays open, nothing is paid, and the outcome is looked up by our transaction number.</p>" +
+      '<div class="btns"><button class="primary" data-act="approve">Simulate: approved</button><button class="secondary" data-act="decline">Simulate: declined</button></div>';
+  }
+  function payout() {
+    var sum = r2(s.pay.cash + s.pay.chip + s.pay.ticket), left = r2(s.amount - sum);
+    function f1(k, l) { return '<div><label for="p-' + k + '">' + l + '</label><input id="p-' + k + '" data-pay="' + k + '" type="number" min="0" step="1" value="' + s.pay[k] + '"></div>'; }
+    return "<h2>Step 6</h2><h3>Pay out " + money(s.amount) + "</h3><p class='muted'>One kind or a mix. The parts must add up to the amount.</p>" +
+      '<div class="row" style="grid-template-columns:repeat(3,minmax(0,1fr))">' + f1("cash", "Cash") + f1("chip", "Chip") + f1("ticket", "Ticket") + "</div>" +
+      (left === 0 ? "<div class='note'>Adds up to " + money(s.amount) + ".</div>" : "<div class='bad'>" + (left > 0 ? money(left) + " still to pay out." : money(-left) + " more than the amount.") + "</div>") +
+      '<div class="btns"><button class="primary" data-act="finish"' + (left === 0 ? "" : " disabled") + '>Complete and print receipt</button><button class="danger" data-act="void">Void</button></div>';
+  }
+  function done(f) {
+    var parts = ["cash", "chip", "ticket"].filter(function (k) { return s.pay[k] > 0; }).map(function (k) { return k.charAt(0).toUpperCase() + k.slice(1) + " " + money(s.pay[k]); }).join(", ");
+    return "<h2>Done</h2><h3>Completed <span class='chip ok'>Completed</span></h3><table class='money'>" +
+      "<tr><td>Receipt number</td><td>0147</td></tr><tr><td>Paid out</td><td>" + parts + "</td></tr><tr><td>Fee</td><td>" + money(f.charged) + "</td></tr><tr class='total'><td>Charged to card</td><td>" + money(f.total) + "</td></tr></table>" +
+      "<div class='note'>A void is allowed for the number of hours set in Location options. A void is a new transaction with its own receipt; when it is approved the session changes to Voided.</div>" +
+      '<div class="btns"><button class="primary" data-act="reset">New cash advance</button><button class="secondary" disabled>Reprint receipt</button><button class="danger" disabled>Void transaction</button></div>';
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b || b.disabled) return;
+    if (b.dataset.type) { s.type = b.dataset.type; s.override = null; return render(); }
+    switch (b.dataset.act) {
+      case "scan": s.scanned = true; break;
+      case "next": s.step += 1; break;
+      case "back": s.step -= 1; break;
+      case "lookup": if (s.tier === "Gold") s.step += 1; else s.tier = "Gold"; break;
+      case "nocard": s.tier = "General"; s.step += 1; break;
+      case "override": s.override = 0; break;
+      case "clearoverride": s.override = null; break;
+      case "approve": s.result = "approved"; s.pay = { cash: s.amount, chip: 0, ticket: 0 }; break;
+      case "decline": s.result = "declined"; break;
+      case "retry": s.result = null; break;
+      case "finish": s.done = true; break;
+      case "void": alert("Mockup: a void sends its own request to the processor, prints its own receipt, and changes the session to Voided when approved."); return;
+      case "reset": s = { step: 0, scanned: false, tier: null, type: "credit", amount: 500, override: null, result: null, pay: { cash: 500, chip: 0, ticket: 0 }, done: false }; break;
+      default: return;
+    }
+    render();
+  });
+  document.addEventListener("change", function (e) {
+    var t = e.target;
+    if (t.id === "amt") { s.amount = Math.max(0, Math.floor(Number(t.value) || 0)); s.override = null; render(); }
+    if (t.dataset && t.dataset.pay) { s.pay[t.dataset.pay] = Math.max(0, Math.floor(Number(t.value) || 0)); render(); }
+  });
+  render();
+})();
+</script>
+</body>
+</html>
